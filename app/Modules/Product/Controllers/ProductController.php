@@ -8,11 +8,15 @@ use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
+use App\Modules\Product\Requests\ImportProductRequest;
+use App\Modules\Product\Requests\StoreProductRequest;
+use App\Modules\Product\Requests\UpdateProductRequest;
 use App\Modules\User\Services\AccessControlService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use SplFileObject;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController extends Controller
@@ -59,23 +63,9 @@ class ProductController extends Controller
         return view('modules.product.create', compact('categories', 'units'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StoreProductRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'code' => ['required', 'string', 'max:50'],
-            'barcode' => ['nullable', 'string', 'max:100'],
-            'name' => ['required', 'string', 'max:255'],
-            'generic_name' => ['nullable', 'string', 'max:255'],
-            'product_category_id' => ['nullable', 'exists:product_categories,id'],
-            'base_unit_id' => ['required', 'exists:product_units,id'],
-            'buy_price' => ['required', 'numeric', 'min:0'],
-            'sell_price' => ['required', 'numeric', 'min:0'],
-            'min_stock' => ['required', 'numeric', 'min:0'],
-            'max_stock' => ['nullable', 'numeric', 'min:0'],
-            'drug_class' => ['nullable', 'in:bebas,bebas_terbatas,keras,psikotropika,narkotika,prekursor,oot'],
-            'requires_prescription' => ['nullable', 'boolean'],
-            'rack_location' => ['nullable', 'string', 'max:50'],
-        ]);
+        $validated = $request->validated();
 
         $buyPrice = (float) $validated['buy_price'];
         $sellPrice = (float) $validated['sell_price'];
@@ -99,22 +89,9 @@ class ProductController extends Controller
         return view('modules.product.edit', compact('product', 'categories', 'units'));
     }
 
-    public function update(Request $request, Product $product): RedirectResponse
+    public function update(UpdateProductRequest $request, Product $product): RedirectResponse
     {
-        $validated = $request->validate([
-            'barcode' => ['nullable', 'string', 'max:100'],
-            'name' => ['required', 'string', 'max:255'],
-            'generic_name' => ['nullable', 'string', 'max:255'],
-            'product_category_id' => ['nullable', 'exists:product_categories,id'],
-            'base_unit_id' => ['required', 'exists:product_units,id'],
-            'buy_price' => ['required', 'numeric', 'min:0'],
-            'sell_price' => ['required', 'numeric', 'min:0'],
-            'min_stock' => ['required', 'numeric', 'min:0'],
-            'max_stock' => ['nullable', 'numeric', 'min:0'],
-            'drug_class' => ['nullable', 'in:bebas,bebas_terbatas,keras,psikotropika,narkotika,prekursor,oot'],
-            'requires_prescription' => ['nullable', 'boolean'],
-            'rack_location' => ['nullable', 'string', 'max:50'],
-        ]);
+        $validated = $request->validated();
 
         $buyPrice = (float) $validated['buy_price'];
         $sellPrice = (float) $validated['sell_price'];
@@ -163,32 +140,60 @@ class ProductController extends Controller
         }, 200, $headers);
     }
 
-    public function importProcess(Request $request): RedirectResponse
+    public function importProcess(ImportProductRequest $request): RedirectResponse
     {
-        $request->validate([
-            'file' => ['nullable', 'file', 'mimes:csv,txt'],
-            'csv_text' => ['nullable', 'string'],
-        ]);
+        $validated = $request->validated();
 
-        $rawContent = '';
+        $lineGenerator = null;
         if ($request->hasFile('file')) {
-            $rawContent = file_get_contents($request->file('file')->getRealPath());
-        } elseif ($request->filled('csv_text')) {
-            $rawContent = $request->input('csv_text');
+            $path = $request->file('file')->getRealPath();
+            $lineGenerator = (function () use ($path): \Generator {
+                $file = new SplFileObject($path, 'rb');
+                while (! $file->eof()) {
+                    $line = $file->fgets();
+                    if ($line !== false && trim($line) !== '') {
+                        yield preg_replace('/^\xEF\xBB\xBF/', '', trim($line)) ?? trim($line);
+                    }
+                }
+            })();
+        } elseif (! empty($validated['csv_text'])) {
+            $cleanText = preg_replace('/^\xEF\xBB\xBF/', '', trim((string) $validated['csv_text'])) ?? '';
+            if ($cleanText !== '') {
+                $rawLines = preg_split("/\r\n|\n|\r/", $cleanText) ?: [];
+                $lineGenerator = (function () use ($rawLines): \Generator {
+                    foreach ($rawLines as $rawLine) {
+                        if (trim($rawLine) !== '') {
+                            yield trim($rawLine);
+                        }
+                    }
+                })();
+            }
         }
 
-        if (trim($rawContent) === '') {
+        if ($lineGenerator === null) {
             return back()->with('error', 'Unggah file CSV atau tempelkan data CSV obat terlebih dahulu.');
         }
 
-        $rawContent = preg_replace('/^\xEF\xBB\xBF/', '', $rawContent);
-        $lines = preg_split("/\r\n|\n|\r/", trim($rawContent));
-        if (count($lines) < 2) {
+        $headerLine = null;
+        $dataLines = [];
+        foreach ($lineGenerator as $line) {
+            if ($headerLine === null) {
+                $headerLine = $line;
+
+                continue;
+            }
+            $dataLines[] = $line;
+            if (count($dataLines) >= 10000) {
+                break;
+            }
+        }
+
+        if ($headerLine === null || empty($dataLines)) {
             return back()->with('error', 'Data CSV minimal memiliki header dan 1 baris obat.');
         }
 
-        $delimiter = str_contains($lines[0], ';') ? ';' : ',';
-        $headers = array_map(fn ($h) => strtolower(trim((string) $h)), str_getcsv(array_shift($lines), $delimiter));
+        $delimiter = str_contains($headerLine, ';') ? ';' : ',';
+        $headers = array_map(fn ($h) => strtolower(trim((string) $h)), str_getcsv($headerLine, $delimiter));
 
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
         $branchId = TenantContext::getBranchId();
@@ -197,8 +202,8 @@ class ProductController extends Controller
         $updated = 0;
         $batchesAdded = 0;
 
-        DB::transaction(function () use ($lines, $delimiter, $headers, $tenantId, $branchId, $defaultUnit, &$created, &$updated, &$batchesAdded) {
-            foreach ($lines as $line) {
+        DB::transaction(function () use ($dataLines, $delimiter, $headers, $tenantId, $branchId, $defaultUnit, &$created, &$updated, &$batchesAdded) {
+            foreach ($dataLines as $line) {
                 if (trim($line) === '') {
                     continue;
                 }

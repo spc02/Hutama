@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Core\Exceptions\BusinessRuleException;
+use App\Core\Traits\Auditable;
 use App\Models\User;
 use App\Modules\Accounting\Models\FixedAsset;
 use App\Modules\Accounting\Services\AccountingService;
@@ -20,6 +21,7 @@ use App\Modules\Sales\Services\SalesService;
 use App\Modules\Tenant\Models\Tenant;
 use App\Modules\User\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
@@ -427,5 +429,53 @@ class BackendAndPerformanceFixesTest extends TestCase
             ->assertSessionHas('error');
 
         $this->assertEquals(250000, (float) $asset->fresh()->accumulated_depreciation);
+    }
+
+    public function test_bug02_auditable_recursively_strips_sensitive_fields(): void
+    {
+        $helper = new class
+        {
+            use Auditable;
+
+            public static function sanitize(array $data): array
+            {
+                return self::stripSensitiveFields($data);
+            }
+        };
+
+        $cleaned = $helper::sanitize([
+            'attributes' => [
+                'name' => 'Test User',
+                'password' => 'secret-hash',
+                'remember_token' => 'tok-123',
+                'groq_api_key' => 'gsk_secret',
+            ],
+            'old' => ['password' => 'old-hash', 'status' => 'active'],
+            'new' => ['remember_token' => 'new-tok', 'status' => 'inactive'],
+        ]);
+
+        $this->assertArrayNotHasKey('password', $cleaned['attributes']);
+        $this->assertArrayNotHasKey('remember_token', $cleaned['attributes']);
+        $this->assertArrayNotHasKey('groq_api_key', $cleaned['attributes']);
+        $this->assertArrayNotHasKey('password', $cleaned['old']);
+        $this->assertArrayNotHasKey('remember_token', $cleaned['new']);
+        $this->assertEquals('Test User', $cleaned['attributes']['name']);
+    }
+
+    public function test_sec12_oversized_csv_upload_for_products_and_invoice_scan_rejected(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $bigCsv = UploadedFile::fake()->create('huge.csv', 6000, 'text/csv');
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branchA']->id])
+            ->post(route('products.import.process'), ['file' => $bigCsv])
+            ->assertSessionHasErrors('file');
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branchA']->id])
+            ->post(route('purchasing.invoices.scan.process'), ['faktur_file' => $bigCsv])
+            ->assertSessionHasErrors('faktur_file');
     }
 }

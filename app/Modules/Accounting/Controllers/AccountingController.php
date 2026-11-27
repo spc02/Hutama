@@ -9,6 +9,10 @@ use App\Modules\Accounting\Models\ChartOfAccount;
 use App\Modules\Accounting\Models\FixedAsset;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalEntryLine;
+use App\Modules\Accounting\Requests\StoreCoaRequest;
+use App\Modules\Accounting\Requests\StoreExpenseRequest;
+use App\Modules\Accounting\Requests\StoreFixedAssetRequest;
+use App\Modules\Accounting\Requests\StoreJournalRequest;
 use App\Modules\Accounting\Services\AccountingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,14 +38,9 @@ class AccountingController extends Controller
         return view('modules.accounting.coa_create');
     }
 
-    public function storeCoa(Request $request): RedirectResponse
+    public function storeCoa(StoreCoaRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'code' => ['required', 'string', 'max:50'],
-            'name' => ['required', 'string', 'max:255'],
-            'category' => ['required', 'in:asset,liability,equity,revenue,expense'],
-            'normal_balance' => ['required', 'in:debit,credit'],
-        ]);
+        $validated = $request->validated();
 
         $validated['tenant_id'] = TenantContext::getTenantId();
         $validated['is_active'] = true;
@@ -74,24 +73,16 @@ class AccountingController extends Controller
         return view('modules.accounting.journals_create', compact('accounts'));
     }
 
-    public function storeJournal(Request $request): RedirectResponse
+    public function storeJournal(StoreJournalRequest $request): RedirectResponse
     {
-        $request->validate([
-            'description' => ['required', 'string', 'max:255'],
-            'entry_date' => ['required', 'date'],
-            'lines' => ['required', 'array', 'min:2'],
-            'lines.*.account_code' => ['required', 'string'],
-            'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
-            'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
-            'lines.*.memo' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         try {
             $this->accountingService->postJournal(
-                description: $request->input('description'),
-                lines: $request->input('lines'),
+                description: $validated['description'],
+                lines: $validated['lines'],
                 referenceType: 'manual_voucher',
-                entryDate: $request->input('entry_date')
+                entryDate: $validated['entry_date']
             );
 
             return redirect()->route('accounting.journals')->with('success', 'Voucher jurnal umum berhasil diposting dan terverifikasi balance (Debit = Kredit).');
@@ -221,26 +212,20 @@ class AccountingController extends Controller
         return view('modules.accounting.expenses_create', compact('expenseAccounts'));
     }
 
-    public function storeExpense(Request $request): RedirectResponse
+    public function storeExpense(StoreExpenseRequest $request): RedirectResponse
     {
-        $request->validate([
-            'entry_date' => ['required', 'date'],
-            'expense_account_code' => ['required', 'string'],
-            'payment_source' => ['required', 'in:1-1001,1-1002'],
-            'amount' => ['required', 'numeric', 'min:1'],
-            'description' => ['required', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         try {
-            $amount = (float) $request->input('amount');
+            $amount = (float) $validated['amount'];
             $this->accountingService->postJournal(
-                description: 'Biaya Operasional: '.$request->input('description'),
+                description: 'Biaya Operasional: '.$validated['description'],
                 lines: [
-                    ['account_code' => $request->input('expense_account_code'), 'debit' => $amount, 'credit' => 0, 'memo' => $request->input('description')],
-                    ['account_code' => $request->input('payment_source'), 'debit' => 0, 'credit' => $amount, 'memo' => 'Pengeluaran Kas Biaya'],
+                    ['account_code' => $validated['expense_account_code'], 'debit' => $amount, 'credit' => 0, 'memo' => $validated['description']],
+                    ['account_code' => $validated['payment_source'], 'debit' => 0, 'credit' => $amount, 'memo' => 'Pengeluaran Kas Biaya'],
                 ],
                 referenceType: 'Expense',
-                entryDate: $request->input('entry_date')
+                entryDate: $validated['entry_date']
             );
 
             return redirect()->route('accounting.expenses')->with('success', 'Biaya operasional berhasil dicatat dan dijurnal.');
@@ -267,17 +252,9 @@ class AccountingController extends Controller
         return view('modules.accounting.fixed_assets_create');
     }
 
-    public function storeFixedAsset(Request $request): RedirectResponse
+    public function storeFixedAsset(StoreFixedAssetRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'code' => ['required', 'string', 'max:50'],
-            'name' => ['required', 'string', 'max:150'],
-            'category' => ['required', 'string', 'max:80'],
-            'acquisition_date' => ['required', 'date'],
-            'acquisition_cost' => ['required', 'numeric', 'min:1'],
-            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'],
-            'post_journal' => ['nullable', 'boolean'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
         $branchId = TenantContext::getBranchId();

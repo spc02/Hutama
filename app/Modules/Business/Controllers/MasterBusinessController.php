@@ -12,6 +12,13 @@ use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Business\Models\SalesTarget;
 use App\Modules\Business\Models\Supplier;
+use App\Modules\Business\Requests\SaveCustomizationRequest;
+use App\Modules\Business\Requests\StoreBranchRequest;
+use App\Modules\Business\Requests\StoreCustomerRequest;
+use App\Modules\Business\Requests\StoreDoctorRequest;
+use App\Modules\Business\Requests\StorePharmacistRequest;
+use App\Modules\Business\Requests\StoreSupplierRequest;
+use App\Modules\Business\Requests\StoreTargetRequest;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\User\Services\AccessControlService;
 use Carbon\Carbon;
@@ -34,17 +41,9 @@ class MasterBusinessController extends Controller
         return view('modules.business.suppliers_create');
     }
 
-    public function storeSupplier(Request $request): RedirectResponse
+    public function storeSupplier(StoreSupplierRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'address' => ['nullable', 'string'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'email' => ['nullable', 'email', 'max:100'],
-            'contact_person' => ['nullable', 'string', 'max:100'],
-            'npwp' => ['nullable', 'string', 'max:50'],
-            'payment_term_days' => ['nullable', 'integer', 'min:0'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId();
         $code = 'SPL-'.strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $validated['name']), 0, 4)).'-'.rand(100, 999);
@@ -70,15 +69,9 @@ class MasterBusinessController extends Controller
         return view('modules.business.customers_create');
     }
 
-    public function storeCustomer(Request $request): RedirectResponse
+    public function storeCustomer(StoreCustomerRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'email' => ['nullable', 'email', 'max:100'],
-            'address' => ['nullable', 'string'],
-            'member_level' => ['nullable', 'string', 'in:reguler,silver,gold,vip'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId();
         $validated['code'] = 'CST-'.rand(10000, 99999);
@@ -105,16 +98,9 @@ class MasterBusinessController extends Controller
         return view('modules.business.doctors_create');
     }
 
-    public function storeDoctor(Request $request): RedirectResponse
+    public function storeDoctor(StoreDoctorRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'sip_number' => ['nullable', 'string', 'max:100'],
-            'specialization' => ['nullable', 'string', 'max:100'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'email' => ['nullable', 'email', 'max:100'],
-            'address' => ['nullable', 'string'],
-        ]);
+        $validated = $request->validated();
 
         $validated['tenant_id'] = TenantContext::getTenantId();
         $validated['is_active'] = true;
@@ -140,17 +126,9 @@ class MasterBusinessController extends Controller
         return view('modules.business.pharmacists_create', compact('branches', 'users'));
     }
 
-    public function storePharmacist(Request $request): RedirectResponse
+    public function storePharmacist(StorePharmacistRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'stra_number' => ['required', 'string', 'max:100'],
-            'sipa_number' => ['required', 'string', 'max:100'],
-            'branch_id' => ['required', 'exists:branches,id'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'email' => ['nullable', 'email', 'max:100'],
-            'user_id' => ['nullable', 'exists:users,id'],
-        ]);
+        $validated = $request->validated();
 
         $validated['tenant_id'] = TenantContext::getTenantId();
         $validated['is_active'] = true;
@@ -173,15 +151,9 @@ class MasterBusinessController extends Controller
         return view('modules.business.branches_create');
     }
 
-    public function storeBranch(Request $request): RedirectResponse
+    public function storeBranch(StoreBranchRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:50'],
-            'address' => ['nullable', 'string'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'sia_number' => ['nullable', 'string', 'max:100'],
-        ]);
+        $validated = $request->validated();
 
         $validated['tenant_id'] = TenantContext::getTenantId();
         $validated['is_active'] = true;
@@ -231,19 +203,15 @@ class MasterBusinessController extends Controller
         return view('modules.business.targets', compact('yearMonth', 'branches', 'savedTargets', 'scoreboard'));
     }
 
-    public function storeTarget(Request $request): RedirectResponse
+    public function storeTarget(StoreTargetRequest $request): RedirectResponse
     {
-        $request->validate([
-            'year_month' => ['required', 'date_format:Y-m'],
-            'targets' => ['required', 'array'],
-            'targets.*' => ['nullable', 'numeric', 'min:0'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
-        $yearMonth = $request->input('year_month');
-        $notes = $request->input('notes', []);
+        $yearMonth = $validated['year_month'];
+        $notes = $validated['notes'] ?? [];
 
-        foreach ($request->input('targets', []) as $branchId => $amount) {
+        foreach ($validated['targets'] as $branchId => $amount) {
             SalesTarget::updateOrCreate(
                 [
                     'tenant_id' => $tenantId,
@@ -298,48 +266,12 @@ class MasterBusinessController extends Controller
         return view('modules.business.customization', compact('settings', 'canPayment', 'canIntegrations'));
     }
 
-    public function saveCustomization(Request $request): RedirectResponse
+    public function saveCustomization(SaveCustomizationRequest $request): RedirectResponse
     {
         $user = auth()->user();
         $canPayment = AccessControlService::can($user, 'settings.payment');
         $canIntegrations = AccessControlService::can($user, 'settings.integrations');
-
-        abort_if(
-            ! $canPayment && $request->has('qris_static_payload'),
-            403,
-            'Anda tidak memiliki izin untuk mengubah pengaturan pembayaran QRIS.'
-        );
-
-        abort_if(
-            ! $canIntegrations && $request->hasAny([
-                'groq_api_key',
-                'groq_text_model',
-                'groq_vision_model',
-                'gemini_api_key',
-                'gemini_model',
-                'openai_api_key',
-                'openai_model',
-                'ai_provider_order',
-            ]),
-            403,
-            'Anda tidak memiliki izin untuk mengubah pengaturan API Key AI.'
-        );
-
-        $validated = $request->validate([
-            'receipt_header' => ['nullable', 'string', 'max:255'],
-            'receipt_footer' => ['nullable', 'string', 'max:500'],
-            'qris_static_payload' => ['nullable', 'string', 'max:1000'],
-            'wa_promo_template' => ['nullable', 'string', 'max:1000'],
-            'wa_report_template' => ['nullable', 'string', 'max:1000'],
-            'groq_api_key' => ['nullable', 'string', 'max:2000'],
-            'groq_text_model' => ['nullable', 'string', 'max:150'],
-            'groq_vision_model' => ['nullable', 'string', 'max:150'],
-            'gemini_api_key' => ['nullable', 'string', 'max:2000'],
-            'gemini_model' => ['nullable', 'string', 'max:150'],
-            'openai_api_key' => ['nullable', 'string', 'max:2000'],
-            'openai_model' => ['nullable', 'string', 'max:150'],
-            'ai_provider_order' => ['nullable', 'string', 'max:100'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
 

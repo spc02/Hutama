@@ -1,0 +1,368 @@
+<?php
+
+namespace App\Modules\Purchasing\Controllers;
+
+use App\Core\Exceptions\BusinessRuleException;
+use App\Core\Support\DocumentNumberGenerator;
+use App\Core\Support\TenantContext;
+use App\Http\Controllers\Controller;
+use App\Modules\Accounting\Services\AccountingService;
+use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\Supplier;
+use App\Modules\Inventory\Services\InventoryService;
+use App\Modules\Product\Models\Product;
+use App\Modules\Product\Models\ProductUnit;
+use App\Modules\Product\Models\ProductUnitConversion;
+use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\PurchaseOrder;
+use App\Modules\Purchasing\Models\PurchaseOrderItem;
+use App\Modules\Purchasing\Requests\StoreInvoiceRequest;
+use App\Modules\Purchasing\Services\InvoiceTextParserService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+use Throwable;
+
+class InvoiceController extends Controller
+{
+    public function __construct(
+        protected InventoryService $inventoryService,
+        protected AccountingService $accountingService
+    ) {}
+
+    public function index(): View
+    {
+        $branchId = TenantContext::getBranchId();
+        $invoices = PurchaseInvoice::with(['supplier', 'items.product'])
+            ->where('branch_id', $branchId)
+            ->latest()
+            ->paginate(15);
+
+        return view('modules.purchasing.invoices', compact('invoices'));
+    }
+
+    public function create(Request $request, InvoiceTextParserService $parser): View
+    {
+        $branchId = TenantContext::getBranchId();
+        $activeBranch = Branch::find($branchId);
+        $products = Product::with(['baseUnit', 'unitConversions.fromUnit', 'unitConversions.toUnit'])
+            ->orderBy('name')
+            ->get();
+        $allUnits = ProductUnit::orderBy('name')->get(['id', 'name', 'code']);
+        $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
+        $pendingPOs = PurchaseOrder::with(['supplier', 'items.product.baseUnit', 'items.unit'])
+            ->where('branch_id', $branchId)
+            ->whereIn('status', ['sent', 'received_partial'])
+            ->latest()
+            ->get();
+
+        $scannedItems = session('scanned_faktur_items', []);
+        $scannedInvoiceNumber = session('scanned_invoice_number', '');
+        $scannedSupplierId = session('scanned_supplier_id', '');
+        $selectedPoId = (string) $request->query('po_id', '');
+        $aiStatus = $parser->aiStatus();
+
+        return view('modules.purchasing.invoices_create', compact(
+            'activeBranch',
+            'products',
+            'allUnits',
+            'suppliers',
+            'pendingPOs',
+            'scannedItems',
+            'scannedInvoiceNumber',
+            'scannedSupplierId',
+            'selectedPoId',
+            'aiStatus'
+        ));
+    }
+
+    public function store(StoreInvoiceRequest $request): RedirectResponse
+    {
+        $validated = $request->validated();
+        $tenantId = TenantContext::getTenantId();
+        $branchId = TenantContext::getBranchId();
+        $userId = auth()->id();
+        $supplierId = (int) $validated['supplier_id'];
+        $supplierInvoiceNumber = trim((string) $validated['supplier_invoice_number']);
+
+        $duplicateExists = PurchaseInvoice::where('tenant_id', $tenantId)
+            ->where('supplier_id', $supplierId)
+            ->where('supplier_invoice_number', $supplierInvoiceNumber)
+            ->exists();
+
+        if ($duplicateExists) {
+            return back()
+                ->with('error', "No. Faktur '{$supplierInvoiceNumber}' untuk supplier ini sudah pernah diinput sebelumnya.")
+                ->withInput();
+        }
+
+        $paymentType = $validated['payment_type'] ?? 'kredit';
+        $isPaidCash = $paymentType === 'tunai';
+        $paymentTermDays = $isPaidCash ? 0 : (int) ($validated['payment_term_days'] ?? 7);
+        $discountType = $validated['discount_type'] ?? 'percent';
+        $discountPercent = (float) ($validated['discount_percent'] ?? 0);
+        $discount1 = (float) ($validated['discount_1'] ?? 0);
+        $discount2 = (float) ($validated['discount_2'] ?? 0);
+        $discount3 = (float) ($validated['discount_3'] ?? 0);
+        $discountReducesHpp = $request->boolean('discount_reduces_hpp', true);
+        $defaultPpnPercent = (float) ($validated['default_ppn_percent'] ?? 0);
+        $cashbackAmount = (float) ($validated['cashback_amount'] ?? 0);
+        $otherCostAmount = (float) ($validated['other_cost_amount'] ?? 0);
+
+        try {
+            DB::transaction(function () use (
+                $validated,
+                $tenantId,
+                $branchId,
+                $userId,
+                $paymentType,
+                $isPaidCash,
+                $paymentTermDays,
+                $discountType,
+                $discountPercent,
+                $discount1,
+                $discount2,
+                $discount3,
+                $discountReducesHpp,
+                $defaultPpnPercent,
+                $cashbackAmount,
+                $otherCostAmount
+            ): void {
+                $invNumber = DocumentNumberGenerator::generate('purchase_invoice', $tenantId, $branchId, 'INV/PB');
+                $itemsNetBeforeInvoiceDiscount = 0.0;
+                $totalTaxAmount = 0.0;
+                $preparedItems = [];
+
+                foreach ($validated['items'] as $item) {
+                    $product = Product::findOrFail($item['product_id']);
+                    $unitId = (int) ($item['unit_id'] ?? $product->base_unit_id);
+                    $conversionFactor = 1.0;
+
+                    if ($unitId !== (int) $product->base_unit_id) {
+                        $submittedFactor = (float) ($item['conversion_factor'] ?? 0);
+                        $conversion = ProductUnitConversion::where('product_id', $product->id)
+                            ->where('from_unit_id', $unitId)
+                            ->where('to_unit_id', $product->base_unit_id)
+                            ->first();
+
+                        if ($submittedFactor > 0) {
+                            $conversionFactor = $submittedFactor;
+                            ProductUnitConversion::withoutGlobalScopes()->updateOrCreate(
+                                [
+                                    'tenant_id' => $tenantId,
+                                    'product_id' => $product->id,
+                                    'from_unit_id' => $unitId,
+                                    'to_unit_id' => $product->base_unit_id,
+                                ],
+                                [
+                                    'conversion_factor' => $conversionFactor,
+                                    'sell_price' => $product->sell_price * $conversionFactor,
+                                ]
+                            );
+                        } elseif ($conversion && (float) $conversion->conversion_factor > 0) {
+                            $conversionFactor = (float) $conversion->conversion_factor;
+                        } else {
+                            $unitId = (int) $product->base_unit_id;
+                        }
+                    }
+
+                    $qty = (float) $item['quantity'];
+                    $baseQty = $qty * $conversionFactor;
+                    $price = (float) $item['buy_price'];
+                    $itemDiscountPct = (float) ($item['discount_percentage'] ?? 0);
+                    $itemTaxPct = (float) ($item['tax_percentage'] ?? $defaultPpnPercent);
+
+                    $grossLine = $qty * $price;
+                    $afterItemDiscount = $grossLine * (1 - ($itemDiscountPct / 100));
+                    $lineTax = $afterItemDiscount * ($itemTaxPct / 100);
+                    $lineSubtotal = $afterItemDiscount + $lineTax;
+
+                    $hppPerBaseUnit = $baseQty > 0 ? ($afterItemDiscount / $baseQty) : 0;
+
+                    $itemsNetBeforeInvoiceDiscount += $afterItemDiscount;
+                    $totalTaxAmount += $lineTax;
+
+                    $preparedItems[] = [
+                        'product' => $product,
+                        'unit_id' => $unitId,
+                        'conversion_factor' => $conversionFactor,
+                        'batch_number' => strtoupper(trim($item['batch_number'])),
+                        'expired_date' => $item['expired_date'],
+                        'quantity' => $qty,
+                        'base_quantity' => $baseQty,
+                        'buy_price' => $price,
+                        'hpp_per_base_unit' => round($hppPerBaseUnit, 2),
+                        'discount_percentage' => $itemDiscountPct,
+                        'tax_percentage' => $itemTaxPct,
+                        'after_item_discount' => $afterItemDiscount,
+                        'line_tax' => $lineTax,
+                        'subtotal' => round($lineSubtotal, 2),
+                        'notes' => $item['notes'] ?? null,
+                    ];
+                }
+
+                if ($discountType === 'tiered') {
+                    $remaining = $itemsNetBeforeInvoiceDiscount;
+                    $remaining *= (1 - ($discount1 / 100));
+                    $remaining *= (1 - ($discount2 / 100));
+                    $remaining *= (1 - ($discount3 / 100));
+                    $invoiceDiscountAmount = max(0, $itemsNetBeforeInvoiceDiscount - $remaining);
+                } else {
+                    $invoiceDiscountAmount = $itemsNetBeforeInvoiceDiscount * ($discountPercent / 100);
+                }
+
+                $invoiceDiscountRatio = ($discountReducesHpp && $itemsNetBeforeInvoiceDiscount > 0)
+                    ? max(0, ($itemsNetBeforeInvoiceDiscount - $invoiceDiscountAmount) / $itemsNetBeforeInvoiceDiscount)
+                    : 1.0;
+
+                $grandTotal = max(0, $itemsNetBeforeInvoiceDiscount - $invoiceDiscountAmount + $totalTaxAmount - $cashbackAmount + $otherCostAmount);
+                $amountPaid = $isPaidCash ? $grandTotal : 0;
+                $balanceDue = $grandTotal - $amountPaid;
+                $paymentStatus = $isPaidCash ? 'paid' : 'unpaid';
+
+                $invoice = PurchaseInvoice::create([
+                    'tenant_id' => $tenantId,
+                    'branch_id' => $branchId,
+                    'receiving_location' => $validated['receiving_location'] ?? 'Pelayanan',
+                    'supplier_id' => $validated['supplier_id'],
+                    'sales_name' => $validated['sales_name'] ?? null,
+                    'purchase_order_id' => ! empty($validated['purchase_order_id']) ? $validated['purchase_order_id'] : null,
+                    'invoice_number' => $invNumber,
+                    'supplier_invoice_number' => $validated['supplier_invoice_number'],
+                    'invoice_date' => $validated['invoice_date'],
+                    'received_at' => now(),
+                    'due_date' => $validated['due_date'],
+                    'payment_type' => $paymentType,
+                    'payment_term_days' => $paymentTermDays,
+                    'subtotal' => round($itemsNetBeforeInvoiceDiscount, 2),
+                    'discount_type' => $discountType,
+                    'discount_percent' => $discountPercent,
+                    'discount_1' => $discount1,
+                    'discount_2' => $discount2,
+                    'discount_3' => $discount3,
+                    'discount_amount' => round($invoiceDiscountAmount, 2),
+                    'discount_reduces_hpp' => $discountReducesHpp,
+                    'default_ppn_percent' => $defaultPpnPercent,
+                    'tax_amount' => round($totalTaxAmount, 2),
+                    'cashback_amount' => round($cashbackAmount, 2),
+                    'other_cost_amount' => round($otherCostAmount, 2),
+                    'grand_total' => round($grandTotal, 2),
+                    'amount_paid' => round($amountPaid, 2),
+                    'balance_due' => round($balanceDue, 2),
+                    'payment_status' => $paymentStatus,
+                    'user_id' => $userId,
+                    'notes' => $validated['notes'] ?? null,
+                ]);
+
+                foreach ($preparedItems as $pItem) {
+                    $netForHpp = ($pItem['after_item_discount'] * $invoiceDiscountRatio) + $pItem['line_tax'];
+                    $hppAcquisition = $pItem['base_quantity'] > 0
+                        ? round($netForHpp / $pItem['base_quantity'], 2)
+                        : 0.0;
+
+                    $invoice->items()->create([
+                        'product_id' => $pItem['product']->id,
+                        'unit_id' => $pItem['unit_id'],
+                        'conversion_factor' => $pItem['conversion_factor'],
+                        'batch_number' => $pItem['batch_number'],
+                        'expired_date' => $pItem['expired_date'],
+                        'quantity' => $pItem['quantity'],
+                        'buy_price' => $pItem['buy_price'],
+                        'hpp_per_base_unit' => $pItem['hpp_per_base_unit'],
+                        'discount_percentage' => $pItem['discount_percentage'],
+                        'tax_percentage' => $pItem['tax_percentage'],
+                        'hpp_acquisition' => $hppAcquisition,
+                        'subtotal' => $pItem['subtotal'],
+                        'notes' => $pItem['notes'],
+                    ]);
+
+                    $this->inventoryService->addStock(
+                        product: $pItem['product'],
+                        batchNumber: $pItem['batch_number'],
+                        expiredDate: $pItem['expired_date'],
+                        quantity: $pItem['base_quantity'],
+                        buyPrice: $hppAcquisition,
+                        referenceType: 'purchase_invoice',
+                        referenceId: $invoice->id,
+                        branchId: $branchId,
+                        notes: "Penerimaan Faktur Pembelian {$invNumber}"
+                    );
+                }
+
+                if ($invoice->purchase_order_id) {
+                    $po = PurchaseOrder::with('items')
+                        ->where('id', $invoice->purchase_order_id)
+                        ->where('branch_id', $branchId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($po) {
+                        foreach ($preparedItems as $pItem) {
+                            $remainingToAssign = (float) $pItem['base_quantity'];
+                            foreach ($po->items as $poItem) {
+                                if ((int) $poItem->product_id !== (int) $pItem['product']->id || $remainingToAssign <= 0) {
+                                    continue;
+                                }
+                                $poItem->quantity_received = (float) $poItem->quantity_received + $remainingToAssign;
+                                $poItem->save();
+                                $remainingToAssign = 0;
+                            }
+                        }
+
+                        $allFulfilled = $po->items->every(
+                            fn (PurchaseOrderItem $poItem): bool => (float) $poItem->quantity_received >= (float) $poItem->quantity_ordered
+                        );
+                        $anyReceived = $po->items->contains(
+                            fn (PurchaseOrderItem $poItem): bool => (float) $poItem->quantity_received > 0
+                        );
+
+                        if ($allFulfilled) {
+                            $po->status = 'received_full';
+                        } elseif ($anyReceived) {
+                            $po->status = 'received_partial';
+                        }
+                        $po->save();
+                    }
+                }
+
+                $supplier = Supplier::find($validated['supplier_id']);
+                if ($isPaidCash) {
+                    $this->accountingService->postJournal(
+                        description: "Faktur Pembelian Tunai {$invNumber} - {$supplier?->name}",
+                        lines: [
+                            ['account_code' => '1-1004', 'debit' => round($grandTotal, 2), 'credit' => 0, 'memo' => 'Persediaan Obat Masuk'],
+                            ['account_code' => '1-1001', 'debit' => 0, 'credit' => round($grandTotal, 2), 'memo' => 'Kas Keluar Pembelian Tunai'],
+                        ],
+                        referenceType: 'purchase_invoice',
+                        referenceId: $invoice->id,
+                        entryDate: $validated['invoice_date'],
+                        tenantId: $tenantId,
+                        branchId: $branchId
+                    );
+                } else {
+                    $this->accountingService->postJournal(
+                        description: "Faktur Pembelian Kredit {$invNumber} - {$supplier?->name}",
+                        lines: [
+                            ['account_code' => '1-1004', 'debit' => round($grandTotal, 2), 'credit' => 0, 'memo' => 'Persediaan Obat Masuk'],
+                            ['account_code' => '2-1001', 'debit' => 0, 'credit' => round($grandTotal, 2), 'memo' => 'Hutang Usaha Supplier PBF'],
+                        ],
+                        referenceType: 'purchase_invoice',
+                        referenceId: $invoice->id,
+                        entryDate: $validated['invoice_date'],
+                        tenantId: $tenantId,
+                        branchId: $branchId
+                    );
+                }
+            });
+
+            return redirect()->route('purchasing.invoices')->with('success', 'Faktur pembelian berhasil diterima, batch obat bertambah, dan jurnal akuntansi telah diposting.');
+        } catch (BusinessRuleException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.')->withInput();
+        }
+    }
+}

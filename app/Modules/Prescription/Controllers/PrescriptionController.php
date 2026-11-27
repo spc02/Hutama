@@ -9,6 +9,7 @@ use App\Modules\Business\Models\Doctor;
 use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Prescription\Models\Prescription;
 use App\Modules\Prescription\Models\PrescriptionItem;
+use App\Modules\Prescription\Requests\StorePrescriptionRequest;
 use App\Modules\Product\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,41 +37,30 @@ class PrescriptionController extends Controller
         return view('modules.prescription.create', compact('doctors', 'products'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StorePrescriptionRequest $request): RedirectResponse
     {
-        $request->validate([
-            'patient_name' => ['required', 'string', 'max:255'],
-            'doctor_id' => ['required', 'exists:doctors,id'],
-            'prescription_date' => ['required', 'date'],
-            'patient_age' => ['nullable', 'integer', 'min:0'],
-            'patient_gender' => ['nullable', 'string', 'in:L,P'],
-            'patient_address' => ['nullable', 'string'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'exists:products,id'],
-            'items.*.quantity_prescribed' => ['required', 'numeric', 'min:0.01'],
-            'items.*.dosage_instructions' => ['required', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId();
         $branchId = TenantContext::getBranchId();
 
-        DB::transaction(function () use ($request, $tenantId, $branchId) {
+        DB::transaction(function () use ($validated, $tenantId, $branchId) {
             $rxNumber = DocumentNumberGenerator::generate('prescription', $tenantId, $branchId, 'RXP');
 
             $prescription = Prescription::create([
                 'tenant_id' => $tenantId,
                 'branch_id' => $branchId,
-                'doctor_id' => $request->input('doctor_id'),
+                'doctor_id' => $validated['doctor_id'],
                 'prescription_number' => $rxNumber,
-                'prescription_date' => $request->input('prescription_date'),
-                'patient_name' => $request->input('patient_name'),
-                'patient_age' => $request->input('patient_age'),
-                'patient_gender' => $request->input('patient_gender'),
-                'patient_address' => $request->input('patient_address'),
+                'prescription_date' => $validated['prescription_date'],
+                'patient_name' => $validated['patient_name'],
+                'patient_age' => $validated['patient_age'] ?? null,
+                'patient_gender' => $validated['patient_gender'] ?? null,
+                'patient_address' => $validated['patient_address'] ?? null,
                 'status' => 'pending',
             ]);
 
-            foreach ($request->input('items') as $item) {
+            foreach ($validated['items'] as $item) {
                 PrescriptionItem::create([
                     'prescription_id' => $prescription->id,
                     'product_id' => $item['product_id'],

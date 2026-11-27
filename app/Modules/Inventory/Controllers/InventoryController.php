@@ -15,12 +15,15 @@ use App\Modules\Inventory\Models\StockAdjustmentItem;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Models\StockOpname;
 use App\Modules\Inventory\Models\StockOpnameItem;
+use App\Modules\Inventory\Requests\ReconcileOpnameRequest;
+use App\Modules\Inventory\Requests\StoreAdjustmentRequest;
+use App\Modules\Inventory\Requests\StoreOpnameRequest;
+use App\Modules\Inventory\Requests\StoreTransferRequest;
 use App\Modules\Inventory\Services\TransferService;
 use App\Modules\Product\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Throwable;
 
@@ -95,28 +98,25 @@ class InventoryController extends Controller
         return view('modules.inventory.opname_create');
     }
 
-    public function storeOpname(Request $request): RedirectResponse
+    public function storeOpname(StoreOpnameRequest $request): RedirectResponse
     {
-        $request->validate([
-            'opname_date' => ['required', 'date'],
-            'notes' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId();
         $branchId = TenantContext::getBranchId();
         $userId = auth()->id();
 
-        $createdOpname = DB::transaction(function () use ($request, $tenantId, $branchId, $userId) {
+        $createdOpname = DB::transaction(function () use ($validated, $tenantId, $branchId, $userId) {
             $opnameNumber = DocumentNumberGenerator::generate('stock_opname', $tenantId, $branchId, 'OPN');
 
             $opname = StockOpname::create([
                 'tenant_id' => $tenantId,
                 'branch_id' => $branchId,
                 'opname_number' => $opnameNumber,
-                'opname_date' => $request->input('opname_date'),
+                'opname_date' => $validated['opname_date'],
                 'user_id' => $userId,
                 'status' => 'draft',
-                'notes' => $request->input('notes'),
+                'notes' => $validated['notes'] ?? null,
             ]);
 
             // Snapshot current active batches in this branch
@@ -154,7 +154,7 @@ class InventoryController extends Controller
         return view('modules.inventory.opname_show', compact('opname'));
     }
 
-    public function reconcileOpname(Request $request, StockOpname $opname): RedirectResponse
+    public function reconcileOpname(ReconcileOpnameRequest $request, StockOpname $opname): RedirectResponse
     {
         $branchId = TenantContext::getBranchId();
         abort_if((int) $opname->branch_id !== (int) $branchId, 403, 'Sesi Stock Opname bukan milik cabang aktif.');
@@ -164,20 +164,11 @@ class InventoryController extends Controller
                 ->with('error', "Sesi Stock Opname {$opname->opname_number} sudah disetujui sebelumnya.");
         }
 
-        $request->validate([
-            'items' => ['required', 'array'],
-            'items.*.id' => [
-                'required',
-                Rule::exists('stock_opname_items', 'id')->where('stock_opname_id', $opname->id),
-            ],
-            'items.*.physical_stock' => ['required', 'numeric', 'min:0'],
-            'items.*.reason' => ['nullable', 'string', 'max:255'],
-        ]);
-
+        $validated = $request->validated();
         $userId = auth()->id();
 
-        DB::transaction(function () use ($request, $opname, $userId) {
-            foreach ($request->input('items') as $inputItem) {
+        DB::transaction(function () use ($validated, $opname, $userId) {
+            foreach ($validated['items'] as $inputItem) {
                 $item = $opname->items()->lockForUpdate()->findOrFail($inputItem['id']);
                 $physical = (float) $inputItem['physical_stock'];
                 $diff = $physical - $item->system_stock;
@@ -252,29 +243,23 @@ class InventoryController extends Controller
         return view('modules.inventory.adjustments_create', compact('batches'));
     }
 
-    public function storeAdjustment(Request $request): RedirectResponse
+    public function storeAdjustment(StoreAdjustmentRequest $request): RedirectResponse
     {
-        $request->validate([
-            'product_batch_id' => ['required', 'exists:product_batches,id'],
-            'type' => ['required', 'in:in,out'],
-            'quantity' => ['required', 'numeric', 'min:0.01'],
-            'reason' => ['required', 'string', 'max:100'],
-            'notes' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId();
         $branchId = TenantContext::getBranchId();
         $userId = auth()->id();
-        $batch = ProductBatch::with('product')->findOrFail($request->input('product_batch_id'));
-        $type = $request->input('type');
-        $qty = (float) $request->input('quantity');
+        $batch = ProductBatch::with('product')->findOrFail($validated['product_batch_id']);
+        $type = $validated['type'];
+        $qty = (float) $validated['quantity'];
 
         if ($type === 'out' && $batch->current_stock < $qty) {
             return back()->with('error', "Stok batch {$batch->batch_number} tidak mencukupi (Tersedia: {$batch->current_stock}).");
         }
 
         try {
-            DB::transaction(function () use ($request, $tenantId, $branchId, $userId, $batch, $type, $qty) {
+            DB::transaction(function () use ($validated, $tenantId, $branchId, $userId, $batch, $type, $qty) {
                 $adjNumber = DocumentNumberGenerator::generate('stock_adjustment', $tenantId, $branchId, 'ADJ');
 
                 $adjustment = StockAdjustment::create([
@@ -283,9 +268,9 @@ class InventoryController extends Controller
                     'adjustment_number' => $adjNumber,
                     'adjustment_date' => now()->toDateString(),
                     'user_id' => $userId,
-                    'reason' => $request->input('reason'),
+                    'reason' => $validated['reason'],
                     'status' => 'approved',
-                    'notes' => $request->input('notes'),
+                    'notes' => $validated['notes'] ?? null,
                 ]);
 
                 StockAdjustmentItem::create([
@@ -295,7 +280,7 @@ class InventoryController extends Controller
                     'type' => $type,
                     'quantity' => $qty,
                     'unit_cost' => $batch->buy_price,
-                    'notes' => $request->input('notes'),
+                    'notes' => $validated['notes'] ?? null,
                 ]);
 
                 $beforeStock = $batch->current_stock;
@@ -315,7 +300,7 @@ class InventoryController extends Controller
                     'reference_type' => 'stock_adjustment',
                     'reference_id' => $adjustment->id,
                     'user_id' => $userId,
-                    'notes' => "Penyesuaian Stok [{$adjNumber}]: {$request->input('reason')}",
+                    'notes' => "Penyesuaian Stok [{$adjNumber}]: {$validated['reason']}",
                 ]);
 
                 // Accounting posting: If damaged / expired / lost
@@ -386,16 +371,9 @@ class InventoryController extends Controller
         return view('modules.inventory.transfers_create', compact('otherBranches', 'availableBatches'));
     }
 
-    public function storeTransfer(Request $request): RedirectResponse
+    public function storeTransfer(StoreTransferRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'to_branch_id' => ['required', 'exists:branches,id'],
-            'transfer_date' => ['required', 'date'],
-            'notes' => ['nullable', 'string', 'max:255'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.product_batch_id' => ['required', 'exists:product_batches,id'],
-            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
-        ]);
+        $validated = $request->validated();
 
         try {
             $validated['from_branch_id'] = TenantContext::getBranchId();

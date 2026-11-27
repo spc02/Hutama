@@ -18,6 +18,15 @@ use App\Modules\Sales\Models\MissedSale;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleReturn;
 use App\Modules\Sales\Models\Voucher;
+use App\Modules\Sales\Requests\CheckoutRequest;
+use App\Modules\Sales\Requests\CloseShiftRequest;
+use App\Modules\Sales\Requests\HoldCartRequest;
+use App\Modules\Sales\Requests\OpenShiftRequest;
+use App\Modules\Sales\Requests\PayReceivableRequest;
+use App\Modules\Sales\Requests\StoreMissedSaleRequest;
+use App\Modules\Sales\Requests\StoreReturnRequest;
+use App\Modules\Sales\Requests\StoreVoucherRequest;
+use App\Modules\Sales\Requests\ValidateVoucherRequest;
 use App\Modules\Sales\Services\SalesService;
 use App\Modules\Tenant\Models\Tenant;
 use Illuminate\Http\JsonResponse;
@@ -78,25 +87,15 @@ class SalesController extends Controller
         ));
     }
 
-    public function checkout(Request $request): JsonResponse|RedirectResponse
+    public function checkout(CheckoutRequest $request): JsonResponse|RedirectResponse
     {
-        $request->validate([
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
-            'payment_method' => ['required', 'string'],
-            'amount_paid' => ['required', 'numeric', 'min:0'],
-            'payment_details' => ['nullable', 'array'],
-            'due_date' => ['nullable', 'date'],
-            'voucher_code' => ['nullable', 'string', 'max:50'],
-            'held_cart_id' => ['nullable', 'integer'],
-        ]);
+        $validated = $request->validated();
 
         try {
-            $sale = $this->salesService->checkout($request->all());
+            $sale = $this->salesService->checkout($validated);
 
-            if ($heldCartId = $request->input('held_cart_id')) {
-                HeldCart::where('id', $heldCartId)->delete();
+            if (! empty($validated['held_cart_id'])) {
+                HeldCart::where('id', $validated['held_cart_id'])->delete();
             }
 
             if ($request->wantsJson()) {
@@ -195,12 +194,9 @@ class SalesController extends Controller
         return view('modules.sales.shifts_close', compact('shift'));
     }
 
-    public function openShift(Request $request): RedirectResponse
+    public function openShift(OpenShiftRequest $request): RedirectResponse
     {
-        $request->validate([
-            'starting_cash' => ['required', 'numeric', 'min:0'],
-            'shift_name' => ['required', 'string', 'max:50'],
-        ]);
+        $validated = $request->validated();
 
         $user = auth()->user();
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
@@ -226,25 +222,23 @@ class SalesController extends Controller
             'tenant_id' => $tenantId,
             'branch_id' => $branchId,
             'user_id' => $user->id,
-            'shift_name' => $request->input('shift_name'),
+            'shift_name' => $validated['shift_name'],
             'started_at' => now(),
-            'starting_cash' => (float) $request->input('starting_cash'),
-            'expected_cash' => (float) $request->input('starting_cash'),
+            'starting_cash' => (float) $validated['starting_cash'],
+            'expected_cash' => (float) $validated['starting_cash'],
             'status' => 'open',
         ]);
 
         return redirect()->route('sales.pos')->with('success', 'Shift kasir baru berhasil dibuka.');
     }
 
-    public function closeShift(Request $request, CashierShift $shift): RedirectResponse
+    public function closeShift(CloseShiftRequest $request, CashierShift $shift): RedirectResponse
     {
         Gate::authorize('close', $shift);
 
-        $request->validate([
-            'actual_cash' => ['required', 'numeric', 'min:0'],
-        ]);
+        $validated = $request->validated();
 
-        $actualCash = (float) $request->input('actual_cash');
+        $actualCash = (float) $validated['actual_cash'];
         $expectedCash = $shift->starting_cash + $shift->cash_in - $shift->cash_out;
         $difference = $actualCash - $expectedCash;
 
@@ -253,7 +247,7 @@ class SalesController extends Controller
             'actual_cash' => $actualCash,
             'expected_cash' => $expectedCash,
             'difference' => $difference,
-            'notes' => $request->input('notes'),
+            'notes' => $validated['notes'] ?? null,
             'status' => 'closed',
         ]);
 
@@ -286,20 +280,12 @@ class SalesController extends Controller
         return view('modules.sales.returns_create', compact('sales'));
     }
 
-    public function storeReturn(Request $request): RedirectResponse
+    public function storeReturn(StoreReturnRequest $request): RedirectResponse
     {
-        $request->validate([
-            'sale_id' => ['required', 'exists:sales,id'],
-            'refund_method' => ['required', 'in:cash,transfer'],
-            'reason' => ['required', 'string', 'max:255'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.sale_item_id' => ['required', 'exists:sale_items,id'],
-            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
-            'items.*.refund_price' => ['nullable', 'numeric', 'min:0'],
-        ]);
+        $validated = $request->validated();
 
         try {
-            $saleReturn = $this->salesService->processReturn($request->all(), auth()->id());
+            $saleReturn = $this->salesService->processReturn($validated, auth()->id());
 
             return redirect()->route('sales.returns')->with('success', "Retur penjualan berhasil diproses [No: {$saleReturn->return_number}]. Stok obat telah dikembalikan.");
         } catch (BusinessRuleException $e) {
@@ -323,29 +309,25 @@ class SalesController extends Controller
     }
 
     // --- HOLD / SIMPAN KERANJANG SEMENTARA ---
-    public function holdCart(Request $request): JsonResponse|RedirectResponse
+    public function holdCart(HoldCartRequest $request): JsonResponse|RedirectResponse
     {
-        $request->validate([
-            'items' => ['required', 'array', 'min:1'],
-            'customer_label' => ['nullable', 'string', 'max:100'],
-            'notes' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         $user = auth()->user();
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $branchId = TenantContext::getBranchId();
 
-        $totalEstimate = collect($request->input('items'))->sum(fn ($i) => ((float) ($i['quantity'] ?? 0)) * ((float) ($i['price'] ?? $i['unit_price'] ?? 0)));
+        $totalEstimate = collect($validated['items'])->sum(fn ($i) => ((float) ($i['quantity'] ?? 0)) * ((float) ($i['price'] ?? $i['unit_price'] ?? 0)));
 
         $held = HeldCart::create([
             'tenant_id' => $tenantId,
             'branch_id' => $branchId,
             'user_id' => $user->id,
-            'label' => $request->input('customer_label') ?: 'Pasien Antri #'.now()->format('Hi'),
-            'customer_id' => $request->input('customer_id') ?: null,
-            'items' => $request->input('items'),
-            'discount_amount' => (float) ($request->input('discount_amount') ?? 0),
-            'notes' => $request->input('notes'),
+            'label' => $validated['customer_label'] ?? 'Pasien Antri #'.now()->format('Hi'),
+            'customer_id' => $validated['customer_id'] ?? null,
+            'items' => $validated['items'],
+            'discount_amount' => (float) ($validated['discount_amount'] ?? 0),
+            'notes' => $validated['notes'] ?? null,
         ]);
 
         if ($request->wantsJson()) {
@@ -375,18 +357,15 @@ class SalesController extends Controller
         return back()->with('success', 'Keranjang tersimpan dihapus.');
     }
 
-    public function validateVoucher(Request $request): JsonResponse
+    public function validateVoucher(ValidateVoucherRequest $request): JsonResponse
     {
-        $request->validate([
-            'code' => ['required', 'string'],
-            'subtotal' => ['required', 'numeric', 'min:0'],
-        ]);
+        $validated = $request->validated();
 
         try {
             $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
             $result = $this->salesService->resolveVoucher(
-                $request->input('code'),
-                (float) $request->input('subtotal'),
+                $validated['code'],
+                (float) $validated['subtotal'],
                 $tenantId
             );
 
@@ -444,17 +423,12 @@ class SalesController extends Controller
         return view('modules.sales.receivables_pay', compact('sale'));
     }
 
-    public function payReceivable(Request $request, Sale $sale): RedirectResponse
+    public function payReceivable(PayReceivableRequest $request, Sale $sale): RedirectResponse
     {
-        $request->validate([
-            'amount' => ['required', 'numeric', 'min:1'],
-            'payment_method' => ['required', 'in:cash,transfer,qris,debit'],
-            'payment_date' => ['required', 'date'],
-            'notes' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         try {
-            $payment = $this->salesService->payReceivable($sale, $request->all(), auth()->id());
+            $payment = $this->salesService->payReceivable($sale, $validated, auth()->id());
 
             return redirect()->route('sales.receivables')->with('success', "Pembayaran piutang {$sale->invoice_number} berhasil dicatat [#PYR-{$payment->id}].");
         } catch (BusinessRuleException $e) {
@@ -486,21 +460,15 @@ class SalesController extends Controller
         return view('modules.sales.missed_create', compact('products', 'prefillName'));
     }
 
-    public function storeMissedSale(Request $request): RedirectResponse
+    public function storeMissedSale(StoreMissedSaleRequest $request): RedirectResponse
     {
-        $request->validate([
-            'requested_name' => ['required', 'string', 'max:150'],
-            'product_id' => ['nullable', 'exists:products,id'],
-            'qty_requested' => ['required', 'numeric', 'min:0.01'],
-            'patient_contact' => ['nullable', 'string', 'max:100'],
-            'notes' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         $user = auth()->user();
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $branchId = TenantContext::getBranchId();
-        $productName = $request->input('requested_name');
-        $qty = (float) $request->input('qty_requested');
+        $productName = $validated['requested_name'];
+        $qty = (float) $validated['qty_requested'];
 
         $missed = MissedSale::create([
             'tenant_id' => $tenantId,
@@ -508,13 +476,13 @@ class SalesController extends Controller
             'user_id' => $user->id,
             'product_name' => $productName,
             'requested_qty' => $qty,
-            'customer_contact' => $request->input('patient_contact'),
-            'notes' => $request->input('notes'),
+            'customer_contact' => $validated['patient_contact'] ?? null,
+            'notes' => $validated['notes'] ?? null,
             'status' => 'open',
         ]);
 
-        $matchedProduct = $request->filled('product_id')
-            ? Product::find($request->input('product_id'))
+        $matchedProduct = ! empty($validated['product_id'])
+            ? Product::find($validated['product_id'])
             : Product::where('name', 'like', "%{$productName}%")->first();
 
         if ($request->boolean('send_to_defecta') && $matchedProduct) {
@@ -578,20 +546,12 @@ class SalesController extends Controller
         return view('modules.sales.vouchers_create');
     }
 
-    public function storeVoucher(Request $request): RedirectResponse
+    public function storeVoucher(StoreVoucherRequest $request): RedirectResponse
     {
-        $request->validate([
-            'code' => ['required', 'string', 'max:50'],
-            'name' => ['required', 'string', 'max:120'],
-            'discount_type' => ['required', 'in:percent,fixed'],
-            'discount_value' => ['required', 'numeric', 'min:0.01'],
-            'min_purchase' => ['nullable', 'numeric', 'min:0'],
-            'valid_until' => ['nullable', 'date'],
-            'max_usage' => ['nullable', 'integer', 'min:1'],
-        ]);
+        $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
-        $code = strtoupper(trim($request->input('code')));
+        $code = strtoupper(trim($validated['code']));
 
         if (Voucher::where('tenant_id', $tenantId)->where('code', $code)->exists()) {
             return back()->with('error', "Kode voucher {$code} sudah terdaftar.")->withInput();
@@ -600,12 +560,12 @@ class SalesController extends Controller
         Voucher::create([
             'tenant_id' => $tenantId,
             'code' => $code,
-            'name' => $request->input('name'),
-            'discount_type' => $request->input('discount_type'),
-            'discount_value' => (float) $request->input('discount_value'),
-            'min_purchase' => (float) ($request->input('min_purchase') ?? 0),
-            'valid_until' => $request->input('valid_until') ?: null,
-            'max_usage' => $request->filled('max_usage') ? $request->integer('max_usage') : null,
+            'name' => $validated['name'],
+            'discount_type' => $validated['discount_type'],
+            'discount_value' => (float) $validated['discount_value'],
+            'min_purchase' => (float) ($validated['min_purchase'] ?? 0),
+            'valid_until' => $validated['valid_until'] ?? null,
+            'max_usage' => isset($validated['max_usage']) ? (int) $validated['max_usage'] : null,
             'is_active' => true,
         ]);
 
