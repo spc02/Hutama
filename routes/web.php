@@ -110,6 +110,7 @@ Route::middleware('auth')->group(function () {
     // 4. Sales & POS
     Route::middleware('perm:sales.pos')->group(function () {
         Route::get('/sales/pos', [SalesController::class, 'pos'])->name('sales.pos');
+        Route::get('/sales/pos/products', [SalesController::class, 'searchProducts'])->name('sales.pos.products');
         Route::post('/sales/checkout', [SalesController::class, 'checkout'])->name('sales.checkout');
         Route::post('/sales/hold', [SalesController::class, 'holdCart'])->name('sales.hold');
         Route::delete('/sales/hold/{heldCart}', [SalesController::class, 'destroyHeldCart'])->name('sales.hold.destroy');

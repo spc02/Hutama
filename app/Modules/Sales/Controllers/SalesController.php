@@ -29,6 +29,7 @@ use App\Modules\Sales\Requests\StoreVoucherRequest;
 use App\Modules\Sales\Requests\ValidateVoucherRequest;
 use App\Modules\Sales\Services\SalesService;
 use App\Modules\Tenant\Models\Tenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,25 +55,28 @@ class SalesController extends Controller
             ->latest()
             ->first();
 
-        $products = Product::with(['baseUnit', 'activeBatches'])
-            ->where('is_active', true)
-            ->orderBy('name')
+        $products = $this->posProductQuery($branchId)
+            ->limit(20)
             ->get();
 
-        $customers = Customer::where('is_active', true)->orderBy('name')->get();
+        $customers = Customer::where('is_active', true)->orderBy('name')->get(['id', 'name', 'phone']);
         $prescriptions = Prescription::where('branch_id', $branchId)
             ->where('status', 'validated')
             ->latest()
-            ->get();
+            ->get(['id', 'prescription_number', 'patient_name']);
 
         $selectedPrescription = null;
         if ($prescriptionId = $request->input('prescription_id')) {
-            $selectedPrescription = Prescription::with(['items.product.baseUnit'])->find($prescriptionId);
+            $selectedPrescription = Prescription::with([
+                'items.product:id,base_unit_id,name,sell_price',
+                'items.product.baseUnit:id,code',
+                'items.product.batches' => fn ($q) => $q->where('branch_id', $branchId)->where('status', 'active'),
+            ])->find($prescriptionId);
         }
 
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $heldCarts = HeldCart::where('branch_id', $branchId)->latest()->get();
-        $activeVouchers = Voucher::where('is_active', true)->orderBy('code')->get();
+        $activeVouchers = Voucher::where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'discount_type', 'discount_value', 'min_purchase', 'max_discount', 'max_usage', 'usage_count', 'valid_from', 'valid_until', 'is_active']);
         $qrisStatic = PharmacySetting::getValue($tenantId, 'qris_static_payload', $branchId, '');
 
         return view('modules.sales.pos', compact(
@@ -85,6 +89,70 @@ class SalesController extends Controller
             'activeVouchers',
             'qrisStatic'
         ));
+    }
+
+    public function searchProducts(Request $request): JsonResponse
+    {
+        $branchId = TenantContext::getBranchId();
+        $query = trim((string) $request->query('q', ''));
+        $mode = $request->query('mode', 'all') === 'barcode' ? 'barcode' : 'all';
+
+        $products = $this->posProductQuery($branchId, $query, $mode)
+            ->limit(20)
+            ->get()
+            ->map(function (Product $prod): array {
+                return [
+                    'id' => $prod->id,
+                    'name' => $prod->name,
+                    'code' => $prod->code,
+                    'barcode' => $prod->barcode ?? '',
+                    'generic_name' => $prod->generic_name ?? '',
+                    'sell_price' => (float) $prod->sell_price,
+                    'unit_code' => $prod->baseUnit?->code ?? 'PCS',
+                    'stock' => (float) ($prod->getAttribute('branch_stock') ?? 0),
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'items' => $products,
+        ]);
+    }
+
+    /**
+     * Build scoped query for active POS products and active branch stock.
+     *
+     * @return Builder<Product>
+     */
+    protected function posProductQuery(int $branchId, string $search = '', string $mode = 'all'): Builder
+    {
+        $builder = Product::query()
+            ->select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'generic_name', 'sell_price'])
+            ->with(['baseUnit:id,code'])
+            ->withSum([
+                'batches as branch_stock' => fn ($bq) => $bq
+                    ->where('branch_id', $branchId)
+                    ->where('status', 'active')
+                    ->where('current_stock', '>', 0),
+            ], 'current_stock')
+            ->where('is_active', true);
+
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+            $builder->where(function (Builder $sub) use ($like, $mode) {
+                $sub->where('code', 'like', $like)
+                    ->orWhere('barcode', 'like', $like);
+
+                if ($mode !== 'barcode') {
+                    $sub->orWhere('name', 'like', $like)
+                        ->orWhere('generic_name', 'like', $like);
+                }
+            });
+
+            $builder->orderByRaw('CASE WHEN barcode = ? OR code = ? THEN 0 ELSE 1 END', [$search, $search]);
+        }
+
+        return $builder->orderBy('name');
     }
 
     public function checkout(CheckoutRequest $request): JsonResponse|RedirectResponse

@@ -102,49 +102,7 @@
         </button>
     </div>
 
-    <!-- Antrian / Held Carts Drawer -->
-    <div id="heldCartDrawer" class="hidden bg-amber-50/90 border border-amber-200 rounded-xl p-4 text-xs space-y-3">
-        <div class="flex items-center justify-between">
-            <div class="font-bold text-amber-900 text-sm">Daftar Antrian & Keranjang Ditunda</div>
-            <div class="flex items-center gap-2">
-                <input type="text" id="heldCustomerLabel" placeholder="Nama Pasien / Keterangan..."
-                    class="px-3 py-1 rounded-lg border border-amber-300 bg-white text-xs w-64">
-                <button type="button" onclick="holdCurrentCart()"
-                    class="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg">
-                    Tunda Keranjang Ini (F6)
-                </button>
-                <button type="button" onclick="toggleHeldDrawer()"
-                    class="px-2.5 py-1 border border-amber-300 text-amber-800 hover:bg-amber-100 rounded-lg">
-                    Tutup
-                </button>
-            </div>
-        </div>
-        <div id="heldCartList" class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            @forelse($heldCarts as $hc)
-                @php $est = collect($hc->items ?? [])->sum(fn ($i) => ((float) ($i['quantity'] ?? 0)) * ((float) ($i['price'] ?? $i['unit_price'] ?? 0))); @endphp
-                <div class="held-cart-card bg-white border border-amber-200 rounded-lg p-2.5 flex items-center justify-between gap-2 shadow-2xs" data-held-id="{{ $hc->id }}">
-                    <div class="min-w-0">
-                        <div class="font-bold text-slate-900 truncate">{{ $hc->label }}</div>
-                        <div class="text-[11px] text-slate-500">
-                            {{ count($hc->items ?? []) }} item • Est Rp {{ number_format($est, 0, ',', '.') }} • {{ $hc->created_at->format('H:i') }}
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-1">
-                        <button type="button" onclick='loadHeldCart({{ $hc->id }}, @json($hc->items))'
-                            class="px-2.5 py-1 rounded bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800">
-                            Muat
-                        </button>
-                        <button type="button" onclick="deleteHeldCart({{ $hc->id }})"
-                            class="px-2 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs">
-                            Hapus
-                        </button>
-                    </div>
-                </div>
-            @empty
-                <div class="text-amber-700/80 italic col-span-full py-2" id="heldEmptyText">Tidak ada transaksi yang sedang ditunda.</div>
-            @endforelse
-        </div>
-    </div>
+    @include('modules.sales.partials.held-drawer')
 
     <!-- Main Two Column Layout: Left (Catalog/Search) + Right (Cart & Checkout) -->
     <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch min-h-0 overflow-hidden">
@@ -184,6 +142,7 @@
             <!-- Products Card Grid (Only This Element Scrolls) -->
             <div class="flex-1 overflow-y-auto pr-1 pb-1 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 content-start min-h-0" id="productListGrid">
                 @foreach($products as $prod)
+                    @php $stock = (float) ($prod->getAttribute('branch_stock') ?? 0); @endphp
                     <div class="product-card bg-white border border-slate-200/90 hover:border-emerald-500 hover:shadow-sm rounded-xl p-3 flex flex-col justify-between cursor-pointer transition select-none group min-h-[110px]"
                         data-id="{{ $prod->id }}"
                         data-name="{{ $prod->name }}"
@@ -192,8 +151,8 @@
                         data-generic="{{ $prod->generic_name ?? '' }}"
                         data-price="{{ $prod->sell_price }}"
                         data-unit="{{ $prod->baseUnit->code ?? 'PCS' }}"
-                        data-stock="{{ $prod->total_stock }}"
-                        onclick="addToCart({{ $prod->id }}, '{{ addslashes($prod->name) }}', {{ $prod->sell_price }}, '{{ $prod->baseUnit->code ?? 'PCS' }}', {{ $prod->total_stock }})">
+                        data-stock="{{ $stock }}"
+                        onclick="addToCart({{ $prod->id }}, @js($prod->name), {{ $prod->sell_price }}, @js($prod->baseUnit->code ?? 'PCS'), {{ $stock }})">
                         <div>
                             <div class="font-bold text-slate-800 text-xs leading-snug line-clamp-2 group-hover:text-emerald-700">
                                 {{ $prod->name }}
@@ -204,8 +163,8 @@
                         </div>
 
                         <div class="mt-2 pt-1 border-t border-slate-100 flex flex-col">
-                            <div class="text-[11px] font-semibold {{ $prod->total_stock <= 0 ? 'text-rose-600' : 'text-emerald-700' }}">
-                                Stok: {{ number_format($prod->total_stock, 0, ',', '.') }} {{ $prod->baseUnit->code ?? 'PCS' }}
+                            <div class="text-[11px] font-semibold {{ $stock <= 0 ? 'text-rose-600' : 'text-emerald-700' }}">
+                                Stok: {{ number_format($stock, 0, ',', '.') }} {{ $prod->baseUnit->code ?? 'PCS' }}
                             </div>
                             <div class="font-extrabold text-xs text-slate-900 font-mono mt-0.5">
                                 Rp{{ number_format($prod->sell_price, 0, ',', '.') }}
@@ -479,100 +438,13 @@
     </div>
 </div>
 
-<!-- Modal Dialog Struk Berhasil -->
-<div id="modalReceiptSuccess" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
-        <div class="bg-emerald-600 text-white px-5 py-4 flex items-center justify-between">
-            <div class="flex items-center space-x-2.5">
-                <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center font-bold">✓</div>
-                <div>
-                    <h3 class="font-bold text-sm leading-tight">Transaksi Sukses!</h3>
-                    <p class="text-[11px] text-emerald-100 font-mono" id="receiptModalInvoice">INV-...</p>
-                </div>
-            </div>
-            <button type="button" onclick="closeReceiptModal()" class="text-white/80 hover:text-white text-xl font-bold leading-none px-1">&times;</button>
-        </div>
-
-        <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 grid grid-cols-3 gap-2 text-center text-xs">
-            <div>
-                <div class="text-[10px] text-slate-500 uppercase font-semibold">Total Tagihan</div>
-                <div class="font-mono font-bold text-slate-800" id="receiptModalTotal">Rp 0</div>
-            </div>
-            <div>
-                <div class="text-[10px] text-slate-500 uppercase font-semibold">Dibayar</div>
-                <div class="font-mono font-bold text-slate-800" id="receiptModalPaid">Rp 0</div>
-            </div>
-            <div class="bg-emerald-50 rounded-lg py-0.5 px-1 border border-emerald-200">
-                <div class="text-[10px] text-emerald-700 uppercase font-semibold">Kembalian</div>
-                <div class="font-mono font-black text-emerald-700" id="receiptModalChange">Rp 0</div>
-            </div>
-        </div>
-
-        <div class="flex-1 bg-slate-100 p-3 overflow-y-auto flex justify-center min-h-[260px]">
-            <iframe id="receiptPrintFrame" src="about:blank" class="w-full max-w-[360px] h-[340px] bg-white rounded-lg border border-slate-200 shadow-xs"></iframe>
-        </div>
-
-        <div class="px-5 py-3.5 bg-white border-t border-slate-200 flex items-center justify-between gap-2">
-            <div class="flex items-center space-x-2">
-                <button type="button" onclick="printReceiptFrame()" id="btnPrintNow"
-                    class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs">
-                    Cetak Struk (Enter)
-                </button>
-                <a id="btnPrintEtiket" href="#" target="_blank"
-                    class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs">
-                    Etiket
-                </a>
-            </div>
-            <button type="button" onclick="closeReceiptModal()"
-                class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs">
-                Transaksi Baru (Esc)
-            </button>
-        </div>
-    </div>
-</div>
-
-<!-- Modal Panduan Pintasan (F1) -->
-<div id="modalShortcutGuide" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4 text-xs">
-        <div class="flex items-center justify-between border-b pb-2">
-            <h4 class="font-extrabold text-sm text-slate-900">Daftar Pintasan Keyboard POS</h4>
-            <button type="button" onclick="closeShortcutGuide()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">&times;</button>
-        </div>
-        <div class="space-y-2">
-            <div class="flex justify-between items-center py-1 border-b border-slate-100">
-                <span class="text-slate-600">Pencarian Obat / Barcode</span>
-                <kbd class="px-2 py-0.5 rounded bg-slate-100 border font-mono font-bold">F2</kbd>
-            </div>
-            <div class="flex justify-between items-center py-1 border-b border-slate-100">
-                <span class="text-slate-600">Pilih Pelanggan</span>
-                <kbd class="px-2 py-0.5 rounded bg-slate-100 border font-mono font-bold">F4</kbd>
-            </div>
-            <div class="flex justify-between items-center py-1 border-b border-slate-100">
-                <span class="text-slate-600">Tunda Transaksi (Hold)</span>
-                <kbd class="px-2 py-0.5 rounded bg-slate-100 border font-mono font-bold">F6</kbd>
-            </div>
-            <div class="flex justify-between items-center py-1 border-b border-slate-100">
-                <span class="text-slate-600">Daftar Antrian Tertunda</span>
-                <kbd class="px-2 py-0.5 rounded bg-slate-100 border font-mono font-bold">F8</kbd>
-            </div>
-            <div class="flex justify-between items-center py-1 border-b border-slate-100">
-                <span class="text-slate-600">Buka Menu Bayar</span>
-                <kbd class="px-2 py-0.5 rounded bg-slate-100 border font-mono font-bold">F9</kbd>
-            </div>
-            <div class="flex justify-between items-center py-1">
-                <span class="text-slate-600">Batal / Reset / Tutup Modal</span>
-                <kbd class="px-2 py-0.5 rounded bg-slate-100 border font-mono font-bold">Esc</kbd>
-            </div>
-        </div>
-        <button type="button" onclick="closeShortcutGuide()" class="w-full py-2 bg-slate-900 text-white font-bold rounded-xl text-xs">
-            Tutup
-        </button>
-    </div>
-</div>
+@include('modules.sales.partials.receipt-modal')
+@include('modules.sales.partials.shortcut-modal')
 
 <script>
     const CSRF_TOKEN = '{{ csrf_token() }}';
     const QRIS_STATIC_PAYLOAD = @json($qrisStatic ?? '');
+    const SEARCH_PRODUCTS_URL = '{{ route('sales.pos.products') }}';
     const HOLD_URL = '{{ route('sales.hold') }}';
     const VALIDATE_VOUCHER_URL = '{{ route('sales.voucher.validate') }}';
     const CHECKOUT_URL = '{{ route('sales.checkout') }}';
@@ -583,6 +455,9 @@
     let appliedVoucherCode = '';
     let currentHeldCartId = null;
     let searchFilterMode = 'all'; // 'all' | 'barcode'
+    let searchAbortController = null;
+    let searchDebounceTimer = null;
+    const knownProductsStock = @json($products->mapWithKeys(fn ($p) => [$p->id => (float) ($p->getAttribute('branch_stock') ?? 0)]));
 
     let splitRows = [
         { method: 'cash', amount: 0 },
@@ -692,39 +567,120 @@
         filterProducts();
     }
 
-    // Search filter function
-    const posSearchInput = document.getElementById('posSearch');
-    function filterProducts() {
-        const query = posSearchInput.value.toLowerCase().trim();
-        const cards = document.querySelectorAll('.product-card');
-
-        cards.forEach(card => {
-            const name = (card.dataset.name || '').toLowerCase();
-            const code = (card.dataset.code || '').toLowerCase();
-            const barcode = (card.dataset.barcode || '').toLowerCase();
-            const generic = (card.dataset.generic || '').toLowerCase();
-
-            let match = false;
-            if (query === '') {
-                match = true;
-            } else if (searchFilterMode === 'barcode') {
-                match = barcode.includes(query) || code.includes(query);
-            } else {
-                match = name.includes(query) || code.includes(query) || barcode.includes(query) || generic.includes(query);
-            }
-            card.style.display = match ? 'flex' : 'none';
+    // Dynamic JSON search (PERF-02)
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function (ch) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
         });
     }
 
+    function renderProductCards(items) {
+        const grid = document.getElementById('productListGrid');
+        if (!grid) return;
+
+        if (!items || items.length === 0) {
+            grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-400 text-xs">Tidak ada produk yang cocok dengan pencarian.</div>`;
+            return;
+        }
+
+        grid.innerHTML = items.map(prod => {
+            knownProductsStock[prod.id] = parseFloat(prod.stock || 0);
+            const stockClass = prod.stock <= 0 ? 'text-rose-600' : 'text-emerald-700';
+            const stockText = Number(prod.stock || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+            const priceText = Number(prod.sell_price || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+
+            return `
+                <div class="product-card bg-white border border-slate-200/90 hover:border-emerald-500 hover:shadow-sm rounded-xl p-3 flex flex-col justify-between cursor-pointer transition select-none group min-h-[110px]"
+                    data-id="${prod.id}"
+                    data-name="${escapeHtml(prod.name)}"
+                    data-code="${escapeHtml(prod.code)}"
+                    data-barcode="${escapeHtml(prod.barcode)}"
+                    data-generic="${escapeHtml(prod.generic_name)}"
+                    data-price="${prod.sell_price}"
+                    data-unit="${escapeHtml(prod.unit_code || 'PCS')}"
+                    data-stock="${prod.stock}">
+                    <div>
+                        <div class="font-bold text-slate-800 text-xs leading-snug line-clamp-2 group-hover:text-emerald-700">
+                            ${escapeHtml(prod.name)}
+                        </div>
+                        <div class="text-[10px] text-slate-400 font-mono mt-0.5">
+                            ${escapeHtml(prod.code)}
+                        </div>
+                    </div>
+                    <div class="mt-2 pt-1 border-t border-slate-100 flex flex-col">
+                        <div class="text-[11px] font-semibold ${stockClass}">
+                            Stok: ${stockText} ${escapeHtml(prod.unit_code || 'PCS')}
+                        </div>
+                        <div class="font-extrabold text-xs text-slate-900 font-mono mt-0.5">
+                            Rp${priceText}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        grid.querySelectorAll('.product-card').forEach((card, idx) => {
+            const prod = items[idx];
+            card.addEventListener('click', () => addToCart(
+                prod.id,
+                prod.name,
+                parseFloat(prod.sell_price || 0),
+                prod.unit_code || 'PCS',
+                parseFloat(prod.stock || 0)
+            ));
+        });
+    }
+
+    async function fetchProducts(query, mode) {
+        if (searchAbortController) {
+            searchAbortController.abort();
+        }
+        searchAbortController = new AbortController();
+
+        const params = new URLSearchParams({
+            q: query || '',
+            mode: mode || 'all'
+        });
+
+        const res = await fetch(`${SEARCH_PRODUCTS_URL}?${params.toString()}`, {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            signal: searchAbortController.signal
+        });
+
+        if (!res.ok) return [];
+        const data = await res.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        renderProductCards(items);
+        return items;
+    }
+
+    const posSearchInput = document.getElementById('posSearch');
+    function filterProducts() {
+        const query = posSearchInput.value.trim();
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => {
+            fetchProducts(query, searchFilterMode).catch(() => {});
+        }, 180);
+    }
+
     posSearchInput.addEventListener('input', filterProducts);
-    posSearchInput.addEventListener('keydown', function(e) {
+    posSearchInput.addEventListener('keydown', async function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
-            const visibleCards = Array.from(document.querySelectorAll('.product-card')).filter(c => c.style.display !== 'none');
-            if (visibleCards.length > 0) {
-                visibleCards[0].click();
-                posSearchInput.value = '';
-                filterProducts();
+            clearTimeout(searchDebounceTimer);
+            const query = posSearchInput.value.trim();
+            if (query === '') return;
+
+            try {
+                const items = await fetchProducts(query, searchFilterMode);
+                if (items.length > 0) {
+                    const first = items[0];
+                    addToCart(first.id, first.name, parseFloat(first.sell_price || 0), first.unit_code || 'PCS', parseFloat(first.stock || 0));
+                    posSearchInput.value = '';
+                    fetchProducts('', searchFilterMode).catch(() => {});
+                }
+            } catch (err) {
+                // ignore aborted requests
             }
         }
     });
@@ -1274,7 +1230,8 @@
     function loadHeldCart(id, items) {
         cart = items.map(it => {
             const card = document.querySelector(`.product-card[data-id="${it.id}"]`);
-            const liveStock = card ? parseFloat(card.dataset.stock) : parseFloat(it.stock || it.quantity);
+            const knownStock = Object.prototype.hasOwnProperty.call(knownProductsStock, it.id) ? knownProductsStock[it.id] : null;
+            const liveStock = card ? parseFloat(card.dataset.stock) : (knownStock !== null ? knownStock : parseFloat(it.stock || it.quantity));
             return {
                 id: parseInt(it.id),
                 name: it.name,

@@ -46,11 +46,16 @@ class InvoiceController extends Controller
     {
         $branchId = TenantContext::getBranchId();
         $activeBranch = Branch::find($branchId);
-        $products = Product::with(['baseUnit', 'unitConversions.fromUnit', 'unitConversions.toUnit'])
+        $products = Product::select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'buy_price'])
+            ->with([
+                'baseUnit:id,name',
+                'unitConversions:id,product_id,from_unit_id,to_unit_id,conversion_factor',
+                'unitConversions.fromUnit:id,name',
+            ])
             ->orderBy('name')
             ->get();
         $allUnits = ProductUnit::orderBy('name')->get(['id', 'name', 'code']);
-        $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
+        $suppliers = Supplier::where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $pendingPOs = PurchaseOrder::with(['supplier', 'items.product.baseUnit', 'items.unit'])
             ->where('branch_id', $branchId)
             ->whereIn('status', ['sent', 'received_partial'])

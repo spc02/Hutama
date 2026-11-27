@@ -8,6 +8,7 @@ use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Customer;
 use App\Modules\Business\Models\Doctor;
 use App\Modules\Business\Models\Pharmacist;
+use App\Modules\Business\Models\SalesTarget;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Prescription\Models\Prescription;
@@ -15,6 +16,7 @@ use App\Modules\Product\Models\Product;
 use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleItem;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -78,7 +80,7 @@ class DashboardController extends Controller
         $monthKey = now()->format('Y-m');
         $monthStart = now()->startOfMonth()->toDateTimeString();
         $monthEnd = now()->endOfMonth()->toDateTimeString();
-        $activeTargets = \App\Modules\Business\Models\SalesTarget::where('month', $monthKey)->get()->keyBy('branch_id');
+        $activeTargets = SalesTarget::where('month', $monthKey)->get()->keyBy('branch_id');
         $monthSalesByBranch = Sale::where('status', 'completed')
             ->whereBetween('sale_date', [$monthStart, $monthEnd])
             ->get()
@@ -87,6 +89,7 @@ class DashboardController extends Controller
         $branchTargetScoreboard = $availableBranches->map(function ($b) use ($activeTargets, $monthSalesByBranch) {
             $t = (float) ($activeTargets->get($b->id)?->target_amount ?? 0);
             $act = (float) $monthSalesByBranch->get($b->id, collect())->sum('grand_total');
+
             return [
                 'branch' => $b,
                 'target' => $t,
@@ -155,7 +158,7 @@ class DashboardController extends Controller
 
         // 3. Top 7 products (last 30 days)
         $topProducts = SaleItem::select('product_id', DB::raw('SUM(quantity) as qty'), DB::raw('SUM(subtotal) as revenue'))
-            ->whereHas('sale', fn($q) => $q->where('branch_id', $branchId)->where('status', 'completed')->where('sale_date', '>=', now()->subDays(30)))
+            ->whereHas('sale', fn ($q) => $q->where('branch_id', $branchId)->where('status', 'completed')->where('sale_date', '>=', now()->subDays(30)))
             ->groupBy('product_id')
             ->orderByDesc('revenue')
             ->with('product.baseUnit')
@@ -177,6 +180,7 @@ class DashboardController extends Controller
                     ->where('status', 'completed')
                     ->where('sale_date', '>=', now()->subDays(30))
                     ->count();
+
                 return ['name' => $b->name, 'code' => $b->code, 'omzet' => $omzet, 'trx' => $trx];
             });
 
@@ -196,13 +200,19 @@ class DashboardController extends Controller
 
         // 1. Velocity & Stockout Prediction (30 days)
         $salesVelocity = SaleItem::select('product_id', DB::raw('SUM(quantity) as qty_30d'))
-            ->whereHas('sale', fn($q) => $q->where('branch_id', $branchId)->where('status', 'completed')->where('sale_date', '>=', now()->subDays(30)))
+            ->whereHas('sale', fn ($q) => $q->where('branch_id', $branchId)->where('status', 'completed')->where('sale_date', '>=', now()->subDays(30)))
             ->groupBy('product_id')
             ->get()
             ->keyBy('product_id');
 
         $products = Product::where('is_active', true)
-            ->with(['baseUnit', 'batches' => fn($q) => $q->where('branch_id', $branchId)->where('status', 'active')])
+            ->select(['id', 'base_unit_id', 'code', 'name', 'min_stock', 'sell_price', 'buy_price'])
+            ->with([
+                'baseUnit:id,code,name',
+                'batches' => fn ($q) => $q->select(['id', 'product_id', 'branch_id', 'status', 'current_stock', 'expired_date'])
+                    ->where('branch_id', $branchId)
+                    ->where('status', 'active'),
+            ])
             ->get();
 
         $restockPredictions = $products->map(function ($p) use ($salesVelocity) {
@@ -211,6 +221,7 @@ class DashboardController extends Controller
             $stock = (float) $p->total_stock;
             $daysLeft = $avgDaily > 0 ? round($stock / $avgDaily, 1) : ($stock <= $p->min_stock ? 0 : 999);
             $recommendedOrder = max(0, ceil(($avgDaily * 14) - $stock), max(0, $p->min_stock * 2 - $stock));
+
             return [
                 'product' => $p,
                 'stock' => $stock,
@@ -219,10 +230,10 @@ class DashboardController extends Controller
                 'days_left' => $daysLeft,
                 'recommended_order' => $recommendedOrder,
             ];
-        })->filter(fn($r) => $r['days_left'] <= 14 || $r['stock'] <= $r['product']->min_stock)
-          ->sortBy('days_left')
-          ->take(8)
-          ->values();
+        })->filter(fn ($r) => $r['days_left'] <= 14 || $r['stock'] <= $r['product']->min_stock)
+            ->sortBy('days_left')
+            ->take(8)
+            ->values();
 
         // 2. Dead stock (active stock > 0 but 0 sales in 30 days)
         $deadStock = $products->filter(function ($p) use ($salesVelocity) {
@@ -240,6 +251,7 @@ class DashboardController extends Controller
             ->map(function ($b) {
                 $daysToExp = now()->startOfDay()->diffInDays($b->expired_date, false);
                 $potentialLoss = (float) $b->current_stock * (float) $b->buy_price;
+
                 return ['batch' => $b, 'days_to_exp' => $daysToExp, 'potential_loss' => $potentialLoss];
             });
 
@@ -258,7 +270,7 @@ class DashboardController extends Controller
             ->where('status', 'completed')
             ->where('sale_date', '>=', now()->subDays(30))
             ->pluck('sale_date')
-            ->map(fn ($dt) => (int) \Carbon\Carbon::parse($dt)->format('H'))
+            ->map(fn ($dt) => (int) Carbon::parse($dt)->format('H'))
             ->countBy()
             ->sortDesc()
             ->keys()

@@ -478,4 +478,79 @@ class BackendAndPerformanceFixesTest extends TestCase
             ->post(route('purchasing.invoices.scan.process'), ['faktur_file' => $bigCsv])
             ->assertSessionHasErrors('faktur_file');
     }
+
+    public function test_perf02_pos_limits_initial_products_and_search_endpoint_scopes_branch_stock(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $cat = ProductCategory::withoutGlobalScopes()->where('tenant_id', $env['tenant']->id)->firstOrFail();
+        $unit = ProductUnit::withoutGlobalScopes()->where('tenant_id', $env['tenant']->id)->firstOrFail();
+
+        $targetProduct = null;
+        for ($i = 1; $i <= 25; $i++) {
+            $prod = Product::withoutGlobalScopes()->create([
+                'tenant_id' => $env['tenant']->id,
+                'product_category_id' => $cat->id,
+                'base_unit_id' => $unit->id,
+                'code' => 'EXT-'.str_pad((string) $i, 3, '0', STR_PAD_LEFT),
+                'barcode' => '89999000'.$i,
+                'name' => 'Z-Extra Obat '.str_pad((string) $i, 2, '0', STR_PAD_LEFT),
+                'buy_price' => 1000,
+                'sell_price' => 2500,
+                'min_stock' => 5,
+                'is_active' => true,
+            ]);
+            if ($i === 25) {
+                $targetProduct = $prod;
+            }
+        }
+
+        // Branch A has stock 7, Branch B has stock 99
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branchA']->id,
+            'product_id' => $targetProduct->id,
+            'batch_number' => 'B-A25',
+            'expired_date' => now()->addYear(),
+            'initial_stock' => 7,
+            'current_stock' => 7,
+            'buy_price' => 1000,
+            'status' => 'active',
+        ]);
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branchB']->id,
+            'product_id' => $targetProduct->id,
+            'batch_number' => 'B-B25',
+            'expired_date' => now()->addYear(),
+            'initial_stock' => 99,
+            'current_stock' => 99,
+            'buy_price' => 1000,
+            'status' => 'active',
+        ]);
+
+        // Initial POS render limits products to 20
+        $posResponse = $this->actingAs($env['kasirA'])
+            ->withSession(['active_branch_id' => $env['branchA']->id])
+            ->get(route('sales.pos'));
+        $posResponse->assertOk();
+        $this->assertCount(20, $posResponse->viewData('products'));
+
+        // Empty JSON search capped at 20
+        $defaultJson = $this->actingAs($env['kasirA'])
+            ->withSession(['active_branch_id' => $env['branchA']->id])
+            ->getJson(route('sales.pos.products'));
+        $defaultJson->assertOk();
+        $this->assertCount(20, $defaultJson->json('items'));
+
+        // Exact barcode search finds target product and reports only Branch A stock (7)
+        $barcodeJson = $this->actingAs($env['kasirA'])
+            ->withSession(['active_branch_id' => $env['branchA']->id])
+            ->getJson(route('sales.pos.products', ['q' => '8999900025', 'mode' => 'barcode']));
+        $barcodeJson->assertOk();
+        $items = $barcodeJson->json('items');
+        $this->assertCount(1, $items);
+        $this->assertEquals($targetProduct->id, $items[0]['id']);
+        $this->assertEquals(7, $items[0]['stock']);
+    }
 }
