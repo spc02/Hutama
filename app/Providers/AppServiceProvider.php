@@ -2,10 +2,19 @@
 
 namespace App\Providers;
 
+use App\Core\Support\TenantContext;
+use App\Models\User;
 use App\Modules\Business\Models\Branch;
 use App\Modules\User\Services\AccessControlService;
+use App\Policies\UserPolicy;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -14,7 +23,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(TenantContext::class, fn () => new TenantContext);
     }
 
     /**
@@ -22,6 +31,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Password::defaults(fn () => Password::min(8));
+
+        RateLimiter::for('login', function (Request $request) {
+            $email = Str::transliterate(Str::lower((string) $request->input('email', '')));
+
+            return Limit::perMinute(5)->by($email.'|'.$request->ip());
+        });
+
+        Gate::policy(User::class, UserPolicy::class);
+
         View::composer('*', function ($view) {
             if (auth()->check()) {
                 $user = auth()->user();

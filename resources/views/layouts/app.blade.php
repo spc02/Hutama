@@ -482,15 +482,15 @@
                                 Pengguna & Role
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'settings.customization'))
+                            @if($aclSvc::can($aclCurUser, 'settings.integrations'))
                             <a href="{{ route('settings.customization') }}#ai-pool" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Setting API AI (Multi-Key)
                             </a>
-                            @if($aclMenuPref === 'full')
-                            <a href="{{ route('settings.customization') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Kustomisasi Struk &amp; QRIS
-                            </a>
                             @endif
+                            @if($aclSvc::can($aclCurUser, 'settings.customization') && $aclMenuPref === 'full')
+                            <a href="{{ route('settings.customization') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kustomisasi Struk &amp; WA
+                            </a>
                             @endif
                             @if($aclSvc::can($aclCurUser, 'settings.access_control'))
                             <a href="{{ route('settings.access_control') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.access_control*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
@@ -569,12 +569,14 @@
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.settings ? 'rotate-180 text-indigo-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.settings" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
-                            @if($aclSvc::can($aclCurUser, 'settings.customization'))
+                            @if($aclSvc::can($aclCurUser, 'settings.integrations'))
                             <a href="{{ route('settings.customization') }}#ai-pool" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Setting API AI
                             </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'settings.customization'))
                             <a href="{{ route('settings.customization') }}#struk" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'text-slate-300 hover:text-white hover:bg-slate-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Setting Struk, QRIS &amp; WA
+                                Setting Struk &amp; WA
                             </a>
                             @endif
                             @if($aclSvc::can($aclCurUser, 'settings.access_control'))

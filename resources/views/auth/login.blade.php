@@ -254,12 +254,6 @@
                         <span>ERP Apotek Hutama</span>
                     </div>
                 </div>
-
-                <div class="pdf-link-wrap">
-                    <a href="{{ route('credentials.pdf') }}" target="_blank" class="pdf-link">
-                        Dokumen Kredensial Akun (PDF / Print) &rarr;
-                    </a>
-                </div>
             </div>
         </div>
     </div>

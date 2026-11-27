@@ -17,22 +17,31 @@ use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Sales\Models\CashierShift;
-use App\Modules\Sales\Services\SalesService;
 use App\Modules\Tenant\Models\Tenant;
 use App\Modules\User\Models\Permission;
 use App\Modules\User\Models\Role;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $configuredPassword = env('SEED_DEFAULT_PASSWORD');
+        $generatedPassword = null;
+        if (! is_string($configuredPassword) || trim($configuredPassword) === '') {
+            $generatedPassword = Str::password(16);
+            $defaultPassword = $generatedPassword;
+        } else {
+            $defaultPassword = $configuredPassword;
+        }
+
         // 1. Super Admin
         $superAdmin = User::create([
             'name' => 'Super Administrator',
             'email' => 'superadmin@apotek.test',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($defaultPassword),
             'is_super_admin' => true,
             'status' => 'active',
         ]);
@@ -111,7 +120,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Pemilik Perusahaan Apotek',
             'is_system' => true,
         ]);
-        $ownerRole->permissions()->sync(array_values(array_map(fn($pm) => $pm->id, $permissionModels)));
+        $ownerRole->permissions()->sync(array_values(array_map(fn ($pm) => $pm->id, $permissionModels)));
 
         $apotekerRole = Role::withoutGlobalScopes()->create([
             'tenant_id' => $tenant->id,
@@ -120,7 +129,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Apoteker Penanggung Jawab',
             'is_system' => true,
         ]);
-        $apotekerRole->permissions()->sync(array_values(array_map(fn($pm) => $pm->id, $permissionModels)));
+        $apotekerRole->permissions()->sync(array_values(array_map(fn ($pm) => $pm->id, $permissionModels)));
 
         $kasirRole = Role::withoutGlobalScopes()->create([
             'tenant_id' => $tenant->id,
@@ -143,7 +152,7 @@ class DatabaseSeeder extends Seeder
             'current_branch_id' => $branch1->id,
             'name' => 'H. Hutama, S.Farm',
             'email' => 'owner@apotekhutama.test',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($defaultPassword),
             'status' => 'active',
         ]);
         $ownerUser->roles()->attach($ownerRole->id);
@@ -158,7 +167,7 @@ class DatabaseSeeder extends Seeder
             'current_branch_id' => $branch1->id,
             'name' => 'Operasional Grabag - Budi',
             'email' => 'kasir.grabag@apotekhutama.test',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($defaultPassword),
             'status' => 'active',
         ]);
         $kasirGrabag->roles()->attach($apotekerRole->id);
@@ -170,11 +179,15 @@ class DatabaseSeeder extends Seeder
             'current_branch_id' => $branch2->id,
             'name' => 'Operasional Banyuwangi - Maya',
             'email' => 'kasir.banyuwangi@apotekhutama.test',
-            'password' => Hash::make('password'),
+            'password' => Hash::make($defaultPassword),
             'status' => 'active',
         ]);
         $kasirBanyuwangi->roles()->attach($apotekerRole->id);
         $kasirBanyuwangi->branches()->attach([$branch2->id => ['is_default' => true]]);
+
+        if ($generatedPassword !== null && $this->command) {
+            $this->command->warn("Password acak seeder dibuat (simpan sekarang, hanya tampil sekali): {$generatedPassword}");
+        }
 
         // 8. Master Business: Suppliers, Doctors, Pharmacists, Customers
         $sup1 = Supplier::withoutGlobalScopes()->create([
@@ -299,7 +312,7 @@ class DatabaseSeeder extends Seeder
                 'batches' => [
                     ['batch_number' => 'PCT-2026-A1', 'exp' => now()->addMonths(18)->toDateString(), 'stock' => 45, 'cost' => 3500],
                     ['batch_number' => 'PCT-2025-B2', 'exp' => now()->addMonths(2)->toDateString(), 'stock' => 15, 'cost' => 3400], // Near Expired (FEFO test)
-                ]
+                ],
             ],
             [
                 'code' => 'OBT-002',
@@ -318,7 +331,7 @@ class DatabaseSeeder extends Seeder
                 'requires_prescription' => true,
                 'batches' => [
                     ['batch_number' => 'AMX-2026-09', 'exp' => now()->addMonths(14)->toDateString(), 'stock' => 35, 'cost' => 5500],
-                ]
+                ],
             ],
             [
                 'code' => 'OBT-003',
@@ -337,7 +350,7 @@ class DatabaseSeeder extends Seeder
                 'requires_prescription' => true,
                 'batches' => [
                     ['batch_number' => 'OMZ-2027-01', 'exp' => now()->addMonths(24)->toDateString(), 'stock' => 40, 'cost' => 8000],
-                ]
+                ],
             ],
             [
                 'code' => 'OBT-004',
@@ -356,7 +369,7 @@ class DatabaseSeeder extends Seeder
                 'requires_prescription' => true,
                 'batches' => [
                     ['batch_number' => 'AML-2026-11', 'exp' => now()->addMonths(16)->toDateString(), 'stock' => 30, 'cost' => 6000],
-                ]
+                ],
             ],
             [
                 'code' => 'OBT-005',
@@ -375,7 +388,7 @@ class DatabaseSeeder extends Seeder
                 'requires_prescription' => false,
                 'batches' => [
                     ['batch_number' => 'VTC-2027-03', 'exp' => now()->addMonths(20)->toDateString(), 'stock' => 50, 'cost' => 4500],
-                ]
+                ],
             ],
             [
                 'code' => 'OBT-006',
@@ -394,7 +407,7 @@ class DatabaseSeeder extends Seeder
                 'requires_prescription' => false,
                 'batches' => [
                     ['batch_number' => 'ATD-2026-12', 'exp' => now()->addMonths(15)->toDateString(), 'stock' => 25, 'cost' => 7500],
-                ]
+                ],
             ],
         ];
 
@@ -416,7 +429,7 @@ class DatabaseSeeder extends Seeder
                         'tenant_id' => $tenant->id,
                         'branch_id' => $branch->id,
                         'product_id' => $prod->id,
-                        'batch_number' => $bData['batch_number'] . '-' . $branch->code,
+                        'batch_number' => $bData['batch_number'].'-'.$branch->code,
                         'expired_date' => $bData['exp'],
                         'buy_price' => $bData['cost'],
                         'initial_stock' => $bData['stock'],
@@ -438,7 +451,7 @@ class DatabaseSeeder extends Seeder
                         'reference_type' => 'InitialStock',
                         'reference_id' => $batch->id,
                         'user_id' => $ownerUser->id,
-                        'notes' => 'Saldo Awal Migrasi Sistem - ' . $branch->name,
+                        'notes' => 'Saldo Awal Migrasi Sistem - '.$branch->name,
                     ]);
                 }
             }

@@ -4,6 +4,7 @@ namespace App\Modules\User\Controllers;
 
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreUserRequest;
 use App\Models\User;
 use App\Modules\AuditLog\Models\ActivityLog;
 use App\Modules\Business\Models\Branch;
@@ -12,6 +13,7 @@ use App\Modules\User\Services\AccessControlService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
@@ -23,34 +25,39 @@ class UserController extends Controller
         $isSuperAdmin = auth()->user()->is_super_admin;
 
         $query = User::with(['roles', 'branches', 'currentBranch']);
-        if (!$isSuperAdmin) {
+        if (! $isSuperAdmin) {
             $query->where('tenant_id', $tenantId);
         }
 
         $users = $query->latest()->paginate(15);
+
         return view('modules.user.index', compact('users'));
     }
 
     public function create(): View
     {
-        $tenantId = TenantContext::getTenantId();
-        $roles = Role::all();
+        $actor = auth()->user();
+        $tenantId = TenantContext::getTenantId() ?? $actor->tenant_id;
+
+        $rolesQuery = Role::where('tenant_id', $tenantId)
+            ->where('slug', '!=', 'super-admin');
+
+        $canAssignPrivileged = $actor->is_super_admin || $actor->hasRole(['tenant-owner', 'tenant-admin', 'super-admin']);
+        if (! $canAssignPrivileged) {
+            $rolesQuery->whereNotIn('slug', ['tenant-owner', 'tenant-admin', 'supervisor']);
+        }
+
+        $roles = $rolesQuery->orderBy('id')->get();
         $branches = Branch::where('tenant_id', $tenantId)->where('is_active', true)->get();
 
         return view('modules.user.create', compact('roles', 'branches'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StoreUserRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:6'],
-            'role_id' => ['required', 'exists:roles,id'],
-            'branch_id' => ['required', 'exists:branches,id'],
-        ]);
+        $validated = $request->validated();
 
-        $tenantId = TenantContext::getTenantId();
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
 
         $user = User::create([
             'tenant_id' => $tenantId,
@@ -73,6 +80,8 @@ class UserController extends Controller
             return back()->with('error', 'Tidak dapat menonaktifkan akun sendiri yang sedang aktif.');
         }
 
+        Gate::authorize('toggleStatus', $user);
+
         $newStatus = ($user->status === 'active' || $user->status === null) ? 'inactive' : 'active';
         $user->update(['status' => $newStatus]);
         $statusText = $newStatus === 'active' ? 'diaktifkan' : 'dinonaktifkan';
@@ -88,7 +97,7 @@ class UserController extends Controller
 
         // Owner/Super Admin sees all non-owner roles; Supervisor cannot edit supervisor itself
         $rolesQuery = Role::whereNotIn('slug', ['super-admin', 'tenant-owner', 'tenant-admin'])->orderBy('id');
-        if ($user->hasRole('supervisor') && !$user->is_super_admin && !$user->hasRole(['tenant-owner', 'super-admin'])) {
+        if ($user->hasRole('supervisor') && ! $user->is_super_admin && ! $user->hasRole(['tenant-owner', 'super-admin'])) {
             $rolesQuery->where('slug', '!=', 'supervisor');
         }
         $roles = $rolesQuery->get();
@@ -105,7 +114,7 @@ class UserController extends Controller
         $columnCatalog = AccessControlService::columnCatalog();
         $dashboardBlocks = AccessControlService::dashboardBlockCatalog();
         $selectedTable = $request->input('table', array_key_first($columnCatalog));
-        if (!isset($columnCatalog[$selectedTable])) {
+        if (! isset($columnCatalog[$selectedTable])) {
             $selectedTable = array_key_first($columnCatalog);
         }
 
@@ -139,7 +148,7 @@ class UserController extends Controller
         if (in_array($role->slug, ['super-admin', 'tenant-owner', 'tenant-admin'], true)) {
             return response()->json(['success' => false, 'message' => 'Role Pemilik/Super Admin tidak dapat dibatasi.'], 403);
         }
-        if ($role->slug === 'supervisor' && $actor->hasRole('supervisor') && !$actor->is_super_admin && !$actor->hasRole(['tenant-owner', 'super-admin'])) {
+        if ($role->slug === 'supervisor' && $actor->hasRole('supervisor') && ! $actor->is_super_admin && ! $actor->hasRole(['tenant-owner', 'super-admin'])) {
             return response()->json(['success' => false, 'message' => 'Supervisor tidak dapat mengubah peran Supervisor sendiri.'], 403);
         }
 
@@ -153,15 +162,15 @@ class UserController extends Controller
             $perms = $profile->permissions ?? [];
             $perms[$key] = filter_var($val, FILTER_VALIDATE_BOOLEAN);
             $profile->update(['permissions' => $perms]);
-            $logDesc = "Ubah izin '{$key}' untuk peran {$role->name} menjadi " . ($perms[$key] ? 'AKTIF' : 'NONAKTIF');
+            $logDesc = "Ubah izin '{$key}' untuk peran {$role->name} menjadi ".($perms[$key] ? 'AKTIF' : 'NONAKTIF');
         } elseif ($action === 'lock_cost') {
             $locked = filter_var($val, FILTER_VALIDATE_BOOLEAN);
             $profile->update(['lock_cost_margin' => $locked]);
-            $logDesc = ($locked ? 'Mengunci' : 'Membuka kunci') . " angka modal/HPP/margin untuk peran {$role->name}";
+            $logDesc = ($locked ? 'Mengunci' : 'Membuka kunci')." angka modal/HPP/margin untuk peran {$role->name}";
         } elseif ($action === 'menu_mode') {
             $mode = $val === 'full' ? 'full' : 'simple';
             $profile->update(['menu_mode' => $mode]);
-            $logDesc = "Mengubah mode menu bawaan peran {$role->name} ke " . strtoupper($mode);
+            $logDesc = "Mengubah mode menu bawaan peran {$role->name} ke ".strtoupper($mode);
         } elseif ($action === 'column') {
             $table = (string) $request->input('table');
             $hiddenCols = $profile->hidden_columns ?? [];
@@ -169,17 +178,17 @@ class UserController extends Controller
             $visible = filter_var($val, FILTER_VALIDATE_BOOLEAN);
             if ($visible) {
                 $tableHidden = array_values(array_diff($tableHidden, [$key]));
-            } elseif (!in_array($key, $tableHidden, true)) {
+            } elseif (! in_array($key, $tableHidden, true)) {
                 $tableHidden[] = $key;
             }
             $hiddenCols[$table] = $tableHidden;
             $profile->update(['hidden_columns' => $hiddenCols]);
-            $logDesc = "Ubah visibilitas kolom '{$table}.{$key}' untuk peran {$role->name}: " . ($visible ? 'TAMPIL' : 'SEMBUNYIKAN');
+            $logDesc = "Ubah visibilitas kolom '{$table}.{$key}' untuk peran {$role->name}: ".($visible ? 'TAMPIL' : 'SEMBUNYIKAN');
         } elseif ($action === 'block') {
             $blocks = $profile->dashboard_blocks ?? [];
             $blocks[$key] = filter_var($val, FILTER_VALIDATE_BOOLEAN);
             $profile->update(['dashboard_blocks' => $blocks]);
-            $logDesc = "Ubah blok dashboard '{$key}' untuk peran {$role->name}: " . ($blocks[$key] ? 'TAMPIL' : 'SEMBUNYIKAN');
+            $logDesc = "Ubah blok dashboard '{$key}' untuk peran {$role->name}: ".($blocks[$key] ? 'TAMPIL' : 'SEMBUNYIKAN');
         } elseif ($action === 'reset_table_columns') {
             $table = (string) $request->input('table');
             $hiddenCols = $profile->hidden_columns ?? [];
@@ -213,7 +222,7 @@ class UserController extends Controller
     public function createSupervisorRole(): RedirectResponse
     {
         $actor = auth()->user();
-        if (!$actor->is_super_admin && !$actor->hasRole(['tenant-owner', 'super-admin'])) {
+        if (! $actor->is_super_admin && ! $actor->hasRole(['tenant-owner', 'super-admin'])) {
             return back()->with('error', 'Hanya Pemilik / Super Admin yang dapat membuat peran Supervisor.');
         }
 
@@ -243,6 +252,7 @@ class UserController extends Controller
     {
         $mode = $request->input('mode') === 'simple' ? 'simple' : 'full';
         session(['user_menu_mode' => $mode]);
+
         return back();
     }
 }

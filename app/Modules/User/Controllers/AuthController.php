@@ -39,7 +39,7 @@ class AuthController extends Controller
 
             // Set default active branch if user has branches
             if ($user->branches()->exists()) {
-                $defaultBranch = $user->branches()->wherePivot('is_default', true)->first() 
+                $defaultBranch = $user->branches()->wherePivot('is_default', true)->first()
                     ?? $user->branches()->first();
                 if ($defaultBranch) {
                     session(['active_branch_id' => $defaultBranch->id]);
@@ -110,10 +110,5 @@ class AuthController extends Controller
         }
 
         return back()->with('error', 'Anda tidak memiliki hak akses ke cabang tersebut.');
-    }
-
-    public function credentialsPdf(): View
-    {
-        return view('auth.credentials_pdf');
     }
 }

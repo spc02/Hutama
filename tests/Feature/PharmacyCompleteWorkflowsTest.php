@@ -4,26 +4,21 @@ namespace Tests\Feature;
 
 use App\Core\Support\TenantContext;
 use App\Models\User;
-use App\Modules\Accounting\Models\ChartOfAccount;
-use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Business\Models\Branch;
-use App\Modules\Business\Models\Customer;
 use App\Modules\Business\Models\Doctor;
-use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\Inventory\Models\ProductBatch;
-use App\Modules\Inventory\Models\StockAdjustment;
 use App\Modules\Inventory\Models\StockOpname;
 use App\Modules\Prescription\Models\Prescription;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Purchasing\Models\PurchaseDefecta;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
-use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Tenant\Models\Tenant;
+use App\Modules\User\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -32,9 +27,13 @@ class PharmacyCompleteWorkflowsTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+
     protected Tenant $tenant;
+
     protected Branch $branch;
+
     protected Product $product;
+
     protected Supplier $supplier;
 
     protected function setUp(): void
@@ -57,6 +56,13 @@ class PharmacyCompleteWorkflowsTest extends TestCase
 
         AccountingService::seedDefaultChartOfAccounts($this->tenant->id);
 
+        $supervisorRole = Role::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Supervisor',
+            'slug' => 'supervisor',
+            'is_system' => true,
+        ]);
+
         $this->user = User::create([
             'name' => 'Tester User',
             'email' => 'tester@apotek.test',
@@ -66,6 +72,7 @@ class PharmacyCompleteWorkflowsTest extends TestCase
             'is_active' => true,
         ]);
 
+        $this->user->roles()->attach($supervisorRole->id);
         $this->user->branches()->attach($this->branch->id, ['is_default' => true]);
 
         TenantContext::setTenant($this->tenant);
@@ -147,7 +154,7 @@ class PharmacyCompleteWorkflowsTest extends TestCase
             'notes' => 'Auto PO test',
         ])->assertRedirect(route('purchasing.defecta'));
 
-        $defecta = \App\Modules\Purchasing\Models\PurchaseDefecta::withoutGlobalScopes()
+        $defecta = PurchaseDefecta::withoutGlobalScopes()
             ->where('notes', 'Auto PO test')
             ->firstOrFail();
         $this->assertEquals('pending', $defecta->status);
@@ -414,7 +421,7 @@ class PharmacyCompleteWorkflowsTest extends TestCase
 
     public function test_user_management_and_status_toggle(): void
     {
-        $role = \App\Modules\User\Models\Role::firstOrCreate(['name' => 'Kasir', 'slug' => 'cashier']);
+        $role = Role::firstOrCreate(['name' => 'Kasir', 'slug' => 'cashier']);
 
         $response = $this->actingAs($this->user)->post(route('users.store'), [
             'name' => 'Kasir Baru',

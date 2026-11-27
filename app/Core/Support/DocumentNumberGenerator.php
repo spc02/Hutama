@@ -2,13 +2,14 @@
 
 namespace App\Core\Support;
 
+use App\Modules\Business\Models\Branch;
 use Illuminate\Support\Facades\DB;
 
 class DocumentNumberGenerator
 {
     /**
      * Generate unique document number with locking to avoid race condition.
-     * Example: INV/2026/03/0001 or PO/KOTA-01/2026/0001
+     * Example: INV/CBG-GBG/2026/11/0001 or PO/2026/11/0001
      */
     public static function generate(string $type, int $tenantId, ?int $branchId = null, string $prefix = 'DOC'): string
     {
@@ -20,6 +21,7 @@ class DocumentNumberGenerator
                 ->where('tenant_id', $tenantId)
                 ->where('document_type', $type)
                 ->where('year', $year)
+                ->where('month', $month)
                 ->where(function ($q) use ($branchId) {
                     if ($branchId) {
                         $q->where('branch_id', $branchId);
@@ -47,10 +49,24 @@ class DocumentNumberGenerator
                     'document_type' => $type,
                     'prefix' => $prefix,
                     'year' => $year,
+                    'month' => $month,
                     'last_number' => $nextNumber,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
+            }
+
+            $branchSegment = null;
+            if ($branchId) {
+                $rawCode = (string) Branch::withoutGlobalScopes()->where('id', $branchId)->value('code');
+                $cleaned = strtoupper(preg_replace('/[^A-Za-z0-9\-]/', '', $rawCode) ?? '');
+                if ($cleaned !== '') {
+                    $branchSegment = $cleaned;
+                }
+            }
+
+            if ($branchSegment !== null) {
+                return sprintf('%s/%s/%s/%s/%04d', $prefix, $branchSegment, $year, $month, $nextNumber);
             }
 
             return sprintf('%s/%s/%s/%04d', $prefix, $year, $month, $nextNumber);

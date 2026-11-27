@@ -5,13 +5,21 @@ namespace App\Modules\Sales\Services;
 use App\Core\Support\DocumentNumberGenerator;
 use App\Core\Support\TenantContext;
 use App\Modules\Accounting\Services\AccountingService;
+use App\Modules\AuditLog\Models\ActivityLog;
+use App\Modules\Business\Models\Branch;
+use App\Modules\Inventory\Models\ProductBatch;
+use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Product\Models\Product;
 use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleItem;
 use App\Modules\Sales\Models\SaleReceivablePayment;
+use App\Modules\Sales\Models\SaleReturn;
+use App\Modules\Sales\Models\SaleReturnItem;
 use App\Modules\Sales\Models\Voucher;
+use App\Modules\Tenant\Models\Tenant;
+use App\Modules\User\Services\AccessControlService;
 use Exception;
 use Illuminate\Support\Facades\DB;
 
@@ -32,14 +40,14 @@ class SalesService
             $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
             $branchId = TenantContext::getBranchId();
 
-            if (!$branchId || !$tenantId) {
-                $branch = TenantContext::getBranch() ?? \App\Modules\Business\Models\Branch::where('is_active', true)->first();
+            if (! $branchId || ! $tenantId) {
+                $branch = TenantContext::getBranch() ?? Branch::where('is_active', true)->first();
                 $branchId = $branchId ?? $branch?->id;
-                $tenantId = $tenantId ?? $branch?->tenant_id ?? \App\Modules\Tenant\Models\Tenant::value('id');
+                $tenantId = $tenantId ?? $branch?->tenant_id ?? Tenant::value('id');
             }
 
-            if (!$branchId) {
-                throw new Exception("Cabang aktif belum dipilih.");
+            if (! $branchId) {
+                throw new Exception('Cabang aktif belum dipilih.');
             }
 
             // Verify active cashier shift
@@ -52,12 +60,15 @@ class SalesService
 
             $items = $data['items'] ?? [];
             if (empty($items)) {
-                throw new Exception("Keranjang transaksi kasir tidak boleh kosong.");
+                throw new Exception('Keranjang transaksi kasir tidak boleh kosong.');
             }
 
             $subtotal = 0;
             $totalCost = 0;
             $preparedSaleItems = [];
+            $canOverridePrice = AccessControlService::can($user, 'sales.price_override');
+            $canApplyDiscount = AccessControlService::can($user, 'sales.discount');
+            $priceOverrides = [];
 
             // Generate invoice number
             $invoiceNumber = DocumentNumberGenerator::generate('sale', $tenantId, $branchId, 'INV');
@@ -65,9 +76,35 @@ class SalesService
             foreach ($items as $item) {
                 $product = Product::where('tenant_id', $tenantId)->findOrFail($item['product_id']);
                 $qty = (float) $item['quantity'];
-                $unitPrice = (float) ($item['unit_price'] ?? $product->sell_price);
-                $discountAmount = (float) ($item['discount_amount'] ?? 0);
-                $lineSubtotal = ($qty * $unitPrice) - $discountAmount;
+                $defaultUnitPrice = (float) $product->sell_price;
+                $unitPrice = $defaultUnitPrice;
+
+                if ($canOverridePrice && array_key_exists('unit_price', $item) && $item['unit_price'] !== null && $item['unit_price'] !== '') {
+                    $requestedPrice = (float) $item['unit_price'];
+                    if ($requestedPrice < 0) {
+                        throw new Exception("Harga satuan untuk {$product->name} tidak boleh negatif.");
+                    }
+                    if (abs($requestedPrice - $defaultUnitPrice) > 0.001) {
+                        $priceOverrides[] = [
+                            'product_id' => $product->id,
+                            'product_name' => $product->name,
+                            'normal_price' => $defaultUnitPrice,
+                            'override_price' => $requestedPrice,
+                        ];
+                    }
+                    $unitPrice = $requestedPrice;
+                }
+
+                $rawItemDiscount = (float) ($item['discount_amount'] ?? 0);
+                if ($rawItemDiscount < 0) {
+                    throw new Exception("Diskon item untuk {$product->name} tidak boleh negatif.");
+                }
+                $discountAmount = $canApplyDiscount ? $rawItemDiscount : 0.0;
+                $grossLine = $qty * $unitPrice;
+                if ($discountAmount > $grossLine + 0.01) {
+                    throw new Exception("Diskon item untuk {$product->name} tidak boleh melebihi subtotal item.");
+                }
+                $lineSubtotal = $grossLine - $discountAmount;
 
                 // 1. Deduct stock using FEFO (First Expired First Out)
                 $consumedBatches = $this->inventoryService->deductStockFefo(
@@ -99,7 +136,14 @@ class SalesService
                 ];
             }
 
-            $manualDiscount = (float) ($data['discount_amount'] ?? 0);
+            $rawManualDiscount = (float) ($data['discount_amount'] ?? 0);
+            if ($rawManualDiscount < 0) {
+                throw new Exception('Diskon faktur tidak boleh negatif.');
+            }
+            $manualDiscount = $canApplyDiscount ? $rawManualDiscount : 0.0;
+            if ($manualDiscount > $subtotal + 0.01) {
+                throw new Exception('Diskon faktur tidak boleh melebihi subtotal.');
+            }
             $taxAmount = (float) ($data['tax_amount'] ?? 0);
             $voucherCode = trim((string) ($data['voucher_code'] ?? ''));
             $appliedVoucher = null;
@@ -127,7 +171,7 @@ class SalesService
                 $changeDue = 0.0;
                 $balanceDue = max(0, round($grandTotal - $amountPaid, 2));
                 $paymentStatus = $balanceDue <= 0 ? 'paid' : ($amountPaid > 0 ? 'partial' : 'unpaid');
-                $dueDate = !empty($data['due_date']) ? $data['due_date'] : now()->addDays(30)->toDateString();
+                $dueDate = ! empty($data['due_date']) ? $data['due_date'] : now()->addDays(30)->toDateString();
             } elseif ($paymentMethod === 'split') {
                 $rawDetails = $data['payment_details'] ?? [];
                 foreach ($rawDetails as $row) {
@@ -142,7 +186,7 @@ class SalesService
                 }
                 $amountPaid = array_sum(array_column($paymentDetails, 'amount'));
                 if ($amountPaid + 0.01 < $grandTotal) {
-                    throw new Exception('Total nominal split payment (Rp ' . number_format($amountPaid, 0, ',', '.') . ') kurang dari total tagihan.');
+                    throw new Exception('Total nominal split payment (Rp '.number_format($amountPaid, 0, ',', '.').') kurang dari total tagihan.');
                 }
                 $changeDue = max(0, $amountPaid - $grandTotal);
             } else {
@@ -159,8 +203,8 @@ class SalesService
                 'branch_id' => $branchId,
                 'cashier_shift_id' => $shift?->id,
                 'user_id' => $user->id,
-                'customer_id' => !empty($data['customer_id']) ? $data['customer_id'] : null,
-                'prescription_id' => !empty($data['prescription_id']) ? $data['prescription_id'] : null,
+                'customer_id' => ! empty($data['customer_id']) ? $data['customer_id'] : null,
+                'prescription_id' => ! empty($data['prescription_id']) ? $data['prescription_id'] : null,
                 'invoice_number' => $invoiceNumber,
                 'sale_date' => now(),
                 'sale_type' => $data['sale_type'] ?? 'regular',
@@ -174,7 +218,7 @@ class SalesService
                 'payment_status' => $paymentStatus,
                 'due_date' => $dueDate,
                 'balance_due' => $balanceDue,
-                'payment_details' => !empty($paymentDetails) ? $paymentDetails : null,
+                'payment_details' => ! empty($paymentDetails) ? $paymentDetails : null,
                 'voucher_code' => $appliedVoucher?->code,
                 'status' => 'completed',
                 'notes' => $data['notes'] ?? null,
@@ -201,6 +245,23 @@ class SalesService
             foreach ($preparedSaleItems as $psi) {
                 $psi['sale_id'] = $sale->id;
                 SaleItem::create($psi);
+            }
+
+            if (! empty($priceOverrides)) {
+                ActivityLog::create([
+                    'tenant_id' => $tenantId,
+                    'branch_id' => $branchId,
+                    'user_id' => $user->id,
+                    'module' => 'Sales',
+                    'action' => 'price_override',
+                    'description' => sprintf('Override harga jual pada faktur %s oleh %s', $sale->invoice_number, $user->name),
+                    'subject_type' => Sale::class,
+                    'subject_id' => $sale->id,
+                    'properties' => [
+                        'invoice_number' => $sale->invoice_number,
+                        'overrides' => $priceOverrides,
+                    ],
+                ]);
             }
 
             // Update cashier shift cash in & post double-entry journal
@@ -276,45 +337,60 @@ class SalesService
     /**
      * Process sale return with inventory restocking and accounting entry.
      */
-    public function processReturn(array $data, int $userId): \App\Modules\Sales\Models\SaleReturn
+    public function processReturn(array $data, int $userId): SaleReturn
     {
         return DB::transaction(function () use ($data, $userId) {
             $tenantId = TenantContext::getTenantId();
             $branchId = TenantContext::getBranchId();
 
-            $sale = Sale::where('tenant_id', $tenantId)->findOrFail($data['sale_id']);
+            $sale = Sale::where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->lockForUpdate()
+                ->findOrFail($data['sale_id']);
             $returnNumber = DocumentNumberGenerator::generate('sale_return', $tenantId, $branchId, 'SRT');
 
             $items = $data['items'] ?? [];
             if (empty($items)) {
-                throw new Exception("Pilih minimal satu item obat yang diretur.");
+                throw new Exception('Pilih minimal satu item obat yang diretur.');
             }
 
             $totalRefund = 0;
             $totalCostRestored = 0;
             $preparedReturnItems = [];
+            $queuedBySaleItem = [];
 
             foreach ($items as $item) {
-                $saleItem = SaleItem::where('sale_id', $sale->id)->findOrFail($item['sale_item_id']);
+                $saleItem = SaleItem::where('sale_id', $sale->id)
+                    ->lockForUpdate()
+                    ->findOrFail($item['sale_item_id']);
                 $qty = (float) $item['quantity'];
 
-                if ($qty <= 0 || $qty > $saleItem->quantity) {
-                    throw new Exception("Jumlah retur tidak valid untuk item ID #{$saleItem->id}.");
+                $alreadyReturned = (float) SaleReturnItem::where('sale_item_id', $saleItem->id)->sum('quantity');
+                $queuedQty = (float) ($queuedBySaleItem[$saleItem->id] ?? 0);
+                $remainingQty = max(0.0, (float) $saleItem->quantity - $alreadyReturned - $queuedQty);
+
+                if ($qty <= 0 || $qty > $remainingQty + 0.0001) {
+                    throw new Exception("Jumlah retur melebihi sisa qty yang dapat diretur untuk item ID #{$saleItem->id}.");
                 }
 
-                $refundPrice = (float) ($item['refund_price'] ?? $saleItem->unit_price);
-                $lineSubtotal = $qty * $refundPrice;
+                $queuedBySaleItem[$saleItem->id] = $queuedQty + $qty;
+
+                $perUnitDiscount = (float) $saleItem->quantity > 0
+                    ? ((float) $saleItem->discount_amount / (float) $saleItem->quantity)
+                    : 0.0;
+                $refundPrice = max(0.0, round((float) $saleItem->unit_price - $perUnitDiscount, 2));
+                $lineSubtotal = round($qty * $refundPrice, 2);
                 $totalRefund += $lineSubtotal;
 
                 // Restock back to the batch
                 if ($saleItem->product_batch_id) {
-                    $batch = \App\Modules\Inventory\Models\ProductBatch::find($saleItem->product_batch_id);
+                    $batch = ProductBatch::lockForUpdate()->find($saleItem->product_batch_id);
                     if ($batch) {
                         $beforeStock = $batch->current_stock;
                         $batch->increment('current_stock', $qty);
                         $afterStock = $batch->fresh()->current_stock;
 
-                        \App\Modules\Inventory\Models\StockMovement::create([
+                        StockMovement::create([
                             'tenant_id' => $tenantId,
                             'branch_id' => $branchId,
                             'product_id' => $saleItem->product_id,
@@ -344,7 +420,15 @@ class SalesService
                 ];
             }
 
-            $saleReturn = \App\Modules\Sales\Models\SaleReturn::create([
+            $previousRefundTotal = (float) SaleReturn::where('sale_id', $sale->id)->sum('total_amount');
+            $maxRefundable = $sale->payment_method === 'credit'
+                ? (float) $sale->amount_paid
+                : min((float) $sale->grand_total, (float) $sale->amount_paid);
+            if ($previousRefundTotal + $totalRefund > $maxRefundable + 0.01) {
+                throw new Exception('Total refund melebihi nominal pembayaran faktur.');
+            }
+
+            $saleReturn = SaleReturn::create([
                 'tenant_id' => $tenantId,
                 'branch_id' => $branchId,
                 'sale_id' => $sale->id,
@@ -411,7 +495,7 @@ class SalesService
             ->where('is_active', true)
             ->first();
 
-        if (!$voucher) {
+        if (! $voucher) {
             throw new Exception("Kode voucher '{$cleanCode}' tidak ditemukan atau sudah nonaktif.");
         }
 
@@ -420,7 +504,7 @@ class SalesService
             throw new Exception("Voucher '{$cleanCode}' sudah kadaluarsa.");
         }
         if ($subtotal < (float) $voucher->min_purchase) {
-            throw new Exception("Minimal belanja untuk voucher '{$cleanCode}' adalah Rp " . number_format($voucher->min_purchase, 0, ',', '.') . '.');
+            throw new Exception("Minimal belanja untuk voucher '{$cleanCode}' adalah Rp ".number_format($voucher->min_purchase, 0, ',', '.').'.');
         }
 
         $discount = $voucher->discount_type === 'percent'

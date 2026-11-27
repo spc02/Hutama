@@ -4,7 +4,9 @@ namespace App\Modules\Sales\Controllers;
 
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Customer;
+use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Prescription\Models\Prescription;
 use App\Modules\Product\Models\Product;
@@ -16,6 +18,7 @@ use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleReturn;
 use App\Modules\Sales\Models\Voucher;
 use App\Modules\Sales\Services\SalesService;
+use App\Modules\Tenant\Models\Tenant;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -143,7 +146,7 @@ class SalesController extends Controller
     {
         $sale->load(['cashier', 'customer', 'branch', 'items.product.baseUnit', 'prescription.doctor']);
         $tenant = TenantContext::getTenant();
-        $pharmacist = \App\Modules\Business\Models\Pharmacist::where('branch_id', $sale->branch_id)->where('is_active', true)->first();
+        $pharmacist = Pharmacist::where('branch_id', $sale->branch_id)->where('is_active', true)->first();
         $receiptHeader = PharmacySetting::getValue($sale->tenant_id, 'receipt_header', $sale->branch_id, '');
         $receiptFooter = PharmacySetting::getValue($sale->tenant_id, 'receipt_footer', $sale->branch_id, 'Terima kasih atas kepercayaan Anda');
 
@@ -188,13 +191,13 @@ class SalesController extends Controller
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $branchId = TenantContext::getBranchId();
 
-        if (!$tenantId || !$branchId) {
-            $branch = TenantContext::getBranch() ?? \App\Modules\Business\Models\Branch::where('is_active', true)->first();
+        if (! $tenantId || ! $branchId) {
+            $branch = TenantContext::getBranch() ?? Branch::where('is_active', true)->first();
             $branchId = $branchId ?? $branch?->id;
-            $tenantId = $tenantId ?? $branch?->tenant_id ?? \App\Modules\Tenant\Models\Tenant::value('id');
+            $tenantId = $tenantId ?? $branch?->tenant_id ?? Tenant::value('id');
         }
 
-        if (!$branchId || !$tenantId) {
+        if (! $branchId || ! $tenantId) {
             return back()->with('error', 'Cabang aktif belum dipilih atau belum ada cabang yang terdaftar.');
         }
 
@@ -275,7 +278,7 @@ class SalesController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.sale_item_id' => ['required', 'exists:sale_items,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
-            'items.*.refund_price' => ['required', 'numeric', 'min:0'],
+            'items.*.refund_price' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         try {
@@ -293,7 +296,7 @@ class SalesController extends Controller
         $sale->load(['items.product.baseUnit', 'customer', 'prescription.doctor']);
         $tenant = TenantContext::getTenant();
         $branch = TenantContext::getBranch();
-        $pharmacist = \App\Modules\Business\Models\Pharmacist::where('branch_id', $sale->branch_id)->where('is_active', true)->first();
+        $pharmacist = Pharmacist::where('branch_id', $sale->branch_id)->where('is_active', true)->first();
 
         return view('modules.sales.etiket', compact('sale', 'tenant', 'branch', 'pharmacist'));
     }
@@ -317,7 +320,7 @@ class SalesController extends Controller
             'tenant_id' => $tenantId,
             'branch_id' => $branchId,
             'user_id' => $user->id,
-            'label' => $request->input('customer_label') ?: 'Pasien Antri #' . now()->format('Hi'),
+            'label' => $request->input('customer_label') ?: 'Pasien Antri #'.now()->format('Hi'),
             'customer_id' => $request->input('customer_id') ?: null,
             'items' => $request->input('items'),
             'discount_amount' => (float) ($request->input('discount_amount') ?? 0),
@@ -371,7 +374,7 @@ class SalesController extends Controller
                 'code' => $result['voucher']->code,
                 'name' => $result['voucher']->name,
                 'discount' => (float) $result['discount'],
-                'message' => "Voucher {$result['voucher']->code} diterapkan (-Rp " . number_format($result['discount'], 0, ',', '.') . ').',
+                'message' => "Voucher {$result['voucher']->code} diterapkan (-Rp ".number_format($result['discount'], 0, ',', '.').').',
             ]);
         } catch (Exception $e) {
             return response()->json([
@@ -391,7 +394,7 @@ class SalesController extends Controller
             ->where('branch_id', $branchId)
             ->where(function ($q) {
                 $q->where('payment_method', 'credit')
-                  ->orWhere('balance_due', '>', 0);
+                    ->orWhere('balance_due', '>', 0);
             });
 
         if ($statusFilter === 'open') {
@@ -409,6 +412,7 @@ class SalesController extends Controller
     public function payReceivableForm(Sale $sale): View
     {
         $sale->load(['customer', 'receivablePayments.user']);
+
         return view('modules.sales.receivables_pay', compact('sale'));
     }
 
@@ -423,6 +427,7 @@ class SalesController extends Controller
 
         try {
             $payment = $this->salesService->payReceivable($sale, $request->all(), auth()->id());
+
             return redirect()->route('sales.receivables')->with('success', "Pembayaran piutang {$sale->invoice_number} berhasil dicatat [#PYR-{$payment->id}].");
         } catch (Exception $e) {
             return back()->with('error', $e->getMessage())->withInput();
@@ -500,7 +505,7 @@ class SalesController extends Controller
     public function convertMissedToDefecta(MissedSale $missedSale): RedirectResponse
     {
         $matchedProduct = Product::where('name', 'like', "%{$missedSale->product_name}%")->first();
-        if (!$matchedProduct) {
+        if (! $matchedProduct) {
             return back()->with('error', 'Obat belum ditemukan di Master Produk. Tambahkan produk di Master Obat terlebih dahulu.');
         }
 
@@ -530,7 +535,7 @@ class SalesController extends Controller
             $tenantId,
             'wa_promo_template',
             null,
-            "Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}."
+            'Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}.'
         );
 
         return view('modules.sales.vouchers', compact('vouchers', 'customers', 'waTemplate'));
@@ -575,7 +580,8 @@ class SalesController extends Controller
 
     public function toggleVoucher(Voucher $voucher): RedirectResponse
     {
-        $voucher->update(['is_active' => !$voucher->is_active]);
+        $voucher->update(['is_active' => ! $voucher->is_active]);
+
         return back()->with('success', "Status voucher {$voucher->code} diperbarui.");
     }
 }

@@ -2,39 +2,58 @@
 
 namespace App\Core\Support;
 
-use App\Modules\Tenant\Models\Tenant;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Tenant\Models\Tenant;
 
 class TenantContext
 {
-    protected static ?Tenant $currentTenant = null;
-    protected static ?Branch $currentBranch = null;
+    protected ?Tenant $currentTenant = null;
+
+    protected ?Branch $currentBranch = null;
+
+    protected static function instance(): self
+    {
+        return app(self::class);
+    }
+
+    public static function reset(): void
+    {
+        $instance = static::instance();
+        $instance->currentTenant = null;
+        $instance->currentBranch = null;
+    }
 
     public static function setTenant(?Tenant $tenant): void
     {
-        static::$currentTenant = $tenant;
+        static::instance()->currentTenant = $tenant;
     }
 
     public static function getTenant(): ?Tenant
     {
-        if (static::$currentTenant) {
-            return static::$currentTenant;
+        $instance = static::instance();
+
+        if ($instance->currentTenant) {
+            return $instance->currentTenant;
         }
 
-        if (static::$currentBranch && static::$currentBranch->tenant) {
-            static::$currentTenant = static::$currentBranch->tenant;
-            return static::$currentTenant;
+        if ($instance->currentBranch && $instance->currentBranch->relationLoaded('tenant') && $instance->currentBranch->tenant) {
+            $instance->currentTenant = $instance->currentBranch->tenant;
+
+            return $instance->currentTenant;
+        }
+
+        if ($instance->currentBranch && $instance->currentBranch->tenant_id) {
+            $instance->currentTenant = Tenant::find($instance->currentBranch->tenant_id);
+
+            return $instance->currentTenant;
         }
 
         if (auth()->check()) {
             $user = auth()->user();
             if ($user->tenant) {
-                static::$currentTenant = $user->tenant;
-                return static::$currentTenant;
-            }
-            if ($user->is_super_admin) {
-                static::$currentTenant = Tenant::first();
-                return static::$currentTenant;
+                $instance->currentTenant = $user->tenant;
+
+                return $instance->currentTenant;
             }
         }
 
@@ -43,39 +62,46 @@ class TenantContext
 
     public static function getTenantId(): ?int
     {
-        return static::getTenant()?->id ?? (auth()->check() ? (auth()->user()->tenant_id ?? (auth()->user()->is_super_admin ? Tenant::value('id') : null)) : null);
+        return static::getTenant()?->id ?? (auth()->check() ? auth()->user()->tenant_id : null);
     }
 
     public static function setBranch(?Branch $branch): void
     {
-        static::$currentBranch = $branch;
-        if ($branch && $branch->tenant && !static::$currentTenant) {
-            static::$currentTenant = $branch->tenant;
+        $instance = static::instance();
+        $instance->currentBranch = $branch;
+
+        if ($branch && $branch->tenant && ! $instance->currentTenant) {
+            $instance->currentTenant = $branch->tenant;
         }
     }
 
     public static function getBranch(): ?Branch
     {
-        if (static::$currentBranch) {
-            return static::$currentBranch;
+        $instance = static::instance();
+
+        if ($instance->currentBranch) {
+            return $instance->currentBranch;
         }
 
         if (auth()->check()) {
             $user = auth()->user();
-            if ($user->currentBranch) {
-                static::$currentBranch = $user->currentBranch;
-                return static::$currentBranch;
-            }
             if ($activeBranchId = session('active_branch_id')) {
-                $branch = Branch::with('tenant')->where('id', $activeBranchId)->where('is_active', true)->first();
-                if ($branch) {
-                    static::$currentBranch = $branch;
-                    return static::$currentBranch;
+                $branch = Branch::withoutGlobalScopes()->with('tenant')->where('id', $activeBranchId)->where('is_active', true)->first();
+                if ($branch && $user->canAccessBranch((int) $branch->id)) {
+                    $instance->currentBranch = $branch;
+
+                    return $instance->currentBranch;
                 }
             }
+            if ($user->currentBranch) {
+                $instance->currentBranch = $user->currentBranch;
+
+                return $instance->currentBranch;
+            }
             if ($user->is_super_admin) {
-                static::$currentBranch = Branch::with('tenant')->where('is_active', true)->first();
-                return static::$currentBranch;
+                $instance->currentBranch = Branch::withoutGlobalScopes()->with('tenant')->where('is_active', true)->first();
+
+                return $instance->currentBranch;
             }
         }
 
@@ -84,7 +110,7 @@ class TenantContext
 
     public static function getBranchId(): ?int
     {
-        return static::getBranch()?->id ?? (auth()->check() ? (auth()->user()->current_branch_id ?? (auth()->user()->is_super_admin ? Branch::where('is_active', true)->value('id') : null)) : null);
+        return static::getBranch()?->id ?? (auth()->check() ? auth()->user()->current_branch_id : null);
     }
 
     public static function isSuperAdmin(): bool

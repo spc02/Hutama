@@ -50,16 +50,18 @@ class InvoiceTextParserService
 
             if (count($parts) < 2) {
                 $unmatchedLines[] = $clean;
+
                 continue;
             }
 
             $matched = $this->matchProduct($parts[0], $products);
             if (! $matched) {
                 $unmatchedLines[] = $clean;
+
                 continue;
             }
 
-            $batch = 'BATCH-' . now()->format('ymd');
+            $batch = 'BATCH-'.now()->format('ymd');
             $expiredDate = now()->addYears(2)->format('Y-m-d');
             $quantity = 1.0;
             $buyPrice = (float) $matched->buy_price;
@@ -249,7 +251,7 @@ PROMPT;
                 $usedProvider = $provider;
                 break;
             } catch (\Throwable $e) {
-                $errors[] = strtoupper($provider) . ' #' . ($idx + 1) . ': ' . $e->getMessage();
+                $errors[] = strtoupper($provider).' #'.($idx + 1).': '.$e->getMessage();
             }
         }
 
@@ -259,7 +261,7 @@ PROMPT;
                 'header' => [],
                 'items' => [],
                 'unmatched_lines' => [],
-                'error' => 'Semua API Key AI gagal / limit: ' . implode(' | ', array_slice($errors, 0, 3)),
+                'error' => 'Semua API Key AI gagal / limit: '.implode(' | ', array_slice($errors, 0, 3)),
             ];
         }
 
@@ -298,15 +300,16 @@ PROMPT;
                         'is_unmatched' => true,
                         'unit_id' => $matchedUnit ? (string) $matchedUnit->id : '',
                         'conversion_factor' => ($matchedUnit && in_array(strtolower($matchedUnit->name), ['box', 'dos'], true)) ? 10 : 1,
-                        'batch_number' => $batch !== '' ? strtoupper($batch) : ('BATCH-' . now()->format('ymd')),
+                        'batch_number' => $batch !== '' ? strtoupper($batch) : ('BATCH-'.now()->format('ymd')),
                         'expired_date' => $expired,
                         'quantity' => max(0.01, (float) ($aiItem['quantity'] ?? 1)),
                         'buy_price' => max(0, (float) ($aiItem['buy_price'] ?? 0)),
                         'discount_percentage' => max(0, min(100, (float) ($aiItem['discount_percentage'] ?? 0))),
                         'tax_percentage' => max(0, min(100, (float) ($aiItem['tax_percentage'] ?? $defaultPpn))),
-                        'notes' => trim(((string) ($aiItem['notes'] ?? '')) . " [AI: {$query}]"),
+                        'notes' => trim(((string) ($aiItem['notes'] ?? ''))." [AI: {$query}]"),
                     ];
                 }
+
                 continue;
             }
 
@@ -329,7 +332,7 @@ PROMPT;
                 'is_unmatched' => false,
                 'unit_id' => (string) $unitId,
                 'conversion_factor' => $convFactor,
-                'batch_number' => $batch !== '' ? strtoupper($batch) : ('BATCH-' . now()->format('ymd')),
+                'batch_number' => $batch !== '' ? strtoupper($batch) : ('BATCH-'.now()->format('ymd')),
                 'expired_date' => $expired,
                 'quantity' => max(0.01, (float) ($aiItem['quantity'] ?? 1)),
                 'buy_price' => max(0, (float) ($aiItem['buy_price'] ?? $matched->buy_price)),
@@ -340,7 +343,7 @@ PROMPT;
         }
 
         return [
-            'parser_mode' => $usedProvider . '_' . ($imageFile ? 'vision' : 'text'),
+            'parser_mode' => $usedProvider.'_'.($imageFile ? 'vision' : 'text'),
             'header' => $header,
             'items' => $items,
             'unmatched_lines' => $unmatchedLines,
@@ -392,6 +395,9 @@ PROMPT;
         $get = fn (string $key, string $default): string => $tenantId
             ? (trim((string) PharmacySetting::getValue((int) $tenantId, $key, null, '')) ?: $default)
             : $default;
+        $getSecret = fn (string $key, string $default): string => $tenantId
+            ? (trim((string) PharmacySetting::getDecryptedValue((int) $tenantId, $key, null, '')) ?: $default)
+            : $default;
 
         $orderRaw = $get('ai_provider_order', 'groq,gemini,openai');
         $providers = array_values(array_unique(array_filter(array_map('trim', explode(',', strtolower($orderRaw))))));
@@ -404,7 +410,7 @@ PROMPT;
         $pool = [];
         foreach ($providers as $provider) {
             if ($provider === 'groq') {
-                $keys = $this->splitKeys($get('groq_api_key', (string) config('services.groq.api_key', '')));
+                $keys = $this->splitKeys($getSecret('groq_api_key', (string) config('services.groq.api_key', '')));
                 $model = $isVision
                     ? $get('groq_vision_model', (string) config('services.groq.vision_model', 'qwen/qwen3.8-27b'))
                     : $get('groq_text_model', (string) config('services.groq.text_model', 'openai/gpt-oss-120b'));
@@ -413,13 +419,13 @@ PROMPT;
                     $pool[] = ['provider' => 'groq', 'key' => $key, 'model' => $model, 'base_url' => $baseUrl];
                 }
             } elseif ($provider === 'gemini') {
-                $keys = $this->splitKeys($get('gemini_api_key', (string) config('services.gemini.api_key', '')));
+                $keys = $this->splitKeys($getSecret('gemini_api_key', (string) config('services.gemini.api_key', '')));
                 $model = $get('gemini_model', (string) config('services.gemini.model', 'gemini-2.5-flash'));
                 foreach ($keys as $key) {
                     $pool[] = ['provider' => 'gemini', 'key' => $key, 'model' => $model];
                 }
             } elseif ($provider === 'openai') {
-                $keys = $this->splitKeys($get('openai_api_key', (string) config('services.openai.api_key', '')));
+                $keys = $this->splitKeys($getSecret('openai_api_key', (string) config('services.openai.api_key', '')));
                 $model = $get('openai_model', (string) config('services.openai.model', 'gpt-4o-mini'));
                 $baseUrl = rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/');
                 foreach ($keys as $key) {
@@ -454,7 +460,7 @@ PROMPT;
     ): string {
         $contentParts = [['type' => 'text', 'text' => $instruction]];
         if ($rawText !== null && trim($rawText) !== '') {
-            $contentParts[] = ['type' => 'text', 'text' => "Teks Faktur:\n" . trim($rawText)];
+            $contentParts[] = ['type' => 'text', 'text' => "Teks Faktur:\n".trim($rawText)];
         }
         if ($imageBase64 && $imageMime) {
             $contentParts[] = ['type' => 'image_url', 'image_url' => ['url' => "data:{$imageMime};base64,{$imageBase64}"]];
@@ -468,12 +474,12 @@ PROMPT;
                 'temperature' => 0.1,
                 'response_format' => ['type' => 'json_object'],
                 'messages' => [
-                    ['role' => 'user', 'content' => $imageBase64 ? $contentParts : ($instruction . "\n\nTeks Faktur:\n" . trim((string) $rawText))],
+                    ['role' => 'user', 'content' => $imageBase64 ? $contentParts : ($instruction."\n\nTeks Faktur:\n".trim((string) $rawText))],
                 ],
             ]);
 
         if (! $response->successful()) {
-            throw new \RuntimeException((string) ($response->json('error.message') ?? ('HTTP ' . $response->status())));
+            throw new \RuntimeException((string) ($response->json('error.message') ?? ('HTTP '.$response->status())));
         }
 
         return (string) $response->json('choices.0.message.content', '{}');
@@ -490,7 +496,7 @@ PROMPT;
     ): string {
         $parts = [['text' => $instruction]];
         if ($rawText !== null && trim($rawText) !== '') {
-            $parts[] = ['text' => "Teks Faktur:\n" . trim($rawText)];
+            $parts[] = ['text' => "Teks Faktur:\n".trim($rawText)];
         }
         if ($imageBase64 && $imageMime) {
             $parts[] = [
@@ -501,8 +507,11 @@ PROMPT;
             ];
         }
 
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}";
-        $response = Http::withOptions($httpOptions)
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
+        $response = Http::withHeaders([
+            'x-goog-api-key' => $apiKey,
+        ])
+            ->withOptions($httpOptions)
             ->timeout(45)
             ->post($url, [
                 'contents' => [['parts' => $parts]],
@@ -513,7 +522,7 @@ PROMPT;
             ]);
 
         if (! $response->successful()) {
-            throw new \RuntimeException((string) ($response->json('error.message') ?? ('HTTP ' . $response->status())));
+            throw new \RuntimeException((string) ($response->json('error.message') ?? ('HTTP '.$response->status())));
         }
 
         return (string) $response->json('candidates.0.content.parts.0.text', '{}');
@@ -629,13 +638,14 @@ PROMPT;
         $bestScore = 0;
 
         foreach ($products as $product) {
-            $haystack = $this->normalizeDrugText($product->name . ' ' . ($product->generic_name ?? ''));
+            $haystack = $this->normalizeDrugText($product->name.' '.($product->generic_name ?? ''));
             $haystackWords = array_values(array_filter(preg_split('/[\s\-\/,]+/', $haystack) ?: []));
             $coreHits = 0;
 
             foreach ($coreTokens as $token) {
                 if (str_contains($haystack, $token)) {
                     $coreHits += 2;
+
                     continue;
                 }
 

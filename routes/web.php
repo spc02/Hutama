@@ -20,11 +20,9 @@ Route::get('/', function () {
 });
 
 // Authentication routes
-Route::get('/credentials-pdf', [AuthController::class, 'credentialsPdf'])->name('credentials.pdf');
-
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 });
 
 Route::middleware('auth')->group(function () {

@@ -22,6 +22,8 @@ class AccessControlService
             ],
             'Penjualan & POS' => [
                 'sales.pos' => 'Kasir POS (Jualan, Split, Hold, Offline)',
+                'sales.price_override' => 'Ubah Harga Satuan di Kasir (Sensitif)',
+                'sales.discount' => 'Berikan Diskon Manual di Kasir',
                 'sales.view' => 'Daftar Transaksi Penjualan & Struk',
                 'sales.receivables' => 'Piutang Pelanggan & Pelunasan',
                 'sales.missed' => 'Catatan Obat Kosong (Pasien)',
@@ -61,7 +63,9 @@ class AccessControlService
                 'master.contacts' => 'Data Supplier, Pelanggan, Dokter, Apoteker',
                 'master.branches' => 'Outlet Cabang & Target Bulanan',
                 'users.manage' => 'Kelola Pengguna & Akun',
-                'settings.customization' => 'Kustomisasi Struk, QRIS & Template WA',
+                'settings.customization' => 'Kustomisasi Struk & Template WA',
+                'settings.payment' => 'Pengaturan Pembayaran QRIS (Owner)',
+                'settings.integrations' => 'Integrasi API Key AI (Owner)',
                 'settings.access_control' => 'Pusat Hak Akses & Kunci Angka Modal',
             ],
         ];
@@ -153,7 +157,10 @@ class AccessControlService
             $perms = array_fill_keys($allKeys, true);
             if ($role->slug === 'supervisor') {
                 $perms['master.branches'] = false;
+                $perms['settings.payment'] = false;
+                $perms['settings.integrations'] = false;
             }
+
             return [
                 'lock_cost_margin' => false,
                 'menu_mode' => 'full',
@@ -177,6 +184,7 @@ class AccessControlService
             foreach ($allKeys as $k) {
                 $perms[$k] = in_array($k, $allowed, true);
             }
+
             return [
                 'lock_cost_margin' => false, // Staff cabang di study case sudah tahu modal
                 'menu_mode' => 'simple',
@@ -218,7 +226,7 @@ class AccessControlService
 
         $defaults = static::defaultProfileForRole($role);
 
-        if (!$existing) {
+        if (! $existing) {
             return RoleAccessProfile::create(array_merge([
                 'tenant_id' => $role->tenant_id,
                 'role_id' => $role->id,
@@ -238,30 +246,28 @@ class AccessControlService
 
     public static function isUnrestricted(?User $user): bool
     {
-        if (!$user) {
+        if (! $user) {
             return false;
         }
         if ($user->is_super_admin) {
             return true;
         }
-        // Backward compatibility for test users created without roles attached
-        if ($user->roles->isEmpty()) {
-            return true;
-        }
+
         return $user->hasRole(['super-admin', 'tenant-owner', 'tenant-admin']);
     }
 
     public static function getEffectiveProfiles(?User $user): Collection
     {
-        if (!$user || $user->roles->isEmpty()) {
+        if (! $user || $user->roles->isEmpty()) {
             return collect();
         }
+
         return $user->roles->map(fn (Role $r) => static::getProfileForRole($r));
     }
 
     public static function can(?User $user, string $permissionKey): bool
     {
-        if (!$user) {
+        if (! $user) {
             return false;
         }
         if (static::isUnrestricted($user)) {
@@ -273,7 +279,7 @@ class AccessControlService
         }
 
         foreach (static::getEffectiveProfiles($user) as $profile) {
-            if (!empty($profile->permissions[$permissionKey])) {
+            if (! empty($profile->permissions[$permissionKey])) {
                 return true;
             }
         }
@@ -283,7 +289,7 @@ class AccessControlService
 
     public static function isCostLocked(?User $user): bool
     {
-        if (!$user || static::isUnrestricted($user)) {
+        if (! $user || static::isUnrestricted($user)) {
             return false;
         }
         if ($user->hasRole('supervisor')) {
@@ -293,21 +299,22 @@ class AccessControlService
         if ($profiles->isEmpty()) {
             return false;
         }
+
         // Locked only if ALL assigned roles have lock_cost_margin enabled
         return $profiles->every(fn (RoleAccessProfile $p) => (bool) $p->lock_cost_margin);
     }
 
     public static function canViewColumn(?User $user, string $tableKey, string $columnKey): bool
     {
-        if (!$user || static::isUnrestricted($user)) {
+        if (! $user || static::isUnrestricted($user)) {
             return true;
         }
 
         $colDef = static::columnCatalog()[$tableKey]['columns'][$columnKey] ?? null;
-        if ($colDef && !empty($colDef['locked'])) {
+        if ($colDef && ! empty($colDef['locked'])) {
             return true;
         }
-        if ($colDef && !empty($colDef['sensitive']) && static::isCostLocked($user)) {
+        if ($colDef && ! empty($colDef['sensitive']) && static::isCostLocked($user)) {
             return false;
         }
 
@@ -319,7 +326,7 @@ class AccessControlService
         // Visible if at least one role does NOT hide this column
         foreach ($profiles as $profile) {
             $hidden = $profile->hidden_columns[$tableKey] ?? [];
-            if (!in_array($columnKey, $hidden, true)) {
+            if (! in_array($columnKey, $hidden, true)) {
                 return true;
             }
         }
@@ -329,20 +336,21 @@ class AccessControlService
 
     public static function canViewBlock(?User $user, string $blockKey): bool
     {
-        if (!$user || static::isUnrestricted($user)) {
+        if (! $user || static::isUnrestricted($user)) {
             return true;
         }
         foreach (static::getEffectiveProfiles($user) as $profile) {
-            if (!array_key_exists($blockKey, $profile->dashboard_blocks ?? []) || !empty($profile->dashboard_blocks[$blockKey])) {
+            if (! array_key_exists($blockKey, $profile->dashboard_blocks ?? []) || ! empty($profile->dashboard_blocks[$blockKey])) {
                 return true;
             }
         }
+
         return false;
     }
 
     public static function getMenuMode(?User $user): string
     {
-        if (!$user || static::isUnrestricted($user)) {
+        if (! $user || static::isUnrestricted($user)) {
             return 'full';
         }
         $sessionPref = session('user_menu_mode');
@@ -350,6 +358,7 @@ class AccessControlService
             return $sessionPref;
         }
         $profiles = static::getEffectiveProfiles($user);
+
         return $profiles->contains(fn ($p) => $p->menu_mode === 'full') ? 'full' : 'simple';
     }
 }

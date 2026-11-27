@@ -26,18 +26,20 @@
                 </div>
             </div>
 
+            @if($canPayment)
             <div class="border-b border-slate-200 pb-4 space-y-2">
                 <h2 class="text-sm font-bold text-slate-800">2. QRIS Dinamis Otomatis (0% MDR Injector)</h2>
                 <p class="text-[11px] text-slate-500">Tempelkan string teks dari QRIS statis toko Anda (diawali <code>000201...</code>). POS akan otomatis menyisipkan nominal transaksi (Tag 54) &amp; menghitung ulang CRC16 setiap checkout QRIS.</p>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Payload QRIS Statis Apotek</label>
                     <textarea name="qris_static_payload" rows="3" placeholder="00020101021126...5802ID...6304XXXX"
-                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px]">{{ old('qris_static_payload', $settings['qris_static_payload']) }}</textarea>
+                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px]">{{ old('qris_static_payload', $settings['qris_static_payload'] ?? '') }}</textarea>
                 </div>
             </div>
+            @endif
 
-            <div id="struk" class="border-b border-slate-200 pb-4 space-y-3 scroll-mt-6">
-                <h2 class="text-sm font-bold text-slate-800">3. Template Pesan WhatsApp Otomatis</h2>
+            <div class="border-b border-slate-200 pb-4 space-y-3 scroll-mt-6">
+                <h2 class="text-sm font-bold text-slate-800">{{ $canPayment ? '3.' : '2.' }} Template Pesan WhatsApp Otomatis</h2>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Template WA Blast Promo Pelanggan</label>
                     <textarea name="wa_promo_template" rows="2" class="w-full px-3 py-2 rounded border border-slate-300">{{ old('wa_promo_template', $settings['wa_promo_template']) }}</textarea>
@@ -49,12 +51,13 @@
                 </div>
             </div>
 
+            @if($canIntegrations)
             <div id="ai-pool" class="space-y-4 scroll-mt-6">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-800">4. Multi-AI Pool (Tumpuk API Key Groq, Gemini, &amp; OpenAI)</h2>
+                        <h2 class="text-sm font-bold text-slate-800">{{ $canPayment ? '4.' : '3.' }} Multi-AI Pool (Tumpuk API Key Groq, Gemini, &amp; OpenAI)</h2>
                         <p class="text-[11px] text-slate-500">
-                            Anda bisa menumpuk banyak API Key sekaligus (<strong>1 key per baris</strong>) di setiap provider. Jika 1 key terkena limit/error, sistem otomatis pindah ke key berikutnya atau ke provider cadangan.
+                            Anda bisa menumpuk banyak API Key sekaligus (<strong>1 key per baris</strong>) di setiap provider. Key tersimpan terenkripsi; <strong>kosongkan input jika ingin mempertahankan key lama</strong>.
                         </p>
                     </div>
                 </div>
@@ -62,9 +65,9 @@
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Urutan Prioritas Provider AI</label>
                     <select name="ai_provider_order" class="w-full px-3 py-2 rounded border border-slate-300 bg-white text-xs font-semibold">
-                        <option value="groq,gemini,openai" {{ $settings['ai_provider_order'] === 'groq,gemini,openai' ? 'selected' : '' }}>Groq &rarr; Gemini &rarr; OpenAI (Rekomendasi Cepat)</option>
-                        <option value="gemini,groq,openai" {{ $settings['ai_provider_order'] === 'gemini,groq,openai' ? 'selected' : '' }}>Gemini &rarr; Groq &rarr; OpenAI (Rekomendasi Akurasi Foto OCR)</option>
-                        <option value="openai,gemini,groq" {{ $settings['ai_provider_order'] === 'openai,gemini,groq' ? 'selected' : '' }}>OpenAI &rarr; Gemini &rarr; Groq</option>
+                        <option value="groq,gemini,openai" {{ ($settings['ai_provider_order'] ?? 'groq,gemini,openai') === 'groq,gemini,openai' ? 'selected' : '' }}>Groq &rarr; Gemini &rarr; OpenAI (Rekomendasi Cepat)</option>
+                        <option value="gemini,groq,openai" {{ ($settings['ai_provider_order'] ?? '') === 'gemini,groq,openai' ? 'selected' : '' }}>Gemini &rarr; Groq &rarr; OpenAI (Rekomendasi Akurasi Foto OCR)</option>
+                        <option value="openai,gemini,groq" {{ ($settings['ai_provider_order'] ?? '') === 'openai,gemini,groq' ? 'selected' : '' }}>OpenAI &rarr; Gemini &rarr; Groq</option>
                     </select>
                 </div>
 
@@ -74,17 +77,22 @@
                         <span class="font-bold text-slate-800">A. Groq API Keys (Bisa Banyak Baris)</span>
                         <a href="https://console.groq.com/keys" target="_blank" class="text-[11px] text-indigo-600 font-semibold hover:underline">Ambil Key Groq &rarr;</a>
                     </div>
-                    <textarea name="groq_api_key" rows="2" placeholder="gsk_key_1...&#10;gsk_key_2... (opsional cadangan)"
-                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px] bg-white">{{ old('groq_api_key', $settings['groq_api_key']) }}</textarea>
+                    @if(!empty($settings['groq_api_key_masked']))
+                        <div class="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5">
+                            Key aktif tersimpan: <span class="whitespace-pre-line">{{ $settings['groq_api_key_masked'] }}</span>
+                        </div>
+                    @endif
+                    <textarea name="groq_api_key" rows="2" placeholder="Masukkan key baru untuk mengganti (kosongkan jika tidak diubah)"
+                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px] bg-white"></textarea>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                             <label class="block font-semibold text-slate-700 mb-1">Model Teks Groq</label>
-                            <input type="text" name="groq_text_model" value="{{ old('groq_text_model', $settings['groq_text_model']) }}"
+                            <input type="text" name="groq_text_model" value="{{ old('groq_text_model', $settings['groq_text_model'] ?? '') }}"
                                 class="w-full px-3 py-1.5 rounded border border-slate-300 font-mono text-xs bg-white">
                         </div>
                         <div>
                             <label class="block font-semibold text-slate-700 mb-1">Model Vision Groq</label>
-                            <input type="text" name="groq_vision_model" value="{{ old('groq_vision_model', $settings['groq_vision_model']) }}"
+                            <input type="text" name="groq_vision_model" value="{{ old('groq_vision_model', $settings['groq_vision_model'] ?? '') }}"
                                 class="w-full px-3 py-1.5 rounded border border-slate-300 font-mono text-xs bg-white">
                         </div>
                     </div>
@@ -96,11 +104,16 @@
                         <span class="font-bold text-slate-800">B. Google Gemini API Keys (Bisa Banyak Baris)</span>
                         <a href="https://aistudio.google.com/apikey" target="_blank" class="text-[11px] text-indigo-600 font-semibold hover:underline">Ambil Key Gemini &rarr;</a>
                     </div>
-                    <textarea name="gemini_api_key" rows="2" placeholder="AIzaSy... (Key 1)&#10;AIzaSy... (Key 2 cadangan)"
-                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px] bg-white">{{ old('gemini_api_key', $settings['gemini_api_key']) }}</textarea>
+                    @if(!empty($settings['gemini_api_key_masked']))
+                        <div class="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5">
+                            Key aktif tersimpan: <span class="whitespace-pre-line">{{ $settings['gemini_api_key_masked'] }}</span>
+                        </div>
+                    @endif
+                    <textarea name="gemini_api_key" rows="2" placeholder="Masukkan key baru untuk mengganti (kosongkan jika tidak diubah)"
+                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px] bg-white"></textarea>
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Model Gemini (Teks &amp; Vision)</label>
-                        <input type="text" name="gemini_model" value="{{ old('gemini_model', $settings['gemini_model']) }}"
+                        <input type="text" name="gemini_model" value="{{ old('gemini_model', $settings['gemini_model'] ?? '') }}"
                             class="w-full px-3 py-1.5 rounded border border-slate-300 font-mono text-xs bg-white">
                     </div>
                 </div>
@@ -111,15 +124,21 @@
                         <span class="font-bold text-slate-800">C. OpenAI API Keys (Bisa Banyak Baris)</span>
                         <a href="https://platform.openai.com/api-keys" target="_blank" class="text-[11px] text-indigo-600 font-semibold hover:underline">Ambil Key OpenAI &rarr;</a>
                     </div>
-                    <textarea name="openai_api_key" rows="2" placeholder="sk-... (Key 1)&#10;sk-... (Key 2 cadangan)"
-                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px] bg-white">{{ old('openai_api_key', $settings['openai_api_key']) }}</textarea>
+                    @if(!empty($settings['openai_api_key_masked']))
+                        <div class="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5">
+                            Key aktif tersimpan: <span class="whitespace-pre-line">{{ $settings['openai_api_key_masked'] }}</span>
+                        </div>
+                    @endif
+                    <textarea name="openai_api_key" rows="2" placeholder="Masukkan key baru untuk mengganti (kosongkan jika tidak diubah)"
+                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-[11px] bg-white"></textarea>
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Model OpenAI (Teks &amp; Vision)</label>
-                        <input type="text" name="openai_model" value="{{ old('openai_model', $settings['openai_model']) }}"
+                        <input type="text" name="openai_model" value="{{ old('openai_model', $settings['openai_model'] ?? '') }}"
                             class="w-full px-3 py-1.5 rounded border border-slate-300 font-mono text-xs bg-white">
                     </div>
                 </div>
             </div>
+            @endif
 
             <div class="flex justify-end pt-2">
                 <button type="submit" class="px-5 py-2 rounded bg-slate-900 hover:bg-slate-800 text-white font-bold">

@@ -7,15 +7,13 @@ use App\Models\User;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Business\Models\Branch;
-use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Inventory\Models\ProductBatch;
-use App\Modules\Prescription\Models\Prescription;
 use App\Modules\Product\Models\Product;
-use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Services\SalesService;
 use App\Modules\Tenant\Models\Tenant;
+use App\Modules\User\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -36,13 +34,21 @@ class PharmacyFefoAndSalesTest extends TestCase
 
         AccountingService::seedDefaultChartOfAccounts($tenant->id);
 
+        $kasirRole = Role::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Kasir',
+            'slug' => 'kasir',
+            'is_system' => true,
+        ]);
+
         $kasir = User::create([
             'tenant_id' => $tenant->id,
             'current_branch_id' => $branch->id,
             'name' => 'Kasir Uji',
             'email' => 'kasir.uji@test.com',
-            'password' => bcrypt('secret'),
+            'password' => bcrypt('secret123'),
         ]);
+        $kasir->roles()->attach($kasirRole->id);
 
         $this->actingAs($kasir);
         TenantContext::setTenant($tenant);

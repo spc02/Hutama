@@ -2,7 +2,6 @@
 
 namespace App\Modules\Business\Controllers;
 
-use App\Core\Support\DocumentNumberGenerator;
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -14,6 +13,7 @@ use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Business\Models\SalesTarget;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\Sales\Models\Sale;
+use App\Modules\User\Services\AccessControlService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +25,7 @@ class MasterBusinessController extends Controller
     public function suppliers(): View
     {
         $suppliers = Supplier::latest()->paginate(15);
+
         return view('modules.business.suppliers', compact('suppliers'));
     }
 
@@ -46,7 +47,7 @@ class MasterBusinessController extends Controller
         ]);
 
         $tenantId = TenantContext::getTenantId();
-        $code = 'SPL-' . strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $validated['name']), 0, 4)) . '-' . rand(100, 999);
+        $code = 'SPL-'.strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $validated['name']), 0, 4)).'-'.rand(100, 999);
         $validated['code'] = $code;
         $validated['is_active'] = true;
         $validated['tenant_id'] = $tenantId;
@@ -60,6 +61,7 @@ class MasterBusinessController extends Controller
     public function customers(): View
     {
         $customers = Customer::latest()->paginate(15);
+
         return view('modules.business.customers', compact('customers'));
     }
 
@@ -79,7 +81,7 @@ class MasterBusinessController extends Controller
         ]);
 
         $tenantId = TenantContext::getTenantId();
-        $validated['code'] = 'CST-' . rand(10000, 99999);
+        $validated['code'] = 'CST-'.rand(10000, 99999);
         $validated['member_level'] = $validated['member_level'] ?? 'reguler';
         $validated['loyalty_points'] = 0;
         $validated['is_active'] = true;
@@ -94,6 +96,7 @@ class MasterBusinessController extends Controller
     public function doctors(): View
     {
         $doctors = Doctor::latest()->paginate(15);
+
         return view('modules.business.doctors', compact('doctors'));
     }
 
@@ -125,6 +128,7 @@ class MasterBusinessController extends Controller
     public function pharmacists(): View
     {
         $pharmacists = Pharmacist::with(['user', 'branch'])->latest()->paginate(15);
+
         return view('modules.business.pharmacists', compact('pharmacists'));
     }
 
@@ -160,6 +164,7 @@ class MasterBusinessController extends Controller
     public function branches(): View
     {
         $branches = Branch::withCount('users')->latest()->paginate(15);
+
         return view('modules.business.branches', compact('branches'));
     }
 
@@ -259,29 +264,68 @@ class MasterBusinessController extends Controller
     // --- KUSTOMISASI LANJUTAN (STRUK, QRIS STATIS, TEMPLATE WA) ---
     public function customization(): View
     {
-        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        $user = auth()->user();
+        $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
+        $canPayment = AccessControlService::can($user, 'settings.payment');
+        $canIntegrations = AccessControlService::can($user, 'settings.integrations');
+
         $settings = [
             'receipt_header' => PharmacySetting::getValue($tenantId, 'receipt_header', null, 'Melayani Dengan Hati & Profesional'),
             'receipt_footer' => PharmacySetting::getValue($tenantId, 'receipt_footer', null, 'Terima kasih atas kepercayaan Anda. Semoga Lekas Sembuh & Sehat Selalu.'),
-            'qris_static_payload' => PharmacySetting::getValue($tenantId, 'qris_static_payload', null, ''),
             'wa_promo_template' => PharmacySetting::getValue($tenantId, 'wa_promo_template', null, 'Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}.'),
             'wa_report_template' => PharmacySetting::getValue($tenantId, 'wa_report_template', null, 'Laporan Harian Apotek Hutama - Tanggal {tanggal}: Omzet {omzet}, Transaksi {trx}.'),
-            'groq_api_key' => PharmacySetting::getValue($tenantId, 'groq_api_key', null, (string) config('services.groq.api_key', '')),
-            'groq_text_model' => PharmacySetting::getValue($tenantId, 'groq_text_model', null, (string) config('services.groq.text_model', 'openai/gpt-oss-120b')),
-            'groq_vision_model' => PharmacySetting::getValue($tenantId, 'groq_vision_model', null, (string) config('services.groq.vision_model', 'qwen/qwen3.8-27b')),
-            'gemini_api_key' => PharmacySetting::getValue($tenantId, 'gemini_api_key', null, (string) config('services.gemini.api_key', '')),
-            'gemini_model' => PharmacySetting::getValue($tenantId, 'gemini_model', null, (string) config('services.gemini.model', 'gemini-2.5-flash')),
-            'openai_api_key' => PharmacySetting::getValue($tenantId, 'openai_api_key', null, (string) config('services.openai.api_key', '')),
-            'openai_model' => PharmacySetting::getValue($tenantId, 'openai_model', null, (string) config('services.openai.model', 'gpt-4o-mini')),
-            'ai_provider_order' => PharmacySetting::getValue($tenantId, 'ai_provider_order', null, 'groq,gemini,openai'),
         ];
 
-        return view('modules.business.customization', compact('settings'));
+        if ($canPayment) {
+            $settings['qris_static_payload'] = PharmacySetting::getValue($tenantId, 'qris_static_payload', null, '');
+        }
+
+        if ($canIntegrations) {
+            $groqRaw = PharmacySetting::getDecryptedValue($tenantId, 'groq_api_key', null, (string) config('services.groq.api_key', ''));
+            $geminiRaw = PharmacySetting::getDecryptedValue($tenantId, 'gemini_api_key', null, (string) config('services.gemini.api_key', ''));
+            $openaiRaw = PharmacySetting::getDecryptedValue($tenantId, 'openai_api_key', null, (string) config('services.openai.api_key', ''));
+
+            $settings['groq_api_key_masked'] = PharmacySetting::maskSecret($groqRaw);
+            $settings['groq_text_model'] = PharmacySetting::getValue($tenantId, 'groq_text_model', null, (string) config('services.groq.text_model', 'openai/gpt-oss-120b'));
+            $settings['groq_vision_model'] = PharmacySetting::getValue($tenantId, 'groq_vision_model', null, (string) config('services.groq.vision_model', 'qwen/qwen3.8-27b'));
+            $settings['gemini_api_key_masked'] = PharmacySetting::maskSecret($geminiRaw);
+            $settings['gemini_model'] = PharmacySetting::getValue($tenantId, 'gemini_model', null, (string) config('services.gemini.model', 'gemini-2.5-flash'));
+            $settings['openai_api_key_masked'] = PharmacySetting::maskSecret($openaiRaw);
+            $settings['openai_model'] = PharmacySetting::getValue($tenantId, 'openai_model', null, (string) config('services.openai.model', 'gpt-4o-mini'));
+            $settings['ai_provider_order'] = PharmacySetting::getValue($tenantId, 'ai_provider_order', null, 'groq,gemini,openai');
+        }
+
+        return view('modules.business.customization', compact('settings', 'canPayment', 'canIntegrations'));
     }
 
     public function saveCustomization(Request $request): RedirectResponse
     {
-        $request->validate([
+        $user = auth()->user();
+        $canPayment = AccessControlService::can($user, 'settings.payment');
+        $canIntegrations = AccessControlService::can($user, 'settings.integrations');
+
+        abort_if(
+            ! $canPayment && $request->has('qris_static_payload'),
+            403,
+            'Anda tidak memiliki izin untuk mengubah pengaturan pembayaran QRIS.'
+        );
+
+        abort_if(
+            ! $canIntegrations && $request->hasAny([
+                'groq_api_key',
+                'groq_text_model',
+                'groq_vision_model',
+                'gemini_api_key',
+                'gemini_model',
+                'openai_api_key',
+                'openai_model',
+                'ai_provider_order',
+            ]),
+            403,
+            'Anda tidak memiliki izin untuk mengubah pengaturan API Key AI.'
+        );
+
+        $validated = $request->validate([
             'receipt_header' => ['nullable', 'string', 'max:255'],
             'receipt_footer' => ['nullable', 'string', 'max:500'],
             'qris_static_payload' => ['nullable', 'string', 'max:1000'],
@@ -297,25 +341,32 @@ class MasterBusinessController extends Controller
             'ai_provider_order' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
-        foreach ([
-            'receipt_header',
-            'receipt_footer',
-            'qris_static_payload',
-            'wa_promo_template',
-            'wa_report_template',
-            'groq_api_key',
-            'groq_text_model',
-            'groq_vision_model',
-            'gemini_api_key',
-            'gemini_model',
-            'openai_api_key',
-            'openai_model',
-            'ai_provider_order',
-        ] as $key) {
-            PharmacySetting::setValue($tenantId, $key, trim((string) $request->input($key, '')));
+        $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
+
+        foreach (['receipt_header', 'receipt_footer', 'wa_promo_template', 'wa_report_template'] as $key) {
+            PharmacySetting::setValue($tenantId, $key, trim((string) ($validated[$key] ?? '')));
         }
 
-        return redirect()->route('settings.customization')->with('success', 'Pengaturan kustomisasi struk, QRIS, WhatsApp, & Multi-AI Pool berhasil disimpan.');
+        if ($canPayment && array_key_exists('qris_static_payload', $validated)) {
+            PharmacySetting::setValue($tenantId, 'qris_static_payload', trim((string) ($validated['qris_static_payload'] ?? '')));
+        }
+
+        if ($canIntegrations) {
+            foreach (['groq_text_model', 'groq_vision_model', 'gemini_model', 'openai_model', 'ai_provider_order'] as $key) {
+                if (array_key_exists($key, $validated)) {
+                    PharmacySetting::setValue($tenantId, $key, trim((string) ($validated[$key] ?? '')));
+                }
+            }
+
+            // Empty input preserves the existing encrypted API key
+            foreach (['groq_api_key', 'gemini_api_key', 'openai_api_key'] as $secretKey) {
+                $submittedSecret = trim((string) ($validated[$secretKey] ?? ''));
+                if ($submittedSecret !== '') {
+                    PharmacySetting::setEncryptedValue($tenantId, $secretKey, $submittedSecret);
+                }
+            }
+        }
+
+        return redirect()->route('settings.customization')->with('success', 'Pengaturan kustomisasi berhasil disimpan.');
     }
 }

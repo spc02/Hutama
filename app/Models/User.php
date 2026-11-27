@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Core\Database\TenantScope;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Tenant\Models\Tenant;
 use App\Modules\User\Models\Role;
@@ -64,7 +65,7 @@ class User extends Authenticatable
 
     public function roles(): BelongsToMany
     {
-        return $this->belongsToMany(Role::class, 'user_roles');
+        return $this->belongsToMany(Role::class, 'user_roles')->withoutGlobalScope(TenantScope::class);
     }
 
     public function canAccessBranch(int $branchId): bool
@@ -88,6 +89,7 @@ class User extends Authenticatable
         }
 
         $roles = (array) $roles;
+
         return $this->roles->pluck('slug')->intersect($roles)->isNotEmpty();
     }
 

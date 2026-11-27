@@ -20,6 +20,7 @@ use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class InventoryController extends Controller
@@ -39,20 +40,20 @@ class InventoryController extends Controller
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('batch_number', 'like', "%{$search}%")
-                  ->orWhereHas('product', function ($pq) use ($search) {
-                      $pq->where('name', 'like', "%{$search}%")
-                         ->orWhere('code', 'like', "%{$search}%");
-                  });
+                    ->orWhereHas('product', function ($pq) use ($search) {
+                        $pq->where('name', 'like', "%{$search}%")
+                            ->orWhere('code', 'like', "%{$search}%");
+                    });
             });
         }
 
         if ($request->input('filter') === 'near_expired') {
             $query->where('expired_date', '<=', now()->addMonths(3))
-                  ->where('expired_date', '>=', now())
-                  ->where('current_stock', '>', 0);
+                ->where('expired_date', '>=', now())
+                ->where('current_stock', '>', 0);
         } elseif ($request->input('filter') === 'expired') {
             $query->where('expired_date', '<', now())
-                  ->where('current_stock', '>', 0);
+                ->where('current_stock', '>', 0);
         }
 
         $batches = $query->orderBy('expired_date', 'asc')->paginate(15);
@@ -154,6 +155,9 @@ class InventoryController extends Controller
 
     public function reconcileOpname(Request $request, StockOpname $opname): RedirectResponse
     {
+        $branchId = TenantContext::getBranchId();
+        abort_if((int) $opname->branch_id !== (int) $branchId, 403, 'Sesi Stock Opname bukan milik cabang aktif.');
+
         if ($opname->status === 'approved') {
             return redirect()->route('inventory.opname.show', $opname)
                 ->with('error', "Sesi Stock Opname {$opname->opname_number} sudah disetujui sebelumnya.");
@@ -161,7 +165,10 @@ class InventoryController extends Controller
 
         $request->validate([
             'items' => ['required', 'array'],
-            'items.*.id' => ['required', 'exists:stock_opname_items,id'],
+            'items.*.id' => [
+                'required',
+                Rule::exists('stock_opname_items', 'id')->where('stock_opname_id', $opname->id),
+            ],
             'items.*.physical_stock' => ['required', 'numeric', 'min:0'],
             'items.*.reason' => ['nullable', 'string', 'max:255'],
         ]);
@@ -170,7 +177,7 @@ class InventoryController extends Controller
 
         DB::transaction(function () use ($request, $opname, $userId) {
             foreach ($request->input('items') as $inputItem) {
-                $item = StockOpnameItem::findOrFail($inputItem['id']);
+                $item = $opname->items()->lockForUpdate()->findOrFail($inputItem['id']);
                 $physical = (float) $inputItem['physical_stock'];
                 $diff = $physical - $item->system_stock;
                 $customReason = trim((string) ($inputItem['reason'] ?? ''));
@@ -185,7 +192,9 @@ class InventoryController extends Controller
                 ]);
 
                 if ($diff != 0 && $item->product_batch_id) {
-                    $batch = ProductBatch::find($item->product_batch_id);
+                    $batch = ProductBatch::where('branch_id', $opname->branch_id)
+                        ->lockForUpdate()
+                        ->find($item->product_batch_id);
                     if ($batch) {
                         $beforeStock = $batch->current_stock;
                         $afterStock = $physical;
@@ -341,7 +350,7 @@ class InventoryController extends Controller
         $query = BranchTransfer::with(['fromBranch', 'toBranch', 'sender', 'receiver', 'items.product.baseUnit', 'items.batch'])
             ->where(function ($q) use ($branchId) {
                 $q->where('from_branch_id', $branchId)
-                  ->orWhere('to_branch_id', $branchId);
+                    ->orWhere('to_branch_id', $branchId);
             });
 
         if ($status = $request->input('status')) {
@@ -427,9 +436,9 @@ class InventoryController extends Controller
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%")
-                  ->orWhere('barcode', 'like', "%{$search}%")
-                  ->orWhere('generic_name', 'like', "%{$search}%");
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('barcode', 'like', "%{$search}%")
+                    ->orWhere('generic_name', 'like', "%{$search}%");
             });
         }
 
