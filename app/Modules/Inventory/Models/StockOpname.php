@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StockOpname extends Model
 {
-    use HasFactory, BelongsToTenant, BelongsToBranch, Auditable;
+    use Auditable, BelongsToBranch, BelongsToTenant, HasFactory;
 
     protected $fillable = [
         'tenant_id',
@@ -30,16 +30,25 @@ class StockOpname extends Model
         'opname_date' => 'date',
     ];
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
     }
 
+    /**
+     * @return HasMany<StockOpnameItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(StockOpnameItem::class);

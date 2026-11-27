@@ -27,16 +27,25 @@ class StockOpnameItem extends Model
         'difference' => 'decimal:2',
     ];
 
+    /**
+     * @return BelongsTo<Product, $this>
+     */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
     }
 
+    /**
+     * @return BelongsTo<ProductBatch, $this>
+     */
     public function batch(): BelongsTo
     {
         return $this->belongsTo(ProductBatch::class, 'product_batch_id');
     }
 
+    /**
+     * @return BelongsTo<StockOpname, $this>
+     */
     public function opname(): BelongsTo
     {
         return $this->belongsTo(StockOpname::class, 'stock_opname_id');

@@ -151,7 +151,7 @@ class ProductController extends Controller
                 $file = new SplFileObject($path, 'rb');
                 while (! $file->eof()) {
                     $line = $file->fgets();
-                    if ($line !== false && trim($line) !== '') {
+                    if (trim($line) !== '') {
                         yield preg_replace('/^\xEF\xBB\xBF/', '', trim($line)) ?? trim($line);
                     }
                 }
@@ -228,7 +228,7 @@ class ProductController extends Controller
                     $categoryId = $cat->id;
                 }
 
-                $unitCode = strtoupper($row['unit_code'] ?? ($defaultUnit?->code ?? 'PCS'));
+                $unitCode = strtoupper($row['unit_code'] ?? ($defaultUnit->code ?? 'PCS'));
                 $unit = ProductUnit::where('tenant_id', $tenantId)->where('code', $unitCode)->first()
                     ?? ProductUnit::firstOrCreate(['tenant_id' => $tenantId, 'code' => $unitCode], ['name' => $unitCode]);
 
@@ -308,8 +308,8 @@ class ProductController extends Controller
                     $p->barcode,
                     $p->name,
                     $p->generic_name,
-                    $p->category?->name ?? '',
-                    $p->baseUnit?->code ?? 'PCS',
+                    $p->category->name ?? '',
+                    $p->baseUnit->code ?? 'PCS',
                     $p->drug_class ?? 'bebas',
                     $hideCost ? '***' : $p->buy_price,
                     $p->sell_price,

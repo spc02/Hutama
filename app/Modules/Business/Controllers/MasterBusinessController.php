@@ -184,7 +184,7 @@ class MasterBusinessController extends Controller
 
         $scoreboard = $branches->map(function ($b) use ($savedTargets, $salesByBranch) {
             $targetRow = $savedTargets->get($b->id);
-            $targetAmount = (float) ($targetRow?->target_amount ?? 0);
+            $targetAmount = (float) ($targetRow->target_amount ?? 0);
             $branchSales = $salesByBranch->get($b->id, collect());
             $actualOmzet = (float) $branchSales->sum('grand_total');
             $trxCount = $branchSales->count();
@@ -196,7 +196,7 @@ class MasterBusinessController extends Controller
                 'actual' => $actualOmzet,
                 'trx_count' => $trxCount,
                 'achievement_pct' => $pct,
-                'notes' => $targetRow?->notes ?? '',
+                'notes' => $targetRow->notes ?? '',
             ];
         })->sortByDesc('achievement_pct')->values();
 

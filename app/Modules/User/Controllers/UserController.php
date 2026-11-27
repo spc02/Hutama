@@ -82,7 +82,7 @@ class UserController extends Controller
 
         Gate::authorize('toggleStatus', $user);
 
-        $newStatus = ($user->status === 'active' || $user->status === null) ? 'inactive' : 'active';
+        $newStatus = ($user->status === 'active' || $user->status === '') ? 'inactive' : 'active';
         $user->update(['status' => $newStatus]);
         $statusText = $newStatus === 'active' ? 'diaktifkan' : 'dinonaktifkan';
 

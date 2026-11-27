@@ -65,10 +65,10 @@ class InvoiceScanController extends Controller
                 return [
                     'invoice_number' => $item->invoice?->supplier_invoice_number ?: $item->invoice?->invoice_number,
                     'invoice_date' => $item->invoice?->invoice_date?->format('d/m/Y') ?? '-',
-                    'supplier_name' => $item->invoice?->supplier?->name ?? '-',
+                    'supplier_name' => $item->invoice->supplier->name ?? '-',
                     'batch_number' => $item->batch_number,
                     'quantity' => (float) $item->quantity,
-                    'unit_name' => $item->unit?->name ?? '-',
+                    'unit_name' => $item->unit->name ?? '-',
                     'buy_price' => (float) $item->buy_price,
                     'discount_percentage' => (float) $item->discount_percentage,
                     'hpp_acquisition' => (float) ($item->hpp_acquisition ?: $item->buy_price),

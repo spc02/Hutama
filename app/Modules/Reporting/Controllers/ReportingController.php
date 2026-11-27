@@ -25,7 +25,7 @@ class ReportingController extends Controller
     private function buildSalesReportData(Request $request): array
     {
         $branch = TenantContext::getBranch();
-        $branchId = $branch?->id ?? TenantContext::getBranchId();
+        $branchId = $branch->id ?? TenantContext::getBranchId();
         $startDate = $request->input('start_date', now()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
 
@@ -50,8 +50,8 @@ class ReportingController extends Controller
         $topProducts = SaleItem::select('product_id', DB::raw('SUM(quantity) as total_qty'), DB::raw('SUM(subtotal) as total_revenue'))
             ->whereHas('sale', function ($sq) use ($branchId, $startDate, $endDate) {
                 $sq->where('branch_id', $branchId)
-                   ->where('status', 'completed')
-                   ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"]);
+                    ->where('status', 'completed')
+                    ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"]);
             })
             ->groupBy('product_id')
             ->orderByDesc('total_qty')
@@ -79,7 +79,7 @@ class ReportingController extends Controller
     public function exportSalesExcel(Request $request): Response
     {
         $data = $this->buildSalesReportData($request);
-        $branchSlug = Str::slug($data['branch']?->name ?? 'apotek');
+        $branchSlug = Str::slug($data['branch']->name ?? 'apotek');
         $filename = "Laporan-Penjualan-{$branchSlug}-{$data['startDate']}-sd-{$data['endDate']}.xls";
 
         return response()
@@ -103,7 +103,7 @@ class ReportingController extends Controller
 
         $salesList = Sale::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
-            ->when($selectedBranchId !== 'all', fn($q) => $q->where('branch_id', (int) $selectedBranchId))
+            ->when($selectedBranchId !== 'all', fn ($q) => $q->where('branch_id', (int) $selectedBranchId))
             ->where('status', 'completed')
             ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"])
             ->with(['cashier', 'branch'])
@@ -121,15 +121,16 @@ class ReportingController extends Controller
             $netTotal = max(0.0, (float) $s->grand_total - $refunded);
             $s->net_grand_total = $netTotal;
             $s->is_fully_refunded = $refunded >= (float) $s->grand_total && (float) $s->grand_total > 0;
+
             return $s;
-        })->filter(fn ($s) => !$s->is_fully_refunded)->values();
+        })->filter(fn ($s) => ! $s->is_fully_refunded)->values();
 
         $totalOmzet = (float) $netSalesList->sum('net_grand_total');
         $totalTrx = $netSalesList->count();
         $overallUnitCost = $totalTrx > 0 ? ($totalOmzet / $totalTrx) : 0.0;
 
         $cashierSummary = $netSalesList
-            ->groupBy(fn($s) => ($s->user_id ?? 0) . '|' . ($s->branch_id ?? 0))
+            ->groupBy(fn ($s) => ($s->user_id ?? 0).'|'.($s->branch_id ?? 0))
             ->map(function ($group) use ($totalOmzet) {
                 $first = $group->first();
                 $omzet = (float) $group->sum('net_grand_total');
@@ -138,9 +139,10 @@ class ReportingController extends Controller
                 $qris = (float) $group->where('payment_method', 'qris')->sum('net_grand_total');
                 $other = max(0, $omzet - $cash - $qris);
                 $unitCost = $trx > 0 ? ($omzet / $trx) : 0.0;
+
                 return [
-                    'cashier_name' => $first->cashier?->name ?? 'Kasir',
-                    'branch_name' => $first->branch?->name ?? '-',
+                    'cashier_name' => $first->cashier->name ?? 'Kasir',
+                    'branch_name' => $first->branch->name ?? '-',
                     'trx_count' => $trx,
                     'cash_total' => $cash,
                     'qris_total' => $qris,
@@ -155,14 +157,15 @@ class ReportingController extends Controller
             ->values();
 
         $unitCostDailyRows = $netSalesList
-            ->groupBy(fn ($s) => $s->sale_date->toDateString() . '|' . ($s->user_id ?? 0))
+            ->groupBy(fn ($s) => $s->sale_date->toDateString().'|'.($s->user_id ?? 0))
             ->map(function ($group) {
                 $first = $group->first();
                 $rev = (float) $group->sum('net_grand_total');
                 $cnt = $group->count();
+
                 return [
                     'date' => $first->sale_date->toDateString(),
-                    'sales_name' => $first->cashier?->name ?? 'Kasir',
+                    'sales_name' => $first->cashier->name ?? 'Kasir',
                     'total_revenue' => $rev,
                     'trx_count' => $cnt,
                     'unit_cost' => $cnt > 0 ? ($rev / $cnt) : 0.0,
@@ -177,9 +180,10 @@ class ReportingController extends Controller
                 $first = $group->first();
                 $omzet = (float) $group->sum('net_grand_total');
                 $trx = $group->count();
+
                 return [
-                    'branch_name' => $first->branch?->name ?? '-',
-                    'branch_code' => $first->branch?->code ?? '-',
+                    'branch_name' => $first->branch->name ?? '-',
+                    'branch_code' => $first->branch->code ?? '-',
                     'trx_count' => $trx,
                     'total_omzet' => $omzet,
                     'unit_cost' => $trx > 0 ? ($omzet / $trx) : 0.0,
@@ -191,7 +195,7 @@ class ReportingController extends Controller
 
         $selectedBranchName = $selectedBranchId === 'all'
             ? 'Semua Cabang (All)'
-            : ($branches->firstWhere('id', (int) $selectedBranchId)?->name ?? 'Cabang');
+            : ($branches->firstWhere('id', (int) $selectedBranchId)->name ?? 'Cabang');
 
         return compact(
             'branches',
@@ -247,10 +251,10 @@ class ReportingController extends Controller
             ->count();
 
         $lowStockProducts = Product::whereHas('batches', function ($bq) use ($branchId) {
-                $bq->where('branch_id', $branchId);
-            })
+            $bq->where('branch_id', $branchId);
+        })
             ->get()
-            ->filter(fn($p) => $p->total_stock <= $p->min_stock);
+            ->filter(fn ($p) => $p->total_stock <= $p->min_stock);
 
         return view('modules.reporting.inventory', compact('totalStockValuation', 'nearExpiredCount', 'expiredCount', 'lowStockProducts'));
     }
@@ -296,11 +300,11 @@ class ReportingController extends Controller
         $monthFilter = trim((string) $request->input('month', ''));
         $filterMode = $request->input('filter_mode', '');
 
-        if ($specificDate !== '' && ($filterMode === 'date' || (!$request->filled('start_date') && !$request->filled('month')))) {
+        if ($specificDate !== '' && ($filterMode === 'date' || (! $request->filled('start_date') && ! $request->filled('month')))) {
             $startDate = $specificDate;
             $endDate = $specificDate;
             $filterMode = 'date';
-        } elseif ($monthFilter !== '' && ($filterMode === 'month' || (!$request->filled('start_date') && $specificDate === ''))) {
+        } elseif ($monthFilter !== '' && ($filterMode === 'month' || (! $request->filled('start_date') && $specificDate === ''))) {
             $parsed = Carbon::createFromFormat('Y-m', $monthFilter);
             $startDate = $parsed->copy()->startOfMonth()->toDateString();
             $endDate = $parsed->copy()->endOfMonth()->toDateString();
@@ -351,8 +355,9 @@ class ReportingController extends Controller
             $netRevenue = max(0.0, (float) $s->grand_total - $refunded);
             $s->net_revenue = $netRevenue;
             $s->is_fully_refunded = $refunded >= (float) $s->grand_total && (float) $s->grand_total > 0;
+
             return $s;
-        })->filter(fn ($s) => !$s->is_fully_refunded)->values();
+        })->filter(fn ($s) => ! $s->is_fully_refunded)->values();
 
         // Overall summary: overallUnitCost = totalRevenue / totalTransactions (NOT simple mean of averages)
         $totalRevenue = (float) $validSales->sum('net_revenue');
@@ -362,7 +367,7 @@ class ReportingController extends Controller
 
         // Daily per-sales aggregation
         $rows = $validSales
-            ->groupBy(fn ($s) => $s->sale_date->toDateString() . '|' . ($s->user_id ?? 0))
+            ->groupBy(fn ($s) => $s->sale_date->toDateString().'|'.($s->user_id ?? 0))
             ->map(function ($group) {
                 $first = $group->first();
                 $rev = (float) $group->sum('net_revenue');
@@ -372,7 +377,7 @@ class ReportingController extends Controller
                 return [
                     'date' => $first->sale_date->toDateString(),
                     'user_id' => $first->user_id,
-                    'sales_name' => $first->cashier?->name ?? 'Kasir',
+                    'sales_name' => $first->cashier->name ?? 'Kasir',
                     'total_revenue' => $rev,
                     'trx_count' => $trxCount,
                     'unit_cost' => $unitCost,
@@ -413,7 +418,7 @@ class ReportingController extends Controller
         $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
         $activeBranch = TenantContext::getBranch();
-        $branchId = $request->input('branch_id', $activeBranch?->id ?? TenantContext::getBranchId());
+        $branchId = $request->input('branch_id', $activeBranch->id ?? TenantContext::getBranchId());
 
         $branches = Branch::where('is_active', true)->orderBy('id')->get();
         $allowedClasses = ['narkotika', 'psikotropika', 'prekursor', 'oot'];
@@ -495,7 +500,7 @@ class ReportingController extends Controller
         ];
 
         $classifyBucket = function (?Carbon $dueDate) use ($asOf): array {
-            if (!$dueDate) {
+            if (! $dueDate) {
                 return ['bucket' => 'current', 'overdue_days' => 0];
             }
             $days = (int) $dueDate->copy()->startOfDay()->diffInDays($asOf, false);
@@ -511,6 +516,7 @@ class ReportingController extends Controller
             if ($days <= 90) {
                 return ['bucket' => 'd61_90', 'overdue_days' => $days];
             }
+
             return ['bucket' => 'd90_plus', 'overdue_days' => $days];
         };
 
@@ -528,6 +534,7 @@ class ReportingController extends Controller
                 $receivableSummary['total'] += $amt;
                 $s->age_bucket = $cls['bucket'];
                 $s->overdue_days = $cls['overdue_days'];
+
                 return $s;
             });
 
@@ -545,6 +552,7 @@ class ReportingController extends Controller
                 $payableSummary['total'] += $amt;
                 $inv->age_bucket = $cls['bucket'];
                 $inv->overdue_days = $cls['overdue_days'];
+
                 return $inv;
             });
 

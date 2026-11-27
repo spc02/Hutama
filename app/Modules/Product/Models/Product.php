@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
-    use HasFactory, SoftDeletes, BelongsToTenant, Auditable;
+    use Auditable, BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'tenant_id',
@@ -46,26 +46,41 @@ class Product extends Model
         'is_active' => 'boolean',
     ];
 
+    /**
+     * @return BelongsTo<ProductCategory, $this>
+     */
     public function category(): BelongsTo
     {
         return $this->belongsTo(ProductCategory::class, 'product_category_id');
     }
 
+    /**
+     * @return BelongsTo<ProductUnit, $this>
+     */
     public function baseUnit(): BelongsTo
     {
         return $this->belongsTo(ProductUnit::class, 'base_unit_id');
     }
 
+    /**
+     * @return HasMany<ProductUnitConversion, $this>
+     */
     public function unitConversions(): HasMany
     {
         return $this->hasMany(ProductUnitConversion::class);
     }
 
+    /**
+     * @return HasMany<ProductBatch, $this>
+     */
     public function batches(): HasMany
     {
         return $this->hasMany(ProductBatch::class);
     }
 
+    /**
+     * @return HasMany<ProductBatch, $this>
+     */
     public function activeBatches(): HasMany
     {
         return $this->hasMany(ProductBatch::class)
@@ -74,6 +89,9 @@ class Product extends Model
             ->orderBy('expired_date', 'asc'); // FEFO priority
     }
 
+    /**
+     * @return HasMany<StockMovement, $this>
+     */
     public function stockMovements(): HasMany
     {
         return $this->hasMany(StockMovement::class);

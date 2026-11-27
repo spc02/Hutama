@@ -87,7 +87,7 @@ class DashboardController extends Controller
             ->groupBy('branch_id');
 
         $branchTargetScoreboard = $availableBranches->map(function ($b) use ($activeTargets, $monthSalesByBranch) {
-            $t = (float) ($activeTargets->get($b->id)?->target_amount ?? 0);
+            $t = (float) ($activeTargets->get($b->id)->target_amount ?? 0);
             $act = (float) $monthSalesByBranch->get($b->id, collect())->sum('grand_total');
 
             return [
@@ -122,7 +122,7 @@ class DashboardController extends Controller
     public function charts(): View
     {
         $activeBranch = TenantContext::getBranch();
-        $branchId = $activeBranch?->id ?? TenantContext::getBranchId();
+        $branchId = $activeBranch->id ?? TenantContext::getBranchId();
         $tenantId = TenantContext::getTenantId();
 
         // 1. Daily sales trend (last 14 days)
@@ -132,6 +132,7 @@ class DashboardController extends Controller
             ->where('sale_date', '>=', $startDate)
             ->select(DB::raw('DATE(sale_date) as date_key'), DB::raw('SUM(grand_total) as total'), DB::raw('COUNT(*) as trx_count'))
             ->groupBy('date_key')
+            ->toBase()
             ->get()
             ->keyBy('date_key');
 
@@ -143,8 +144,8 @@ class DashboardController extends Controller
             $dailyTrend->push([
                 'label' => $d->format('d/m'),
                 'full_date' => $d->format('d M Y'),
-                'total' => (float) ($row?->total ?? 0),
-                'count' => (int) ($row?->trx_count ?? 0),
+                'total' => (float) ($row->total ?? 0),
+                'count' => (int) ($row->trx_count ?? 0),
             ]);
         }
 
@@ -196,12 +197,13 @@ class DashboardController extends Controller
     public function ai(): View
     {
         $activeBranch = TenantContext::getBranch();
-        $branchId = $activeBranch?->id ?? TenantContext::getBranchId();
+        $branchId = $activeBranch->id ?? TenantContext::getBranchId();
 
         // 1. Velocity & Stockout Prediction (30 days)
         $salesVelocity = SaleItem::select('product_id', DB::raw('SUM(quantity) as qty_30d'))
             ->whereHas('sale', fn ($q) => $q->where('branch_id', $branchId)->where('status', 'completed')->where('sale_date', '>=', now()->subDays(30)))
             ->groupBy('product_id')
+            ->toBase()
             ->get()
             ->keyBy('product_id');
 
@@ -216,7 +218,7 @@ class DashboardController extends Controller
             ->get();
 
         $restockPredictions = $products->map(function ($p) use ($salesVelocity) {
-            $sold30 = (float) ($salesVelocity->get($p->id)?->qty_30d ?? 0);
+            $sold30 = (float) ($salesVelocity->get($p->id)->qty_30d ?? 0);
             $avgDaily = $sold30 / 30;
             $stock = (float) $p->total_stock;
             $daysLeft = $avgDaily > 0 ? round($stock / $avgDaily, 1) : ($stock <= $p->min_stock ? 0 : 999);
@@ -237,7 +239,7 @@ class DashboardController extends Controller
 
         // 2. Dead stock (active stock > 0 but 0 sales in 30 days)
         $deadStock = $products->filter(function ($p) use ($salesVelocity) {
-            return $p->total_stock > 0 && ($salesVelocity->get($p->id)?->qty_30d ?? 0) == 0;
+            return $p->total_stock > 0 && ($salesVelocity->get($p->id)->qty_30d ?? 0) == 0;
         })->take(6)->values();
 
         // 3. Expiry Risk Analysis (< 90 days)

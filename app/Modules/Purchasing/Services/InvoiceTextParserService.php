@@ -71,8 +71,8 @@ class InvoiceTextParserService
 
             if (count($parts) >= 4) {
                 $batch = $parts[1] !== '' ? strtoupper($parts[1]) : $batch;
-                $expiredDate = $this->parseFlexibleDate($parts[2] ?? '') ?? $expiredDate;
-                $quantity = max(0.01, $this->parseNumber($parts[3] ?? '1'));
+                $expiredDate = $this->parseFlexibleDate($parts[2]) ?? $expiredDate;
+                $quantity = max(0.01, $this->parseNumber($parts[3]));
                 if (isset($parts[4]) && $parts[4] !== '') {
                     $buyPrice = max(0, $this->parseNumber($parts[4]));
                 }
@@ -313,7 +313,7 @@ PROMPT;
                 continue;
             }
 
-            $unitId = (int) ($matchedUnit?->id ?? $matched->base_unit_id);
+            $unitId = (int) ($matchedUnit->id ?? $matched->base_unit_id);
             $convFactor = 1.0;
             if ($unitId !== (int) $matched->base_unit_id) {
                 $conv = ProductUnitConversion::where('product_id', $matched->id)

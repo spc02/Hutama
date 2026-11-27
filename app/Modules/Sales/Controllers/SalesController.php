@@ -108,7 +108,7 @@ class SalesController extends Controller
                     'barcode' => $prod->barcode ?? '',
                     'generic_name' => $prod->generic_name ?? '',
                     'sell_price' => (float) $prod->sell_price,
-                    'unit_code' => $prod->baseUnit?->code ?? 'PCS',
+                    'unit_code' => $prod->baseUnit->code ?? 'PCS',
                     'stock' => (float) ($prod->getAttribute('branch_stock') ?? 0),
                 ];
             })
@@ -273,7 +273,7 @@ class SalesController extends Controller
         if (! $tenantId || ! $branchId) {
             $branch = TenantContext::getBranch() ?? Branch::where('is_active', true)->first();
             $branchId = $branchId ?? $branch?->id;
-            $tenantId = $tenantId ?? $branch?->tenant_id ?? Tenant::value('id');
+            $tenantId = $tenantId ?? $branch->tenant_id ?? Tenant::value('id');
         }
 
         if (! $branchId || ! $tenantId) {

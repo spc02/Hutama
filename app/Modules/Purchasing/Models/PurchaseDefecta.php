@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PurchaseDefecta extends Model
 {
-    use HasFactory, BelongsToTenant, BelongsToBranch, Auditable;
+    use Auditable, BelongsToBranch, BelongsToTenant, HasFactory;
 
     protected $table = 'purchase_defestas';
 
@@ -29,11 +29,17 @@ class PurchaseDefecta extends Model
         'user_id',
     ];
 
+    /**
+     * @return BelongsTo<Product, $this>
+     */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
     }
 
+    /**
+     * @return BelongsTo<Supplier, $this>
+     */
     public function preferredSupplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class, 'preferred_supplier_id');

@@ -12,9 +12,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property string|null $age_bucket
+ * @property int|null $overdue_days
+ */
 class PurchaseInvoice extends Model
 {
-    use HasFactory, BelongsToTenant, BelongsToBranch, Auditable;
+    use Auditable, BelongsToBranch, BelongsToTenant, HasFactory;
 
     protected $fillable = [
         'tenant_id',
@@ -71,21 +75,33 @@ class PurchaseInvoice extends Model
         'balance_due' => 'decimal:2',
     ];
 
+    /**
+     * @return BelongsTo<Supplier, $this>
+     */
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);
     }
 
+    /**
+     * @return HasMany<PurchaseInvoiceItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseInvoiceItem::class);
     }
 
+    /**
+     * @return HasMany<SupplierPayment, $this>
+     */
     public function payments(): HasMany
     {
         return $this->hasMany(SupplierPayment::class);
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

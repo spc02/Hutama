@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class BranchTransfer extends Model
 {
-    use HasFactory, BelongsToTenant, Auditable;
+    use Auditable, BelongsToTenant, HasFactory;
 
     protected $fillable = [
         'tenant_id',
@@ -33,26 +33,41 @@ class BranchTransfer extends Model
         'received_at' => 'datetime',
     ];
 
+    /**
+     * @return BelongsTo<Branch, $this>
+     */
     public function fromBranch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'from_branch_id');
     }
 
+    /**
+     * @return BelongsTo<Branch, $this>
+     */
     public function toBranch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'to_branch_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function sender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
     }
 
+    /**
+     * @return HasMany<BranchTransferItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(BranchTransferItem::class);

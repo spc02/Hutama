@@ -64,7 +64,7 @@ class TenantContext
 
     public static function getTenantId(): ?int
     {
-        return static::getTenant()?->id ?? (auth()->check() ? auth()->user()->tenant_id : null);
+        return static::getTenant()->id ?? (auth()->check() ? auth()->user()->tenant_id : null);
     }
 
     public static function setBranch(?Branch $branch): void
@@ -112,7 +112,7 @@ class TenantContext
 
     public static function getBranchId(): ?int
     {
-        return static::getBranch()?->id ?? (auth()->check() ? auth()->user()->current_branch_id : null);
+        return static::getBranch()->id ?? (auth()->check() ? auth()->user()->current_branch_id : null);
     }
 
     public static function isSuperAdmin(): bool

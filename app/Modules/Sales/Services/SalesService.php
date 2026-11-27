@@ -43,7 +43,7 @@ class SalesService
             if (! $branchId || ! $tenantId) {
                 $branch = TenantContext::getBranch() ?? Branch::where('is_active', true)->first();
                 $branchId = $branchId ?? $branch?->id;
-                $tenantId = $tenantId ?? $branch?->tenant_id ?? Tenant::value('id');
+                $tenantId = $tenantId ?? $branch->tenant_id ?? Tenant::value('id');
             }
 
             if (! $branchId) {
@@ -205,7 +205,7 @@ class SalesService
             $sale = Sale::create([
                 'tenant_id' => $tenantId,
                 'branch_id' => $branchId,
-                'cashier_shift_id' => $shift?->id,
+                'cashier_shift_id' => $shift->id,
                 'user_id' => $user->id,
                 'customer_id' => ! empty($data['customer_id']) ? $data['customer_id'] : null,
                 'prescription_id' => ! empty($data['prescription_id']) ? $data['prescription_id'] : null,
@@ -273,7 +273,7 @@ class SalesService
             $journalLines = [];
 
             if ($paymentMethod === 'credit') {
-                if ($shift && $amountPaid > 0) {
+                if ($amountPaid > 0) {
                     $shift->increment('cash_in', $amountPaid);
                     $shift->increment('expected_cash', $amountPaid);
                 }
@@ -293,7 +293,7 @@ class SalesService
                 }
                 $netCash = min($grandTotal, max(0, $cashSum - $changeDue));
                 $netBank = max(0, round($grandTotal - $netCash, 2));
-                if ($shift && $netCash > 0) {
+                if ($netCash > 0) {
                     $shift->increment('cash_in', $netCash);
                     $shift->increment('expected_cash', $netCash);
                 }
@@ -305,7 +305,7 @@ class SalesService
                 }
                 $journalLines[] = ['account_code' => $revenueAccount, 'debit' => 0, 'credit' => $grandTotal, 'memo' => "Pendapatan Penjualan Split {$sale->invoice_number}"];
             } else {
-                if ($shift && $sale->payment_method === 'cash') {
+                if ($sale->payment_method === 'cash') {
                     $shift->increment('cash_in', $grandTotal);
                     $shift->increment('expected_cash', $grandTotal);
                 }
@@ -516,7 +516,7 @@ class SalesService
             throw new BusinessRuleException("Kuota penggunaan voucher '{$cleanCode}' sudah habis.");
         }
         if ($subtotal < (float) $voucher->min_purchase) {
-            throw new BusinessRuleException("Minimal belanja untuk voucher '{$cleanCode}' adalah Rp ".number_format($voucher->min_purchase, 0, ',', '.').'.');
+            throw new BusinessRuleException("Minimal belanja untuk voucher '{$cleanCode}' adalah Rp ".number_format((float) $voucher->min_purchase, 0, ',', '.').'.');
         }
 
         $discount = $voucher->discount_type === 'percent'

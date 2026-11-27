@@ -45,24 +45,36 @@ class User extends Authenticatable
 
     public function getIsActiveAttribute(): bool
     {
-        return $this->status === 'active' || $this->status === null;
+        return $this->status === 'active' || $this->status === '';
     }
 
+    /**
+     * @return BelongsTo<Tenant, $this>
+     */
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
+    /**
+     * @return BelongsTo<Branch, $this>
+     */
     public function currentBranch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'current_branch_id');
     }
 
+    /**
+     * @return BelongsToMany<Branch, $this>
+     */
     public function branches(): BelongsToMany
     {
         return $this->belongsToMany(Branch::class, 'user_branches')->withPivot('is_default')->withTimestamps();
     }
 
+    /**
+     * @return BelongsToMany<Role, $this>
+     */
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class, 'user_roles')->withoutGlobalScope(TenantScope::class);

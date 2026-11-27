@@ -13,7 +13,6 @@ use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Tenant\Models\Tenant;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 class ImportLegacyDataCommand extends Command
 {
@@ -32,29 +31,32 @@ class ImportLegacyDataCommand extends Command
         $branchId = (int) $this->option('branch-id');
         $limit = (int) $this->option('limit');
 
-        if (!file_exists($filePath)) {
+        if (! file_exists($filePath)) {
             $this->error("File backup tidak ditemukan: {$filePath}");
+
             return Command::FAILURE;
         }
 
         $tenant = Tenant::find($tenantId);
         $branch = Branch::find($branchId);
 
-        if (!$tenant || !$branch) {
+        if (! $tenant || ! $branch) {
             $this->error("Tenant ID {$tenantId} atau Branch ID {$branchId} tidak valid.");
+
             return Command::FAILURE;
         }
 
-        $this->info("==================================================================");
-        $this->info("MIGRASI DATA LEGACY APOTEK (iB Apotek 5 -> ERP Multi-Tenant)");
+        $this->info('==================================================================');
+        $this->info('MIGRASI DATA LEGACY APOTEK (iB Apotek 5 -> ERP Multi-Tenant)');
         $this->info("Target Tenant : {$tenant->name} (ID: {$tenant->id})");
         $this->info("Target Branch : {$branch->name} (ID: {$branch->id})");
-        $this->info("Limit Produk  : " . ($limit > 0 ? $limit : 'Semua Produk'));
-        $this->info("==================================================================");
+        $this->info('Limit Produk  : '.($limit > 0 ? $limit : 'Semua Produk'));
+        $this->info('==================================================================');
 
         $handle = fopen($filePath, 'r');
-        if (!$handle) {
-            $this->error("Gagal membuka file backup.");
+        if (! $handle) {
+            $this->error('Gagal membuka file backup.');
+
             return Command::FAILURE;
         }
 
@@ -89,19 +91,19 @@ class ImportLegacyDataCommand extends Command
             // Extract each tuple: ('val1', 'val2', ...)
             preg_match_all("/\(((?:[^'()]*|'([^'\\\\]|\\\\.)*')*)\)/s", $valuesPart, $matches);
 
-            if (!empty($matches[1])) {
+            if (! empty($matches[1])) {
                 foreach ($matches[1] as $rowString) {
-                    $values = str_getcsv($rowString, ',', "'", "\\");
+                    $values = str_getcsv($rowString, ',', "'", '\\');
 
                     // 1. SUPPLIERS
                     if ($currentTable === 'dsuplier') {
                         $code = trim($values[0] ?? '');
                         $name = trim($values[1] ?? '');
-                        if (!empty($name) && $name !== '-') {
+                        if (! empty($name) && $name !== '-') {
                             Supplier::updateOrCreate(
                                 ['tenant_id' => $tenantId, 'name' => $name],
                                 [
-                                    'code' => $code ?: ('SPL-' . rand(100, 999)),
+                                    'code' => $code ?: ('SPL-'.rand(100, 999)),
                                     'address' => trim($values[2] ?? '') ?: null,
                                     'phone' => trim($values[3] ?? '') ?: null,
                                     'email' => trim($values[4] ?? '') ?: null,
@@ -116,7 +118,7 @@ class ImportLegacyDataCommand extends Command
                     // 2. DOCTORS
                     elseif ($currentTable === 'ddokter') {
                         $name = trim($values[1] ?? '');
-                        if (!empty($name) && $name !== '-') {
+                        if (! empty($name) && $name !== '-') {
                             Doctor::updateOrCreate(
                                 ['tenant_id' => $tenantId, 'name' => $name],
                                 [
@@ -134,11 +136,11 @@ class ImportLegacyDataCommand extends Command
                     // 3. CUSTOMERS
                     elseif ($currentTable === 'dpelanggan') {
                         $name = trim($values[1] ?? '');
-                        if (!empty($name) && $name !== '-') {
+                        if (! empty($name) && $name !== '-') {
                             Customer::updateOrCreate(
                                 ['tenant_id' => $tenantId, 'name' => $name],
                                 [
-                                    'code' => trim($values[0] ?? '') ?: ('CST-' . rand(1000, 9999)),
+                                    'code' => trim($values[0] ?? '') ?: ('CST-'.rand(1000, 9999)),
                                     'address' => trim($values[2] ?? '') ?: null,
                                     'phone' => trim($values[3] ?? '') ?: null,
                                     'member_level' => 'reguler',
@@ -170,17 +172,14 @@ class ImportLegacyDataCommand extends Command
                         }
 
                         // Unit
-                        $unit = $defaultUnit;
-                        if (!empty($satuan)) {
-                            $unit = ProductUnit::firstOrCreate(
-                                ['tenant_id' => $tenantId, 'code' => ucfirst(strtolower($satuan))],
-                                ['name' => ucfirst(strtolower($satuan))]
-                            );
-                        }
+                        $unit = ProductUnit::firstOrCreate(
+                            ['tenant_id' => $tenantId, 'code' => ucfirst(strtolower($satuan))],
+                            ['name' => ucfirst(strtolower($satuan))]
+                        );
 
                         // Category
                         $category = $defaultCategory;
-                        if (!empty($kategoriName)) {
+                        if (! empty($kategoriName)) {
                             $category = ProductCategory::firstOrCreate(
                                 ['tenant_id' => $tenantId, 'name' => ucfirst(strtolower($kategoriName))],
                                 ['code' => strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $kategoriName), 0, 8))]
@@ -207,7 +206,7 @@ class ImportLegacyDataCommand extends Command
 
                         // Batch and Stock
                         $validExpDate = '2028-12-31';
-                        if (!empty($expiredDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $expiredDate)) {
+                        if (! empty($expiredDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $expiredDate)) {
                             $validExpDate = $expiredDate;
                         }
 
@@ -261,7 +260,7 @@ class ImportLegacyDataCommand extends Command
         fclose($handle);
 
         $this->newLine();
-        $this->info("MIGRASI DATA SELESAI!");
+        $this->info('MIGRASI DATA SELESAI!');
         $this->table(
             ['Entitas', 'Jumlah Terimpor'],
             [

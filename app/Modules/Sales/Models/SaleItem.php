@@ -35,21 +35,33 @@ class SaleItem extends Model
         'subtotal' => 'decimal:2',
     ];
 
+    /**
+     * @return BelongsTo<Product, $this>
+     */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
     }
 
+    /**
+     * @return BelongsTo<ProductBatch, $this>
+     */
     public function batch(): BelongsTo
     {
         return $this->belongsTo(ProductBatch::class, 'product_batch_id');
     }
 
+    /**
+     * @return BelongsTo<ProductUnit, $this>
+     */
     public function unit(): BelongsTo
     {
         return $this->belongsTo(ProductUnit::class);
     }
 
+    /**
+     * @return BelongsTo<Sale, $this>
+     */
     public function sale(): BelongsTo
     {
         return $this->belongsTo(Sale::class);

@@ -22,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
             SubstituteBindings::class,
             TenantContextMiddleware::class,
         );
+        $middleware->prependToPriorityList(
+            SubstituteBindings::class,
+            TenantContextMiddleware::class,
+        );
         $middleware->alias([
             'perm' => CheckAccessPermission::class,
         ]);

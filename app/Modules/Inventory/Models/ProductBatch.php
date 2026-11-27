@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProductBatch extends Model
 {
-    use HasFactory, BelongsToTenant, BelongsToBranch, Auditable;
+    use Auditable, BelongsToBranch, BelongsToTenant, HasFactory;
 
     protected $fillable = [
         'tenant_id',
@@ -33,6 +33,9 @@ class ProductBatch extends Model
         'initial_stock' => 'decimal:2',
     ];
 
+    /**
+     * @return BelongsTo<Product, $this>
+     */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
@@ -40,11 +43,11 @@ class ProductBatch extends Model
 
     public function isNearExpired(int $months = 3): bool
     {
-        return $this->expired_date && $this->expired_date->isFuture() && $this->expired_date->diffInMonths(now()) <= $months;
+        return $this->expired_date->isFuture() && $this->expired_date->diffInMonths(now()) <= $months;
     }
 
     public function isExpired(): bool
     {
-        return $this->expired_date && $this->expired_date->isPast();
+        return $this->expired_date->isPast();
     }
 }

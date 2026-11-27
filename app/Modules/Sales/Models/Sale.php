@@ -6,6 +6,7 @@ use App\Core\Traits\Auditable;
 use App\Core\Traits\BelongsToBranch;
 use App\Core\Traits\BelongsToTenant;
 use App\Models\User;
+use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Customer;
 use App\Modules\Prescription\Models\Prescription;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,9 +14,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property float|null $net_grand_total
+ * @property float|null $net_revenue
+ * @property bool|null $is_fully_refunded
+ * @property string|null $age_bucket
+ * @property int|null $overdue_days
+ */
 class Sale extends Model
 {
-    use HasFactory, BelongsToTenant, BelongsToBranch, Auditable;
+    use Auditable, BelongsToBranch, BelongsToTenant, HasFactory;
 
     protected $fillable = [
         'tenant_id',
@@ -56,31 +64,49 @@ class Sale extends Model
         'payment_details' => 'array',
     ];
 
+    /**
+     * @return HasMany<SaleReceivablePayment, $this>
+     */
     public function receivablePayments(): HasMany
     {
         return $this->hasMany(SaleReceivablePayment::class);
     }
 
+    /**
+     * @return BelongsTo<Branch, $this>
+     */
     public function branch(): BelongsTo
     {
-        return $this->belongsTo(\App\Modules\Business\Models\Branch::class);
+        return $this->belongsTo(Branch::class);
     }
 
+    /**
+     * @return HasMany<SaleItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(SaleItem::class);
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function cashier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
     }
 
+    /**
+     * @return BelongsTo<Prescription, $this>
+     */
     public function prescription(): BelongsTo
     {
         return $this->belongsTo(Prescription::class);

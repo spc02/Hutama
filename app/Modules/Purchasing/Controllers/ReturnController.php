@@ -52,7 +52,7 @@ class ReturnController extends Controller
             foreach ($inv->items as $it) {
                 $matched = $batchLookup->get($it->product_id.'|'.$it->batch_number);
                 $it->resolved_batch_id = $matched?->id;
-                $it->available_stock = (float) ($matched?->current_stock ?? 0);
+                $it->available_stock = (float) ($matched->current_stock ?? 0);
             }
         }
 
@@ -106,7 +106,7 @@ class ReturnController extends Controller
 
                     if (! $batch || $batch->current_stock < $qty) {
                         $sisa = $batch ? (float) $batch->current_stock : 0;
-                        $batchLabel = $batch?->batch_number ?? ($item['batch_number'] ?? '-');
+                        $batchLabel = $batch->batch_number ?? ($item['batch_number'] ?? '-');
                         throw new BusinessRuleException("Stok batch {$batchLabel} tidak mencukupi untuk diretur (sisa stok saat ini: {$sisa}, diminta retur: {$qty}).");
                     }
 

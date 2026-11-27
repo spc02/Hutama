@@ -2,12 +2,17 @@
 
 namespace App\Modules\Purchasing\Models;
 
+use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductUnit;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int|null $resolved_batch_id
+ * @property float|null $available_stock
+ */
 class PurchaseInvoiceItem extends Model
 {
     use HasFactory;
@@ -43,23 +48,35 @@ class PurchaseInvoiceItem extends Model
         'subtotal' => 'decimal:2',
     ];
 
+    /**
+     * @return BelongsTo<Product, $this>
+     */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
     }
 
+    /**
+     * @return BelongsTo<ProductUnit, $this>
+     */
     public function unit(): BelongsTo
     {
         return $this->belongsTo(ProductUnit::class);
     }
 
+    /**
+     * @return BelongsTo<PurchaseInvoice, $this>
+     */
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(PurchaseInvoice::class, 'purchase_invoice_id');
     }
 
+    /**
+     * @return BelongsTo<ProductBatch, $this>
+     */
     public function batch(): BelongsTo
     {
-        return $this->belongsTo(\App\Modules\Inventory\Models\ProductBatch::class, 'product_batch_id');
+        return $this->belongsTo(ProductBatch::class, 'product_batch_id');
     }
 }
