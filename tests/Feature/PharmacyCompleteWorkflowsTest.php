@@ -204,6 +204,8 @@ class PharmacyCompleteWorkflowsTest extends TestCase
             'supplier_id' => $this->supplier->id,
             'supplier_invoice_number' => 'FP-TEST-001',
             'invoice_date' => now()->toDateString(),
+            'receiving_location' => 'Gudang Utama',
+            'payment_type' => 'kredit',
             'due_date' => now()->addDays(30)->toDateString(),
             'is_paid_cash' => 0,
             'items' => [
