@@ -2,6 +2,7 @@
 
 namespace App\Modules\Inventory\Controllers;
 
+use App\Core\Exceptions\BusinessRuleException;
 use App\Core\Support\DocumentNumberGenerator;
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
@@ -16,12 +17,12 @@ use App\Modules\Inventory\Models\StockOpname;
 use App\Modules\Inventory\Models\StockOpnameItem;
 use App\Modules\Inventory\Services\TransferService;
 use App\Modules\Product\Models\Product;
-use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Throwable;
 
 class InventoryController extends Controller
 {
@@ -336,8 +337,12 @@ class InventoryController extends Controller
             });
 
             return redirect()->route('inventory.adjustments')->with('success', 'Penyesuaian stok berhasil disimpan dan diintegrasikan ke kartu stok.');
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.');
         }
     }
 
@@ -397,8 +402,12 @@ class InventoryController extends Controller
             $transfer = $this->transferService->createTransfer($validated, auth()->id());
 
             return redirect()->route('inventory.transfers')->with('success', "Mutasi transfer stok berhasil dibuat [No: {$transfer->transfer_number}]. Stok cabang pengirim telah dipotong.");
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.')->withInput();
         }
     }
 
@@ -413,8 +422,12 @@ class InventoryController extends Controller
             $this->transferService->receiveTransfer($transfer, auth()->id());
 
             return redirect()->route('inventory.transfers')->with('success', "Transfer barang [{$transfer->transfer_number}] berhasil diterima dan stok telah masuk ke cabang {$transfer->toBranch->name}.");
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.');
         }
     }
 

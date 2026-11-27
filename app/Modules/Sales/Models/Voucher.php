@@ -18,6 +18,7 @@ class Voucher extends Model
         'min_purchase',
         'valid_until',
         'usage_count',
+        'max_usage',
         'is_active',
     ];
 
@@ -25,6 +26,8 @@ class Voucher extends Model
         'discount_value' => 'decimal:2',
         'min_purchase' => 'decimal:2',
         'valid_until' => 'date',
+        'usage_count' => 'integer',
+        'max_usage' => 'integer',
         'is_active' => 'boolean',
     ];
 }

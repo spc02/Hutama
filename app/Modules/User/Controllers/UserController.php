@@ -200,6 +200,8 @@ class UserController extends Controller
             $logDesc = "Reset semua visibilitas kolom halaman ke bawaan untuk peran {$role->name}";
         }
 
+        AccessControlService::clearMemo();
+
         ActivityLog::create([
             'tenant_id' => $role->tenant_id,
             'branch_id' => TenantContext::getBranchId(),

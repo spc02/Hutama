@@ -2,12 +2,15 @@
 
 namespace App\Modules\Purchasing\Controllers;
 
+use App\Core\Exceptions\BusinessRuleException;
 use App\Core\Support\DocumentNumberGenerator;
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Supplier;
+use App\Modules\Inventory\Models\ProductBatch;
+use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductUnit;
@@ -18,13 +21,10 @@ use App\Modules\Purchasing\Models\PurchaseInvoiceItem;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\PurchaseOrderItem;
 use App\Modules\Purchasing\Models\PurchaseReturn;
-use App\Modules\Purchasing\Models\PurchaseReturnItem;
 use App\Modules\Purchasing\Models\SupplierPayment;
 use App\Modules\Purchasing\Services\InvoiceTextParserService;
-use App\Modules\Inventory\Models\ProductBatch;
-use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Sales\Models\SaleItem;
-use Exception;
+use App\Modules\User\Services\AccessControlService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +32,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Throwable;
 
 class PurchasingController extends Controller
 {
@@ -69,7 +70,7 @@ class PurchasingController extends Controller
         $defectas = PurchaseDefecta::with(['product.baseUnit', 'preferredSupplier'])
             ->where('branch_id', $branchId)
             ->where('status', 'pending')
-            ->when(!empty($ids), fn($q) => $q->whereIn('id', $ids))
+            ->when(! empty($ids), fn ($q) => $q->whereIn('id', $ids))
             ->get();
 
         if ($defectas->isEmpty()) {
@@ -178,7 +179,7 @@ class PurchasingController extends Controller
                 $existing->preferred_supplier_id = $preferredSupplierId;
             }
             if ($notes && $existing->notes !== $notes) {
-                $existing->notes = trim(($existing->notes ? $existing->notes . ' | ' : '') . $notes);
+                $existing->notes = trim(($existing->notes ? $existing->notes.' | ' : '').$notes);
             }
             $existing->save();
 
@@ -307,10 +308,10 @@ class PurchasingController extends Controller
                     sprintf('Otomatis: Stok layak %s <= Min %s', rtrim(rtrim(number_format($usable, 2, '.', ''), '0'), '.'), rtrim(rtrim(number_format($minStock, 2, '.', ''), '0'), '.')),
                 ];
                 if ($sold30d > 0) {
-                    $noteParts[] = 'Terjual 30h: ' . (int) ceil($sold30d);
+                    $noteParts[] = 'Terjual 30h: '.(int) ceil($sold30d);
                 }
                 if ($nearExp > 0) {
-                    $noteParts[] = 'ED <30h: ' . (int) $nearExp;
+                    $noteParts[] = 'ED <30h: '.(int) $nearExp;
                 }
 
                 PurchaseDefecta::create([
@@ -378,7 +379,7 @@ class PurchasingController extends Controller
                     ->get();
 
                 if ($lockedDefectas->count() !== count($defectaIds)) {
-                    throw new Exception('Sebagian item defecta sudah diproses menjadi PO sebelumnya.');
+                    throw new BusinessRuleException('Sebagian item defecta sudah diproses menjadi PO sebelumnya.');
                 }
 
                 $poNumbers = [];
@@ -407,8 +408,12 @@ class PurchasingController extends Controller
 
             return redirect()->route('purchasing.orders')
                 ->with('success', "{$count} Surat Pesanan ({$poList}) berhasil dibuat otomatis dari Buku Defecta.");
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return redirect()->route('purchasing.defecta')->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
+
+            return redirect()->route('purchasing.defecta')->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.');
         }
     }
 
@@ -916,8 +921,12 @@ class PurchasingController extends Controller
             });
 
             return redirect()->route('purchasing.invoices')->with('success', 'Faktur pembelian berhasil diterima, batch obat bertambah, dan jurnal akuntansi telah diposting.');
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.')->withInput();
         }
     }
 
@@ -947,27 +956,42 @@ class PurchasingController extends Controller
 
     public function payPayable(Request $request, PurchaseInvoice $invoice): RedirectResponse
     {
+        $tenantId = TenantContext::getTenantId();
+        $branchId = TenantContext::getBranchId();
+        abort_if((int) $invoice->branch_id !== (int) $branchId, 403);
+
         $validated = $request->validate([
-            'amount' => ['required', 'numeric', 'min:1', 'max:' . $invoice->balance_due],
+            'amount' => ['required', 'numeric', 'min:1'],
             'payment_date' => ['required', 'date'],
             'payment_method' => ['required', 'string', 'in:cash,bank'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $tenantId = TenantContext::getTenantId();
-        $branchId = TenantContext::getBranchId();
         $userId = auth()->id();
         $amount = (float) $validated['amount'];
 
         try {
             DB::transaction(function () use ($invoice, $validated, $amount, $tenantId, $branchId, $userId) {
+                $lockedInvoice = PurchaseInvoice::where('tenant_id', $tenantId)
+                    ->where('branch_id', $branchId)
+                    ->lockForUpdate()
+                    ->findOrFail($invoice->id);
+
+                if ((float) $lockedInvoice->balance_due <= 0) {
+                    throw new BusinessRuleException('Hutang faktur ini sudah lunas.');
+                }
+
+                if ($amount > (float) $lockedInvoice->balance_due + 0.01) {
+                    throw new BusinessRuleException('Nominal pembayaran melebihi sisa hutang.');
+                }
+
                 $payNumber = DocumentNumberGenerator::generate('supplier_payment', $tenantId, $branchId, 'PAY/SUP');
 
                 SupplierPayment::create([
                     'tenant_id' => $tenantId,
                     'branch_id' => $branchId,
-                    'supplier_id' => $invoice->supplier_id,
-                    'purchase_invoice_id' => $invoice->id,
+                    'supplier_id' => $lockedInvoice->supplier_id,
+                    'purchase_invoice_id' => $lockedInvoice->id,
                     'payment_number' => $payNumber,
                     'payment_date' => $validated['payment_date'],
                     'amount' => $amount,
@@ -976,11 +1000,11 @@ class PurchasingController extends Controller
                     'notes' => $validated['notes'] ?? null,
                 ]);
 
-                $newPaid = $invoice->amount_paid + $amount;
-                $newBalance = max(0, $invoice->grand_total - $newPaid);
-                $status = $newBalance <= 0 ? 'paid' : 'partial';
+                $newPaid = (float) $lockedInvoice->amount_paid + $amount;
+                $newBalance = max(0, (float) $lockedInvoice->grand_total - $newPaid);
+                $status = $newBalance <= 0.01 ? 'paid' : 'partial';
 
-                $invoice->update([
+                $lockedInvoice->update([
                     'amount_paid' => $newPaid,
                     'balance_due' => $newBalance,
                     'payment_status' => $status,
@@ -989,22 +1013,26 @@ class PurchasingController extends Controller
                 // Post Accounting Journal: Debit Hutang Usaha (2-1001), Credit Kas/Bank (1-1001 / 1-1002)
                 $creditAccount = $validated['payment_method'] === 'cash' ? '1-1001' : '1-1002';
                 $this->accountingService->postJournal(
-                    description: "Pelunasan Hutang Supplier {$invoice->supplier->name} [Faktur {$invoice->invoice_number}]",
+                    description: "Pelunasan Hutang Supplier {$lockedInvoice->supplier->name} [Faktur {$lockedInvoice->invoice_number}]",
                     lines: [
                         ['account_code' => '2-1001', 'debit' => $amount, 'credit' => 0, 'memo' => 'Debit Hutang Usaha'],
                         ['account_code' => $creditAccount, 'debit' => 0, 'credit' => $amount, 'memo' => 'Kredit Kas/Bank Keluar'],
                     ],
                     referenceType: 'supplier_payment',
-                    referenceId: $invoice->id,
+                    referenceId: $lockedInvoice->id,
                     entryDate: $validated['payment_date'],
                     tenantId: $tenantId,
                     branchId: $branchId
                 );
             });
 
-            return redirect()->route('purchasing.payables')->with('success', "Pembayaran hutang sebesar Rp " . number_format($amount, 0, ',', '.') . " berhasil dicatat dan diposting ke Jurnal Akuntansi.");
-        } catch (Exception $e) {
+            return redirect()->route('purchasing.payables')->with('success', 'Pembayaran hutang sebesar Rp '.number_format($amount, 0, ',', '.').' berhasil dicatat dan diposting ke Jurnal Akuntansi.');
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.');
         }
     }
 
@@ -1033,11 +1061,11 @@ class PurchasingController extends Controller
         // Map (product_id + batch_number) to ProductBatch id in active branch
         $batchLookup = ProductBatch::where('branch_id', $branchId)
             ->get()
-            ->keyBy(fn($b) => $b->product_id . '|' . $b->batch_number);
+            ->keyBy(fn ($b) => $b->product_id.'|'.$b->batch_number);
 
         foreach ($invoices as $inv) {
             foreach ($inv->items as $it) {
-                $matched = $batchLookup->get($it->product_id . '|' . $it->batch_number);
+                $matched = $batchLookup->get($it->product_id.'|'.$it->batch_number);
                 $it->resolved_batch_id = $matched?->id;
                 $it->available_stock = (float) ($matched?->current_stock ?? 0);
             }
@@ -1061,7 +1089,7 @@ class PurchasingController extends Controller
         ]);
 
         $itemsToReturn = collect($request->input('items'))
-            ->filter(fn($item) => (float) ($item['quantity'] ?? 0) > 0)
+            ->filter(fn ($item) => (float) ($item['quantity'] ?? 0) > 0)
             ->values();
 
         if ($itemsToReturn->isEmpty()) {
@@ -1089,19 +1117,19 @@ class PurchasingController extends Controller
                         ->where('branch_id', $branchId)
                         ->lockForUpdate();
 
-                    if (!empty($item['product_batch_id'])) {
+                    if (! empty($item['product_batch_id'])) {
                         $batch = (clone $batchQuery)->where('id', $item['product_batch_id'])->first();
                     } else {
                         $batch = (clone $batchQuery)
                             ->where('product_id', $item['product_id'])
-                            ->when(!empty($item['batch_number']), fn($q) => $q->where('batch_number', $item['batch_number']))
+                            ->when(! empty($item['batch_number']), fn ($q) => $q->where('batch_number', $item['batch_number']))
                             ->first();
                     }
 
-                    if (!$batch || $batch->current_stock < $qty) {
+                    if (! $batch || $batch->current_stock < $qty) {
                         $sisa = $batch ? (float) $batch->current_stock : 0;
                         $batchLabel = $batch?->batch_number ?? ($item['batch_number'] ?? '-');
-                        throw new Exception("Stok batch {$batchLabel} tidak mencukupi untuk diretur (sisa stok saat ini: {$sisa}, diminta retur: {$qty}).");
+                        throw new BusinessRuleException("Stok batch {$batchLabel} tidak mencukupi untuk diretur (sisa stok saat ini: {$sisa}, diminta retur: {$qty}).");
                     }
 
                     $beforeStock = $batch->current_stock;
@@ -1177,15 +1205,19 @@ class PurchasingController extends Controller
             });
 
             return redirect()->route('purchasing.returns')->with('success', 'Retur pembelian berhasil diproses dan hutang dagang supplier telah disesuaikan.');
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.')->withInput();
         }
     }
 
     // --- CEK SUPPLIER TERMURAH PER OBAT ---
     public function priceCompare(Request $request): View|RedirectResponse
     {
-        if (\App\Modules\User\Services\AccessControlService::isCostLocked(auth()->user())) {
+        if (AccessControlService::isCostLocked(auth()->user())) {
             return redirect()->route('dashboard')->with('error', 'Akses ditolak: Kunci Angka Modal aktif untuk peran Anda.');
         }
         $search = trim((string) $request->input('search', ''));
@@ -1194,8 +1226,8 @@ class PurchasingController extends Controller
         if ($search !== '') {
             $productsQuery->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%")
-                  ->orWhere('generic_name', 'like', "%{$search}%");
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('generic_name', 'like', "%{$search}%");
             });
         }
         $products = $productsQuery->get();
@@ -1216,13 +1248,13 @@ class PurchasingController extends Controller
 
             foreach ($invoiceItems->get($prod->id, collect()) as $row) {
                 $sup = $row->invoice?->supplier;
-                if (!$sup) {
+                if (! $sup) {
                     continue;
                 }
                 $key = $sup->id;
                 $price = (float) $row->buy_price;
                 $date = $row->invoice->invoice_date?->format('Y-m-d') ?? '';
-                if (!isset($supplierPrices[$key])) {
+                if (! isset($supplierPrices[$key])) {
                     $supplierPrices[$key] = [
                         'supplier_id' => $sup->id,
                         'supplier_name' => $sup->name,
@@ -1243,7 +1275,7 @@ class PurchasingController extends Controller
 
             foreach ($orderItems->get($prod->id, collect()) as $row) {
                 $sup = $row->order?->supplier;
-                if (!$sup || isset($supplierPrices[$sup->id])) {
+                if (! $sup || isset($supplierPrices[$sup->id])) {
                     continue;
                 }
                 $supplierPrices[$sup->id] = [
@@ -1265,6 +1297,7 @@ class PurchasingController extends Controller
                     'price_spread' => 0.0,
                     'offers' => [],
                 ];
+
                 continue;
             }
 
@@ -1364,6 +1397,7 @@ class PurchasingController extends Controller
     {
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
         $products = Product::orderBy('name')->get(['id', 'code', 'barcode', 'name', 'buy_price']);
+
         return view('modules.purchasing.invoices_scan', compact('suppliers', 'products'));
     }
 
@@ -1399,6 +1433,6 @@ class PurchasingController extends Controller
             ->with('scanned_faktur_items', $scannedItems)
             ->with('scanned_invoice_number', $request->input('supplier_invoice_number', ''))
             ->with('scanned_supplier_id', $request->input('supplier_id', ''))
-            ->with('success', count($scannedItems) . ' item obat berhasil diekstrak dari scan faktur PBF. Silakan periksa & simpan.');
+            ->with('success', count($scannedItems).' item obat berhasil diekstrak dari scan faktur PBF. Silakan periksa & simpan.');
     }
 }

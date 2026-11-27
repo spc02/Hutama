@@ -9,6 +9,28 @@ use Illuminate\Support\Collection;
 
 class AccessControlService
 {
+    /** @var array<string, RoleAccessProfile> */
+    protected array $memoProfiles = [];
+
+    /** @var array<int, Collection<int, RoleAccessProfile>> */
+    protected array $memoEffectiveProfiles = [];
+
+    /** @var array<int, bool> */
+    protected array $memoCostLocked = [];
+
+    protected static function instance(): self
+    {
+        return app(self::class);
+    }
+
+    public static function clearMemo(): void
+    {
+        $instance = static::instance();
+        $instance->memoProfiles = [];
+        $instance->memoEffectiveProfiles = [];
+        $instance->memoCostLocked = [];
+    }
+
     /**
      * Full catalog of grouped granular permissions in Apotek Hutama.
      */
@@ -220,6 +242,12 @@ class AccessControlService
 
     public static function getProfileForRole(Role $role): RoleAccessProfile
     {
+        $cacheKey = $role->tenant_id.':'.$role->id;
+        $instance = static::instance();
+        if (isset($instance->memoProfiles[$cacheKey])) {
+            return $instance->memoProfiles[$cacheKey];
+        }
+
         $existing = RoleAccessProfile::where('tenant_id', $role->tenant_id)
             ->where('role_id', $role->id)
             ->first();
@@ -227,7 +255,7 @@ class AccessControlService
         $defaults = static::defaultProfileForRole($role);
 
         if (! $existing) {
-            return RoleAccessProfile::create(array_merge([
+            return $instance->memoProfiles[$cacheKey] = RoleAccessProfile::create(array_merge([
                 'tenant_id' => $role->tenant_id,
                 'role_id' => $role->id,
             ], $defaults));
@@ -241,7 +269,7 @@ class AccessControlService
         $existing->dashboard_blocks = $mergedBlocks;
         $existing->hidden_columns = $existing->hidden_columns ?? [];
 
-        return $existing;
+        return $instance->memoProfiles[$cacheKey] = $existing;
     }
 
     public static function isUnrestricted(?User $user): bool
@@ -258,11 +286,21 @@ class AccessControlService
 
     public static function getEffectiveProfiles(?User $user): Collection
     {
-        if (! $user || $user->roles->isEmpty()) {
+        if (! $user) {
             return collect();
         }
 
-        return $user->roles->map(fn (Role $r) => static::getProfileForRole($r));
+        $instance = static::instance();
+        if (isset($instance->memoEffectiveProfiles[$user->id])) {
+            return $instance->memoEffectiveProfiles[$user->id];
+        }
+
+        $user->loadMissing('roles');
+        if ($user->roles->isEmpty()) {
+            return $instance->memoEffectiveProfiles[$user->id] = collect();
+        }
+
+        return $instance->memoEffectiveProfiles[$user->id] = $user->roles->map(fn (Role $r) => static::getProfileForRole($r));
     }
 
     public static function can(?User $user, string $permissionKey): bool
@@ -292,16 +330,22 @@ class AccessControlService
         if (! $user || static::isUnrestricted($user)) {
             return false;
         }
+
+        $instance = static::instance();
+        if (isset($instance->memoCostLocked[$user->id])) {
+            return $instance->memoCostLocked[$user->id];
+        }
+
         if ($user->hasRole('supervisor')) {
-            return false;
+            return $instance->memoCostLocked[$user->id] = false;
         }
         $profiles = static::getEffectiveProfiles($user);
         if ($profiles->isEmpty()) {
-            return false;
+            return $instance->memoCostLocked[$user->id] = false;
         }
 
         // Locked only if ALL assigned roles have lock_cost_margin enabled
-        return $profiles->every(fn (RoleAccessProfile $p) => (bool) $p->lock_cost_margin);
+        return $instance->memoCostLocked[$user->id] = $profiles->every(fn (RoleAccessProfile $p) => (bool) $p->lock_cost_margin);
     }
 
     public static function canViewColumn(?User $user, string $tableKey, string $columnKey): bool

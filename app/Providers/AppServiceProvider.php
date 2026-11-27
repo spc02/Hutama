@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Core\Support\TenantContext;
 use App\Models\User;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Sales\Models\CashierShift;
 use App\Modules\User\Services\AccessControlService;
+use App\Policies\CashierShiftPolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -24,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(TenantContext::class, fn () => new TenantContext);
+        $this->app->scoped(AccessControlService::class, fn () => new AccessControlService);
     }
 
     /**
@@ -40,8 +43,9 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(CashierShift::class, CashierShiftPolicy::class);
 
-        View::composer('*', function ($view) {
+        View::composer('layouts.app', function ($view) {
             if (auth()->check()) {
                 $user = auth()->user();
                 $tenantId = $user->tenant_id ?? 1;

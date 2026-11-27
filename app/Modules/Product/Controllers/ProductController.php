@@ -8,6 +8,7 @@ use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
+use App\Modules\User\Services\AccessControlService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,16 +20,23 @@ class ProductController extends Controller
     public function __construct(
         protected InventoryService $inventoryService
     ) {}
+
     public function index(Request $request): View
     {
-        $query = Product::with(['category', 'baseUnit', 'batches']);
+        $branchId = TenantContext::getBranchId();
+        $query = Product::with([
+            'category:id,name',
+            'baseUnit:id,code,name',
+            'activeBatches' => fn ($q) => $q->when($branchId, fn ($bq) => $bq->where('branch_id', $branchId))
+                ->select('id', 'product_id', 'branch_id', 'current_stock', 'status', 'expired_date'),
+        ]);
 
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%")
-                  ->orWhere('barcode', 'like', "%{$search}%")
-                  ->orWhere('generic_name', 'like', "%{$search}%");
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('barcode', 'like', "%{$search}%")
+                    ->orWhere('generic_name', 'like', "%{$search}%");
             });
         }
 
@@ -37,8 +45,8 @@ class ProductController extends Controller
         }
 
         $products = $query->latest()->paginate(15);
-        $categories = ProductCategory::orderBy('name')->get();
-        $units = ProductUnit::orderBy('name')->get();
+        $categories = ProductCategory::select('id', 'name')->orderBy('name')->get();
+        $units = ProductUnit::select('id', 'code', 'name')->orderBy('name')->get();
 
         return view('modules.product.index', compact('products', 'categories', 'units'));
     }
@@ -125,6 +133,7 @@ class ProductController extends Controller
     public function destroy(Product $product): RedirectResponse
     {
         $product->delete();
+
         return redirect()->route('products.index')->with('success', "Obat {$product->name} berhasil dihapus.");
     }
 
@@ -133,6 +142,7 @@ class ProductController extends Controller
     {
         $units = ProductUnit::orderBy('name')->get();
         $categories = ProductCategory::orderBy('name')->get();
+
         return view('modules.product.import', compact('units', 'categories'));
     }
 
@@ -205,7 +215,7 @@ class ProductController extends Controller
                 }
 
                 $categoryId = null;
-                if (!empty($row['category_name'])) {
+                if (! empty($row['category_name'])) {
                     $cat = ProductCategory::firstOrCreate(
                         ['tenant_id' => $tenantId, 'name' => $row['category_name']],
                         ['code' => strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $row['category_name']), 0, 8)) ?: 'KAT']
@@ -220,7 +230,7 @@ class ProductController extends Controller
                 $buyPrice = (float) str_replace([',', 'Rp', ' '], ['', '', ''], $row['buy_price'] ?? '0');
                 $sellPrice = (float) str_replace([',', 'Rp', ' '], ['', '', ''], $row['sell_price'] ?? '0');
                 $drugClass = strtolower($row['drug_class'] ?? 'bebas');
-                if (!in_array($drugClass, ['bebas', 'bebas_terbatas', 'keras', 'psikotropika', 'narkotika', 'prekursor', 'oot'], true)) {
+                if (! in_array($drugClass, ['bebas', 'bebas_terbatas', 'keras', 'psikotropika', 'narkotika', 'prekursor', 'oot'], true)) {
                     $drugClass = 'bebas';
                 }
 
@@ -254,7 +264,7 @@ class ProductController extends Controller
 
                 $initStock = (float) ($row['initial_stock'] ?? 0);
                 if ($initStock > 0 && $branchId) {
-                    $batchNo = $row['initial_batch'] ?: ('IMP-' . now()->format('ymd'));
+                    $batchNo = $row['initial_batch'] ?: ('IMP-'.now()->format('ymd'));
                     $ed = $row['expired_date'] ?: now()->addYears(2)->toDateString();
                     $this->inventoryService->addStock(
                         product: $product,
@@ -279,9 +289,9 @@ class ProductController extends Controller
     public function exportCsv(): StreamedResponse
     {
         $products = Product::with(['category', 'baseUnit', 'activeBatches'])->orderBy('name')->get();
-        $hideCost = \App\Modules\User\Services\AccessControlService::isCostLocked(auth()->user())
-            || !\App\Modules\User\Services\AccessControlService::canViewColumn(auth()->user(), 'products_index', 'buy_price');
-        $filename = 'katalog-obat-apotek-hutama-' . now()->format('Ymd') . '.csv';
+        $hideCost = AccessControlService::isCostLocked(auth()->user())
+            || ! AccessControlService::canViewColumn(auth()->user(), 'products_index', 'buy_price');
+        $filename = 'katalog-obat-apotek-hutama-'.now()->format('Ymd').'.csv';
 
         return response()->stream(function () use ($products, $hideCost) {
             $out = fopen('php://output', 'w');

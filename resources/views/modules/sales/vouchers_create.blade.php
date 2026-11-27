@@ -38,10 +38,14 @@
                     <input type="number" name="discount_value" value="{{ old('discount_value', 10) }}" min="0.01" step="0.01" required class="w-full px-3 py-2 rounded border border-slate-300 font-mono">
                 </div>
             </div>
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-3 gap-3">
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Min Belanja (Rp)</label>
                     <input type="number" name="min_purchase" value="{{ old('min_purchase', 0) }}" min="0" class="w-full px-3 py-2 rounded border border-slate-300 font-mono">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Kuota Pakai (Kosong = Tak Terbatas)</label>
+                    <input type="number" name="max_usage" value="{{ old('max_usage') }}" min="1" placeholder="Tak terbatas" class="w-full px-3 py-2 rounded border border-slate-300 font-mono">
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Berlaku Sampai</label>

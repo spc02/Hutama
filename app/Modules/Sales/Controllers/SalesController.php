@@ -2,6 +2,7 @@
 
 namespace App\Modules\Sales\Controllers;
 
+use App\Core\Exceptions\BusinessRuleException;
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Business\Models\Branch;
@@ -19,11 +20,12 @@ use App\Modules\Sales\Models\SaleReturn;
 use App\Modules\Sales\Models\Voucher;
 use App\Modules\Sales\Services\SalesService;
 use App\Modules\Tenant\Models\Tenant;
-use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Throwable;
 
 class SalesController extends Controller
 {
@@ -114,7 +116,7 @@ class SalesController extends Controller
             }
 
             return redirect()->route('sales.index')->with('success', "Transaksi berhasil diposting. No Faktur: {$sale->invoice_number}");
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             if ($request->wantsJson()) {
                 return response()->json([
                     'success' => false,
@@ -123,6 +125,17 @@ class SalesController extends Controller
             }
 
             return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+            $generic = 'Terjadi kesalahan sistem, silakan hubungi admin.';
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $generic,
+                ], 500);
+            }
+
+            return back()->with('error', $generic)->withInput();
         }
     }
 
@@ -177,6 +190,8 @@ class SalesController extends Controller
 
     public function showCloseShift(CashierShift $shift): View
     {
+        Gate::authorize('close', $shift);
+
         return view('modules.sales.shifts_close', compact('shift'));
     }
 
@@ -223,6 +238,8 @@ class SalesController extends Controller
 
     public function closeShift(Request $request, CashierShift $shift): RedirectResponse
     {
+        Gate::authorize('close', $shift);
+
         $request->validate([
             'actual_cash' => ['required', 'numeric', 'min:0'],
         ]);
@@ -285,8 +302,12 @@ class SalesController extends Controller
             $saleReturn = $this->salesService->processReturn($request->all(), auth()->id());
 
             return redirect()->route('sales.returns')->with('success', "Retur penjualan berhasil diproses [No: {$saleReturn->return_number}]. Stok obat telah dikembalikan.");
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.')->withInput();
         }
     }
 
@@ -376,11 +397,18 @@ class SalesController extends Controller
                 'discount' => (float) $result['discount'],
                 'message' => "Voucher {$result['voucher']->code} diterapkan (-Rp ".number_format($result['discount'], 0, ',', '.').').',
             ]);
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
             ], 422);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan sistem, silakan hubungi admin.',
+            ], 500);
         }
     }
 
@@ -429,8 +457,12 @@ class SalesController extends Controller
             $payment = $this->salesService->payReceivable($sale, $request->all(), auth()->id());
 
             return redirect()->route('sales.receivables')->with('success', "Pembayaran piutang {$sale->invoice_number} berhasil dicatat [#PYR-{$payment->id}].");
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.')->withInput();
         }
     }
 
@@ -555,6 +587,7 @@ class SalesController extends Controller
             'discount_value' => ['required', 'numeric', 'min:0.01'],
             'min_purchase' => ['nullable', 'numeric', 'min:0'],
             'valid_until' => ['nullable', 'date'],
+            'max_usage' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
@@ -572,6 +605,7 @@ class SalesController extends Controller
             'discount_value' => (float) $request->input('discount_value'),
             'min_purchase' => (float) ($request->input('min_purchase') ?? 0),
             'valid_until' => $request->input('valid_until') ?: null,
+            'max_usage' => $request->filled('max_usage') ? $request->integer('max_usage') : null,
             'is_active' => true,
         ]);
 

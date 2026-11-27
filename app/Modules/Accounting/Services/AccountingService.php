@@ -2,12 +2,12 @@
 
 namespace App\Modules\Accounting\Services;
 
+use App\Core\Exceptions\BusinessRuleException;
 use App\Core\Support\DocumentNumberGenerator;
 use App\Core\Support\TenantContext;
 use App\Modules\Accounting\Models\ChartOfAccount;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalEntryLine;
-use Exception;
 use Illuminate\Support\Facades\DB;
 
 class AccountingService
@@ -46,8 +46,8 @@ class AccountingService
                     ->where('code', $line['account_code'])
                     ->first();
 
-                if (!$account) {
-                    throw new Exception("Bagan Akun (COA) dengan kode '{$line['account_code']}' tidak ditemukan untuk tenant ini.");
+                if (! $account) {
+                    throw new BusinessRuleException("Bagan Akun (COA) dengan kode '{$line['account_code']}' tidak ditemukan untuk tenant ini.");
                 }
 
                 $totalDebit += $debit;
@@ -63,8 +63,8 @@ class AccountingService
 
             // Financial Integrity Principle: Total Debit must equal Total Credit
             if (abs($totalDebit - $totalCredit) > 0.01) {
-                throw new Exception(sprintf(
-                    "Jurnal tidak balance! Total Debit (Rp %s) tidak sama dengan Total Kredit (Rp %s).",
+                throw new BusinessRuleException(sprintf(
+                    'Jurnal tidak balance! Total Debit (Rp %s) tidak sama dengan Total Kredit (Rp %s).',
                     number_format($totalDebit, 2),
                     number_format($totalCredit, 2)
                 ));
@@ -111,7 +111,7 @@ class AccountingService
             ['code' => '1-1002', 'name' => 'Kas di Bank / Rekening Operasional', 'category' => 'asset', 'normal_balance' => 'debit'],
             ['code' => '1-1003', 'name' => 'Piutang Pelanggan / Asuransi / Resep', 'category' => 'asset', 'normal_balance' => 'debit'],
             ['code' => '1-1004', 'name' => 'Persediaan Obat & Alkes', 'category' => 'asset', 'normal_balance' => 'debit'],
-            
+
             // Kewajiban
             ['code' => '2-1001', 'name' => 'Hutang Usaha (PBF / Supplier)', 'category' => 'liability', 'normal_balance' => 'credit'],
             ['code' => '2-1002', 'name' => 'Hutang Konsinyasi Obat', 'category' => 'liability', 'normal_balance' => 'credit'],

@@ -10,17 +10,14 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Customer;
 use App\Modules\Business\Models\PharmacySetting;
-use App\Modules\Business\Models\SalesTarget;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
-use App\Modules\Purchasing\Models\PurchaseDefecta;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseInvoiceItem;
-use App\Modules\Sales\Models\HeldCart;
-use App\Modules\Sales\Models\MissedSale;
+use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\Voucher;
 use App\Modules\Tenant\Models\Tenant;
@@ -32,14 +29,23 @@ class EnterprisePharmacyFeaturesTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenant;
+
     private Branch $branchGrabag;
+
     private Branch $branchBanyuwangi;
+
     private User $owner;
+
     private ProductUnit $unit;
+
     private Product $productRegular;
+
     private Product $productPsikotropika;
+
     private Customer $customer;
+
     private Supplier $supplierA;
+
     private Supplier $supplierB;
 
     protected function setUp(): void
@@ -235,6 +241,18 @@ class EnterprisePharmacyFeaturesTest extends TestCase
         $heldId = $holdRes['held_cart']['id'];
         $this->assertDatabaseHas('held_carts', ['id' => $heldId, 'label' => 'Antri Resep #1']);
 
+        // 0. Open shift for owner at Grabag before POS checkout
+        CashierShift::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branchGrabag->id,
+            'user_id' => $this->owner->id,
+            'shift_name' => 'Pagi Test',
+            'started_at' => now(),
+            'starting_cash' => 100000,
+            'expected_cash' => 100000,
+            'status' => 'open',
+        ]);
+
         // 3. Checkout with Split Payment + Voucher + Held Cart auto-cleanup
         // 20 x 1000 = 20,000 - 10% voucher (2,000) = 18,000 grand_total
         // Split: 8,000 cash + 10,000 qris = 18,000
@@ -271,6 +289,17 @@ class EnterprisePharmacyFeaturesTest extends TestCase
     public function test_credit_receivables_settlement_and_ageing_report(): void
     {
         $this->actingAs($this->owner)->withSession(['active_branch_id' => $this->branchGrabag->id]);
+
+        CashierShift::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branchGrabag->id,
+            'user_id' => $this->owner->id,
+            'shift_name' => 'Piutang Test',
+            'started_at' => now(),
+            'starting_cash' => 100000,
+            'expected_cash' => 100000,
+            'status' => 'open',
+        ]);
 
         // Credit sale with DP 10,000 out of 50,000 due 45 days ago (tests 31-60 bucket)
         $res = $this->postJson(route('sales.checkout'), [
@@ -333,7 +362,7 @@ class EnterprisePharmacyFeaturesTest extends TestCase
 
         // Bulk import CSV text
         $csv = "code,barcode,name,generic_name,category_name,unit_code,drug_class,buy_price,sell_price,min_stock,rack_location,initial_batch,expired_date,initial_stock\n"
-             . "OBT-999,899999000111,Alprazolam 1mg Tab,Alprazolam,Psikotropika,TAB,psikotropika,2000,3500,10,Lemari Psiko,B-ALP1,2028-05-01,30\n";
+             ."OBT-999,899999000111,Alprazolam 1mg Tab,Alprazolam,Psikotropika,TAB,psikotropika,2000,3500,10,Lemari Psiko,B-ALP1,2028-05-01,30\n";
 
         $this->post(route('products.import.process'), ['csv_text' => $csv])
             ->assertRedirect(route('products.index'));
@@ -428,7 +457,7 @@ class EnterprisePharmacyFeaturesTest extends TestCase
         $scanRes = $this->post(route('purchasing.invoices.scan.process'), [
             'supplier_id' => $this->supplierB->id,
             'supplier_invoice_number' => 'FKT-OCR-01',
-            'faktur_text' => "OBT-PCM | BATCH-SCAN-1 | 2028-12-01 | 50 | 450",
+            'faktur_text' => 'OBT-PCM | BATCH-SCAN-1 | 2028-12-01 | 50 | 450',
         ]);
         $scanRes->assertRedirect(route('purchasing.invoices.create'));
         $scanRes->assertSessionHas('scanned_faktur_items');

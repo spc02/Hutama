@@ -2,12 +2,11 @@
 
 namespace App\Modules\Inventory\Services;
 
-use App\Core\Exceptions\CrossTenantAccessException;
+use App\Core\Exceptions\BusinessRuleException;
 use App\Core\Support\TenantContext;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Product\Models\Product;
-use Exception;
 use Illuminate\Support\Facades\DB;
 
 class InventoryService
@@ -42,7 +41,7 @@ class InventoryService
 
             $totalAvailable = $batches->sum('current_stock');
             if ($totalAvailable < $quantity) {
-                throw new Exception(sprintf(
+                throw new BusinessRuleException(sprintf(
                     'Stok obat "%s" tidak mencukupi untuk dikeluarkan. Diminta: %s, Tersedia: %s.',
                     $product->name,
                     $quantity,

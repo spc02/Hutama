@@ -2,6 +2,7 @@
 
 namespace App\Modules\Sales\Services;
 
+use App\Core\Exceptions\BusinessRuleException;
 use App\Core\Support\DocumentNumberGenerator;
 use App\Core\Support\TenantContext;
 use App\Modules\Accounting\Services\AccountingService;
@@ -20,7 +21,6 @@ use App\Modules\Sales\Models\SaleReturnItem;
 use App\Modules\Sales\Models\Voucher;
 use App\Modules\Tenant\Models\Tenant;
 use App\Modules\User\Services\AccessControlService;
-use Exception;
 use Illuminate\Support\Facades\DB;
 
 class SalesService
@@ -47,10 +47,10 @@ class SalesService
             }
 
             if (! $branchId) {
-                throw new Exception('Cabang aktif belum dipilih.');
+                throw new BusinessRuleException('Cabang aktif belum dipilih.');
             }
 
-            // Verify active cashier shift
+            // Verify active cashier shift (INFO-03: checkout requires an open shift)
             $shift = CashierShift::where('tenant_id', $tenantId)
                 ->where('branch_id', $branchId)
                 ->where('user_id', $user->id)
@@ -58,9 +58,13 @@ class SalesService
                 ->latest()
                 ->first();
 
+            if (! $shift) {
+                throw new BusinessRuleException('Kasir wajib membuka Shift Kasir terlebih dahulu sebelum melakukan transaksi POS.');
+            }
+
             $items = $data['items'] ?? [];
             if (empty($items)) {
-                throw new Exception('Keranjang transaksi kasir tidak boleh kosong.');
+                throw new BusinessRuleException('Keranjang transaksi kasir tidak boleh kosong.');
             }
 
             $subtotal = 0;
@@ -82,7 +86,7 @@ class SalesService
                 if ($canOverridePrice && array_key_exists('unit_price', $item) && $item['unit_price'] !== null && $item['unit_price'] !== '') {
                     $requestedPrice = (float) $item['unit_price'];
                     if ($requestedPrice < 0) {
-                        throw new Exception("Harga satuan untuk {$product->name} tidak boleh negatif.");
+                        throw new BusinessRuleException("Harga satuan untuk {$product->name} tidak boleh negatif.");
                     }
                     if (abs($requestedPrice - $defaultUnitPrice) > 0.001) {
                         $priceOverrides[] = [
@@ -97,12 +101,12 @@ class SalesService
 
                 $rawItemDiscount = (float) ($item['discount_amount'] ?? 0);
                 if ($rawItemDiscount < 0) {
-                    throw new Exception("Diskon item untuk {$product->name} tidak boleh negatif.");
+                    throw new BusinessRuleException("Diskon item untuk {$product->name} tidak boleh negatif.");
                 }
                 $discountAmount = $canApplyDiscount ? $rawItemDiscount : 0.0;
                 $grossLine = $qty * $unitPrice;
                 if ($discountAmount > $grossLine + 0.01) {
-                    throw new Exception("Diskon item untuk {$product->name} tidak boleh melebihi subtotal item.");
+                    throw new BusinessRuleException("Diskon item untuk {$product->name} tidak boleh melebihi subtotal item.");
                 }
                 $lineSubtotal = $grossLine - $discountAmount;
 
@@ -138,11 +142,11 @@ class SalesService
 
             $rawManualDiscount = (float) ($data['discount_amount'] ?? 0);
             if ($rawManualDiscount < 0) {
-                throw new Exception('Diskon faktur tidak boleh negatif.');
+                throw new BusinessRuleException('Diskon faktur tidak boleh negatif.');
             }
             $manualDiscount = $canApplyDiscount ? $rawManualDiscount : 0.0;
             if ($manualDiscount > $subtotal + 0.01) {
-                throw new Exception('Diskon faktur tidak boleh melebihi subtotal.');
+                throw new BusinessRuleException('Diskon faktur tidak boleh melebihi subtotal.');
             }
             $taxAmount = (float) ($data['tax_amount'] ?? 0);
             $voucherCode = trim((string) ($data['voucher_code'] ?? ''));
@@ -150,7 +154,7 @@ class SalesService
             $voucherDiscount = 0.0;
 
             if ($voucherCode !== '') {
-                $voucherResult = $this->resolveVoucher($voucherCode, $subtotal, $tenantId);
+                $voucherResult = $this->resolveVoucher($voucherCode, $subtotal, $tenantId, true);
                 $appliedVoucher = $voucherResult['voucher'];
                 $voucherDiscount = $voucherResult['discount'];
             }
@@ -165,7 +169,7 @@ class SalesService
 
             if ($paymentMethod === 'credit') {
                 if (empty($data['customer_id'])) {
-                    throw new Exception('Transaksi Piutang / Tempo wajib memilih Pelanggan atau Pasien.');
+                    throw new BusinessRuleException('Transaksi Piutang / Tempo wajib memilih Pelanggan atau Pasien.');
                 }
                 $amountPaid = min($grandTotal, max(0, (float) ($data['amount_paid'] ?? 0)));
                 $changeDue = 0.0;
@@ -182,17 +186,17 @@ class SalesService
                     }
                 }
                 if (count($paymentDetails) < 1) {
-                    throw new Exception('Rincian metode pembayaran split wajib diisi minimal 1 metode.');
+                    throw new BusinessRuleException('Rincian metode pembayaran split wajib diisi minimal 1 metode.');
                 }
                 $amountPaid = array_sum(array_column($paymentDetails, 'amount'));
                 if ($amountPaid + 0.01 < $grandTotal) {
-                    throw new Exception('Total nominal split payment (Rp '.number_format($amountPaid, 0, ',', '.').') kurang dari total tagihan.');
+                    throw new BusinessRuleException('Total nominal split payment (Rp '.number_format($amountPaid, 0, ',', '.').') kurang dari total tagihan.');
                 }
                 $changeDue = max(0, $amountPaid - $grandTotal);
             } else {
                 $amountPaid = (float) ($data['amount_paid'] ?? $grandTotal);
                 if ($amountPaid + 0.01 < $grandTotal) {
-                    throw new Exception('Uang diterima kurang dari total tagihan.');
+                    throw new BusinessRuleException('Uang diterima kurang dari total tagihan.');
                 }
                 $changeDue = max(0, $amountPaid - $grandTotal);
             }
@@ -351,7 +355,7 @@ class SalesService
 
             $items = $data['items'] ?? [];
             if (empty($items)) {
-                throw new Exception('Pilih minimal satu item obat yang diretur.');
+                throw new BusinessRuleException('Pilih minimal satu item obat yang diretur.');
             }
 
             $totalRefund = 0;
@@ -370,7 +374,7 @@ class SalesService
                 $remainingQty = max(0.0, (float) $saleItem->quantity - $alreadyReturned - $queuedQty);
 
                 if ($qty <= 0 || $qty > $remainingQty + 0.0001) {
-                    throw new Exception("Jumlah retur melebihi sisa qty yang dapat diretur untuk item ID #{$saleItem->id}.");
+                    throw new BusinessRuleException("Jumlah retur melebihi sisa qty yang dapat diretur untuk item ID #{$saleItem->id}.");
                 }
 
                 $queuedBySaleItem[$saleItem->id] = $queuedQty + $qty;
@@ -425,7 +429,7 @@ class SalesService
                 ? (float) $sale->amount_paid
                 : min((float) $sale->grand_total, (float) $sale->amount_paid);
             if ($previousRefundTotal + $totalRefund > $maxRefundable + 0.01) {
-                throw new Exception('Total refund melebihi nominal pembayaran faktur.');
+                throw new BusinessRuleException('Total refund melebihi nominal pembayaran faktur.');
             }
 
             $saleReturn = SaleReturn::create([
@@ -487,24 +491,32 @@ class SalesService
     /**
      * Validate and compute voucher discount cleanly for POS checkout & preview.
      */
-    public function resolveVoucher(string $code, float $subtotal, int $tenantId): array
+    public function resolveVoucher(string $code, float $subtotal, int $tenantId, bool $lock = false): array
     {
         $cleanCode = strtoupper(trim($code));
-        $voucher = Voucher::where('tenant_id', $tenantId)
+        $query = Voucher::where('tenant_id', $tenantId)
             ->where('code', $cleanCode)
-            ->where('is_active', true)
-            ->first();
+            ->where('is_active', true);
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        $voucher = $query->first();
 
         if (! $voucher) {
-            throw new Exception("Kode voucher '{$cleanCode}' tidak ditemukan atau sudah nonaktif.");
+            throw new BusinessRuleException("Kode voucher '{$cleanCode}' tidak ditemukan atau sudah nonaktif.");
         }
 
         $today = now()->toDateString();
         if ($voucher->valid_until && $today > $voucher->valid_until->toDateString()) {
-            throw new Exception("Voucher '{$cleanCode}' sudah kadaluarsa.");
+            throw new BusinessRuleException("Voucher '{$cleanCode}' sudah kadaluarsa.");
+        }
+        if ($voucher->max_usage !== null && (int) $voucher->usage_count >= (int) $voucher->max_usage) {
+            throw new BusinessRuleException("Kuota penggunaan voucher '{$cleanCode}' sudah habis.");
         }
         if ($subtotal < (float) $voucher->min_purchase) {
-            throw new Exception("Minimal belanja untuk voucher '{$cleanCode}' adalah Rp ".number_format($voucher->min_purchase, 0, ',', '.').'.');
+            throw new BusinessRuleException("Minimal belanja untuk voucher '{$cleanCode}' adalah Rp ".number_format($voucher->min_purchase, 0, ',', '.').'.');
         }
 
         $discount = $voucher->discount_type === 'percent'
@@ -523,15 +535,16 @@ class SalesService
     public function payReceivable(Sale $sale, array $data, int $userId): SaleReceivablePayment
     {
         return DB::transaction(function () use ($sale, $data, $userId) {
+            $sale = Sale::where('tenant_id', $sale->tenant_id)->lockForUpdate()->findOrFail($sale->id);
             $amount = (float) ($data['amount'] ?? 0);
             if ($amount <= 0) {
-                throw new Exception('Nominal pembayaran piutang harus lebih dari 0.');
+                throw new BusinessRuleException('Nominal pembayaran piutang harus lebih dari 0.');
             }
             if ((float) $sale->balance_due <= 0) {
-                throw new Exception('Piutang faktur ini sudah lunas.');
+                throw new BusinessRuleException('Piutang faktur ini sudah lunas.');
             }
             if ($amount > (float) $sale->balance_due + 0.01) {
-                throw new Exception('Nominal bayar melebihi sisa piutang.');
+                throw new BusinessRuleException('Nominal bayar melebihi sisa piutang.');
             }
 
             $method = $data['payment_method'] ?? 'cash';

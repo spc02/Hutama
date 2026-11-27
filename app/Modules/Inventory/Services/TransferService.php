@@ -2,13 +2,13 @@
 
 namespace App\Modules\Inventory\Services;
 
+use App\Core\Exceptions\BusinessRuleException;
 use App\Core\Support\DocumentNumberGenerator;
 use App\Core\Support\TenantContext;
 use App\Modules\Inventory\Models\BranchTransfer;
 use App\Modules\Inventory\Models\BranchTransferItem;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
-use Exception;
 use Illuminate\Support\Facades\DB;
 
 class TransferService
@@ -24,7 +24,7 @@ class TransferService
             $toBranchId = (int) $data['to_branch_id'];
 
             if ($fromBranchId === $toBranchId) {
-                throw new Exception("Cabang asal dan cabang tujuan tidak boleh sama.");
+                throw new BusinessRuleException('Cabang asal dan cabang tujuan tidak boleh sama.');
             }
 
             $transferNumber = DocumentNumberGenerator::generate('branch_transfer', $tenantId, $fromBranchId, 'TRF');
@@ -54,12 +54,12 @@ class TransferService
                     ->lockForUpdate()
                     ->first();
 
-                if (!$sourceBatch) {
-                    throw new Exception("Batch obat ID #{$batchId} tidak ditemukan di cabang pengirim.");
+                if (! $sourceBatch) {
+                    throw new BusinessRuleException("Batch obat ID #{$batchId} tidak ditemukan di cabang pengirim.");
                 }
 
                 if ($sourceBatch->current_stock < $qty) {
-                    throw new Exception("Stok batch '{$sourceBatch->batch_number}' tidak mencukupi (Tersedia: {$sourceBatch->current_stock}, Diminta: {$qty}).");
+                    throw new BusinessRuleException("Stok batch '{$sourceBatch->batch_number}' tidak mencukupi (Tersedia: {$sourceBatch->current_stock}, Diminta: {$qty}).");
                 }
 
                 // Deduct from source branch batch
@@ -104,8 +104,13 @@ class TransferService
     public function receiveTransfer(BranchTransfer $transfer, int $receiverId, ?array $receivedItems = null): BranchTransfer
     {
         return DB::transaction(function () use ($transfer, $receiverId, $receivedItems) {
+            $transfer = BranchTransfer::withoutGlobalScopes()
+                ->where('tenant_id', $transfer->tenant_id)
+                ->lockForUpdate()
+                ->findOrFail($transfer->id);
+
             if ($transfer->status === 'received') {
-                throw new Exception("Surat transfer ini sudah pernah diterima sebelumnya.");
+                throw new BusinessRuleException('Surat transfer ini sudah pernah diterima sebelumnya.');
             }
 
             $tenantId = $transfer->tenant_id;
@@ -115,8 +120,8 @@ class TransferService
 
             foreach ($transfer->items as $index => $item) {
                 $sourceBatch = $item->batch;
-                $receivedQty = isset($receivedItems[$item->id]) 
-                    ? (float) $receivedItems[$item->id] 
+                $receivedQty = isset($receivedItems[$item->id])
+                    ? (float) $receivedItems[$item->id]
                     : (float) $item->quantity;
 
                 if ($receivedQty <= 0) {
@@ -130,6 +135,7 @@ class TransferService
                     ->where('branch_id', $toBranchId)
                     ->where('product_id', $item->product_id)
                     ->where('batch_number', $sourceBatch->batch_number)
+                    ->lockForUpdate()
                     ->first();
 
                 if ($destBatch) {

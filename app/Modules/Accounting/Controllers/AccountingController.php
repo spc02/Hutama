@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Controllers;
 
+use App\Core\Exceptions\BusinessRuleException;
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Models\ChartOfAccount;
@@ -9,11 +10,11 @@ use App\Modules\Accounting\Models\FixedAsset;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Accounting\Services\AccountingService;
-use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Throwable;
 
 class AccountingController extends Controller
 {
@@ -24,6 +25,7 @@ class AccountingController extends Controller
     public function coa(): View
     {
         $accounts = ChartOfAccount::orderBy('code')->paginate(20);
+
         return view('modules.accounting.coa', compact('accounts'));
     }
 
@@ -57,7 +59,7 @@ class AccountingController extends Controller
 
         if ($search = $request->input('search')) {
             $query->where('entry_number', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+                ->orWhere('description', 'like', "%{$search}%");
         }
 
         $journals = $query->latest('entry_date')->paginate(15);
@@ -93,8 +95,12 @@ class AccountingController extends Controller
             );
 
             return redirect()->route('accounting.journals')->with('success', 'Voucher jurnal umum berhasil diposting dan terverifikasi balance (Debit = Kredit).');
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.')->withInput();
         }
     }
 
@@ -211,6 +217,7 @@ class AccountingController extends Controller
     public function createExpense(): View
     {
         $expenseAccounts = ChartOfAccount::where('category', 'expense')->orderBy('code')->get();
+
         return view('modules.accounting.expenses_create', compact('expenseAccounts'));
     }
 
@@ -227,7 +234,7 @@ class AccountingController extends Controller
         try {
             $amount = (float) $request->input('amount');
             $this->accountingService->postJournal(
-                description: 'Biaya Operasional: ' . $request->input('description'),
+                description: 'Biaya Operasional: '.$request->input('description'),
                 lines: [
                     ['account_code' => $request->input('expense_account_code'), 'debit' => $amount, 'credit' => 0, 'memo' => $request->input('description')],
                     ['account_code' => $request->input('payment_source'), 'debit' => 0, 'credit' => $amount, 'memo' => 'Pengeluaran Kas Biaya'],
@@ -237,8 +244,12 @@ class AccountingController extends Controller
             );
 
             return redirect()->route('accounting.expenses')->with('success', 'Biaya operasional berhasil dicatat dan dijurnal.');
-        } catch (Exception $e) {
+        } catch (BusinessRuleException $e) {
             return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.')->withInput();
         }
     }
 
@@ -247,6 +258,7 @@ class AccountingController extends Controller
     {
         $assets = FixedAsset::with('branch')->latest()->paginate(20);
         $totalAssetBookValue = FixedAsset::where('status', 'active')->get()->sum(fn ($a) => max(0, (float) $a->acquisition_cost - (float) $a->accumulated_depreciation));
+
         return view('modules.accounting.fixed_assets', compact('assets', 'totalAssetBookValue'));
     }
 
@@ -309,42 +321,64 @@ class AccountingController extends Controller
 
     public function depreciateFixedAsset(FixedAsset $fixedAsset): RedirectResponse
     {
-        $depreciable = max(0, (float) $fixedAsset->acquisition_cost);
-        $remaining = max(0, $depreciable - (float) $fixedAsset->accumulated_depreciation);
-        if ($remaining <= 0) {
-            return back()->with('error', 'Nilai aktiva tetap ini sudah disusutkan penuh.');
+        $currentMonth = now()->format('Y-m');
+        $charge = 0.0;
+
+        try {
+            DB::transaction(function () use ($fixedAsset, $currentMonth, &$charge) {
+                $lockedAsset = FixedAsset::where('tenant_id', $fixedAsset->tenant_id)
+                    ->lockForUpdate()
+                    ->findOrFail($fixedAsset->id);
+
+                if ($lockedAsset->last_depreciated_month === $currentMonth) {
+                    throw new BusinessRuleException("Aktiva tetap {$lockedAsset->name} sudah disusutkan untuk periode bulan {$currentMonth}.");
+                }
+
+                $depreciable = max(0, (float) $lockedAsset->acquisition_cost);
+                $remaining = max(0, $depreciable - (float) $lockedAsset->accumulated_depreciation);
+                if ($remaining <= 0) {
+                    throw new BusinessRuleException('Nilai aktiva tetap ini sudah disusutkan penuh.');
+                }
+
+                $monthlyDep = $lockedAsset->useful_life_months > 0 ? round($depreciable / $lockedAsset->useful_life_months, 2) : $remaining;
+                $charge = min($remaining, $monthlyDep);
+                $tenantId = $lockedAsset->tenant_id;
+
+                ChartOfAccount::firstOrCreate(
+                    ['tenant_id' => $tenantId, 'code' => '6-1003'],
+                    ['name' => 'Beban Penyusutan Aktiva Tetap', 'category' => 'expense', 'normal_balance' => 'debit', 'is_active' => true]
+                );
+                ChartOfAccount::firstOrCreate(
+                    ['tenant_id' => $tenantId, 'code' => '1-2002'],
+                    ['name' => 'Akumulasi Penyusutan Aktiva Tetap', 'category' => 'asset', 'normal_balance' => 'credit', 'is_active' => true]
+                );
+
+                $lockedAsset->update([
+                    'accumulated_depreciation' => (float) $lockedAsset->accumulated_depreciation + $charge,
+                    'last_depreciated_month' => $currentMonth,
+                ]);
+
+                $this->accountingService->postJournal(
+                    description: "Penyusutan Bulanan [{$lockedAsset->asset_code}] {$lockedAsset->name}",
+                    lines: [
+                        ['account_code' => '6-1003', 'debit' => $charge, 'credit' => 0, 'memo' => "Penyusutan {$lockedAsset->name}"],
+                        ['account_code' => '1-2002', 'debit' => 0, 'credit' => $charge, 'memo' => "Akumulasi Penyusutan {$lockedAsset->name}"],
+                    ],
+                    referenceType: 'FixedAssetDep',
+                    referenceId: $lockedAsset->id,
+                    entryDate: now()->toDateString(),
+                    tenantId: $tenantId,
+                    branchId: $lockedAsset->branch_id
+                );
+            });
+        } catch (BusinessRuleException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan sistem, silakan hubungi admin.');
         }
 
-        $monthlyDep = $fixedAsset->useful_life_months > 0 ? round($depreciable / $fixedAsset->useful_life_months, 2) : $remaining;
-        $charge = min($remaining, $monthlyDep);
-        $tenantId = $fixedAsset->tenant_id;
-
-        DB::transaction(function () use ($fixedAsset, $charge, $tenantId) {
-            ChartOfAccount::firstOrCreate(
-                ['tenant_id' => $tenantId, 'code' => '6-1003'],
-                ['name' => 'Beban Penyusutan Aktiva Tetap', 'category' => 'expense', 'normal_balance' => 'debit', 'is_active' => true]
-            );
-            ChartOfAccount::firstOrCreate(
-                ['tenant_id' => $tenantId, 'code' => '1-2002'],
-                ['name' => 'Akumulasi Penyusutan Aktiva Tetap', 'category' => 'asset', 'normal_balance' => 'credit', 'is_active' => true]
-            );
-
-            $fixedAsset->increment('accumulated_depreciation', $charge);
-
-            $this->accountingService->postJournal(
-                description: "Penyusutan Bulanan [{$fixedAsset->asset_code}] {$fixedAsset->name}",
-                lines: [
-                    ['account_code' => '6-1003', 'debit' => $charge, 'credit' => 0, 'memo' => "Penyusutan {$fixedAsset->name}"],
-                    ['account_code' => '1-2002', 'debit' => 0, 'credit' => $charge, 'memo' => "Akumulasi Penyusutan {$fixedAsset->name}"],
-                ],
-                referenceType: 'FixedAssetDep',
-                referenceId: $fixedAsset->id,
-                entryDate: now()->toDateString(),
-                tenantId: $tenantId,
-                branchId: $fixedAsset->branch_id
-            );
-        });
-
-        return back()->with('success', "Penyusutan Rp " . number_format($charge, 0, ',', '.') . " untuk {$fixedAsset->name} berhasil dijurnal.");
+        return back()->with('success', 'Penyusutan Rp '.number_format($charge, 0, ',', '.')." untuk {$fixedAsset->name} berhasil dijurnal.");
     }
 }

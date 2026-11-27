@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FixedAsset extends Model
 {
-    use BelongsToTenant, BelongsToBranch;
+    use BelongsToBranch, BelongsToTenant;
 
     protected $fillable = [
         'tenant_id',
@@ -22,6 +22,7 @@ class FixedAsset extends Model
         'acquisition_cost',
         'useful_life_months',
         'accumulated_depreciation',
+        'last_depreciated_month',
         'status',
     ];
 

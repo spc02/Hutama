@@ -4,6 +4,7 @@ namespace App\Core\Support;
 
 use App\Modules\Business\Models\Branch;
 use App\Modules\Tenant\Models\Tenant;
+use App\Modules\User\Services\AccessControlService;
 
 class TenantContext
 {
@@ -21,6 +22,7 @@ class TenantContext
         $instance = static::instance();
         $instance->currentTenant = null;
         $instance->currentBranch = null;
+        AccessControlService::clearMemo();
     }
 
     public static function setTenant(?Tenant $tenant): void
