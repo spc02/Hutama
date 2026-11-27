@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Modules\Sales\Models;
+
+use App\Core\Traits\Auditable;
+use App\Core\Traits\BelongsToBranch;
+use App\Core\Traits\BelongsToTenant;
+use App\Models\User;
+use App\Modules\Business\Models\Customer;
+use App\Modules\Prescription\Models\Prescription;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Sale extends Model
+{
+    use HasFactory, BelongsToTenant, BelongsToBranch, Auditable;
+
+    protected $fillable = [
+        'tenant_id',
+        'branch_id',
+        'cashier_shift_id',
+        'user_id',
+        'customer_id',
+        'prescription_id',
+        'invoice_number',
+        'sale_date',
+        'due_date',
+        'sale_type',
+        'subtotal',
+        'discount_amount',
+        'voucher_code',
+        'tax_amount',
+        'grand_total',
+        'amount_paid',
+        'change_due',
+        'balance_due',
+        'payment_method',
+        'payment_status',
+        'payment_details',
+        'status',
+        'notes',
+    ];
+
+    protected $casts = [
+        'sale_date' => 'datetime',
+        'due_date' => 'date',
+        'subtotal' => 'decimal:2',
+        'discount_amount' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
+        'grand_total' => 'decimal:2',
+        'amount_paid' => 'decimal:2',
+        'change_due' => 'decimal:2',
+        'balance_due' => 'decimal:2',
+        'payment_details' => 'array',
+    ];
+
+    public function receivablePayments(): HasMany
+    {
+        return $this->hasMany(SaleReceivablePayment::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(\App\Modules\Business\Models\Branch::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(SaleItem::class);
+    }
+
+    public function cashier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function prescription(): BelongsTo
+    {
+        return $this->belongsTo(Prescription::class);
+    }
+}

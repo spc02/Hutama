@@ -1,0 +1,491 @@
+<?php
+
+namespace App\Modules\Sales\Services;
+
+use App\Core\Support\DocumentNumberGenerator;
+use App\Core\Support\TenantContext;
+use App\Modules\Accounting\Services\AccountingService;
+use App\Modules\Inventory\Services\InventoryService;
+use App\Modules\Product\Models\Product;
+use App\Modules\Sales\Models\CashierShift;
+use App\Modules\Sales\Models\Sale;
+use App\Modules\Sales\Models\SaleItem;
+use App\Modules\Sales\Models\SaleReceivablePayment;
+use App\Modules\Sales\Models\Voucher;
+use Exception;
+use Illuminate\Support\Facades\DB;
+
+class SalesService
+{
+    public function __construct(
+        protected InventoryService $inventoryService,
+        protected AccountingService $accountingService
+    ) {}
+
+    /**
+     * Process checkout in POS Kasir atomically with FEFO and double-entry accounting.
+     */
+    public function checkout(array $data): Sale
+    {
+        return DB::transaction(function () use ($data) {
+            $user = auth()->user();
+            $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
+            $branchId = TenantContext::getBranchId();
+
+            if (!$branchId || !$tenantId) {
+                $branch = TenantContext::getBranch() ?? \App\Modules\Business\Models\Branch::where('is_active', true)->first();
+                $branchId = $branchId ?? $branch?->id;
+                $tenantId = $tenantId ?? $branch?->tenant_id ?? \App\Modules\Tenant\Models\Tenant::value('id');
+            }
+
+            if (!$branchId) {
+                throw new Exception("Cabang aktif belum dipilih.");
+            }
+
+            // Verify active cashier shift
+            $shift = CashierShift::where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->where('user_id', $user->id)
+                ->where('status', 'open')
+                ->latest()
+                ->first();
+
+            $items = $data['items'] ?? [];
+            if (empty($items)) {
+                throw new Exception("Keranjang transaksi kasir tidak boleh kosong.");
+            }
+
+            $subtotal = 0;
+            $totalCost = 0;
+            $preparedSaleItems = [];
+
+            // Generate invoice number
+            $invoiceNumber = DocumentNumberGenerator::generate('sale', $tenantId, $branchId, 'INV');
+
+            foreach ($items as $item) {
+                $product = Product::where('tenant_id', $tenantId)->findOrFail($item['product_id']);
+                $qty = (float) $item['quantity'];
+                $unitPrice = (float) ($item['unit_price'] ?? $product->sell_price);
+                $discountAmount = (float) ($item['discount_amount'] ?? 0);
+                $lineSubtotal = ($qty * $unitPrice) - $discountAmount;
+
+                // 1. Deduct stock using FEFO (First Expired First Out)
+                $consumedBatches = $this->inventoryService->deductStockFefo(
+                    product: $product,
+                    quantity: $qty,
+                    referenceType: 'Sale',
+                    referenceId: 0, // will link after sale created
+                    branchId: $branchId,
+                    notes: "Penjualan POS Faktur: {$invoiceNumber}"
+                );
+
+                $batchCost = 0;
+                foreach ($consumedBatches as $cb) {
+                    $batchCost += ($cb['quantity'] * $cb['buy_price']);
+                }
+
+                $subtotal += $lineSubtotal;
+                $totalCost += $batchCost;
+
+                $preparedSaleItems[] = [
+                    'product_id' => $product->id,
+                    'product_batch_id' => $consumedBatches[0]['batch_id'] ?? null,
+                    'unit_id' => $product->base_unit_id,
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'cost_price' => $qty > 0 ? ($batchCost / $qty) : 0,
+                    'discount_amount' => $discountAmount,
+                    'subtotal' => $lineSubtotal,
+                ];
+            }
+
+            $manualDiscount = (float) ($data['discount_amount'] ?? 0);
+            $taxAmount = (float) ($data['tax_amount'] ?? 0);
+            $voucherCode = trim((string) ($data['voucher_code'] ?? ''));
+            $appliedVoucher = null;
+            $voucherDiscount = 0.0;
+
+            if ($voucherCode !== '') {
+                $voucherResult = $this->resolveVoucher($voucherCode, $subtotal, $tenantId);
+                $appliedVoucher = $voucherResult['voucher'];
+                $voucherDiscount = $voucherResult['discount'];
+            }
+
+            $discountAmount = min($subtotal, max(0, $manualDiscount + $voucherDiscount));
+            $grandTotal = max(0, $subtotal - $discountAmount + $taxAmount);
+            $paymentMethod = $data['payment_method'] ?? 'cash';
+            $paymentDetails = [];
+            $dueDate = null;
+            $balanceDue = 0.0;
+            $paymentStatus = 'paid';
+
+            if ($paymentMethod === 'credit') {
+                if (empty($data['customer_id'])) {
+                    throw new Exception('Transaksi Piutang / Tempo wajib memilih Pelanggan atau Pasien.');
+                }
+                $amountPaid = min($grandTotal, max(0, (float) ($data['amount_paid'] ?? 0)));
+                $changeDue = 0.0;
+                $balanceDue = max(0, round($grandTotal - $amountPaid, 2));
+                $paymentStatus = $balanceDue <= 0 ? 'paid' : ($amountPaid > 0 ? 'partial' : 'unpaid');
+                $dueDate = !empty($data['due_date']) ? $data['due_date'] : now()->addDays(30)->toDateString();
+            } elseif ($paymentMethod === 'split') {
+                $rawDetails = $data['payment_details'] ?? [];
+                foreach ($rawDetails as $row) {
+                    $amt = (float) ($row['amount'] ?? 0);
+                    $mtd = $row['method'] ?? 'cash';
+                    if ($amt > 0) {
+                        $paymentDetails[] = ['method' => $mtd, 'amount' => $amt];
+                    }
+                }
+                if (count($paymentDetails) < 1) {
+                    throw new Exception('Rincian metode pembayaran split wajib diisi minimal 1 metode.');
+                }
+                $amountPaid = array_sum(array_column($paymentDetails, 'amount'));
+                if ($amountPaid + 0.01 < $grandTotal) {
+                    throw new Exception('Total nominal split payment (Rp ' . number_format($amountPaid, 0, ',', '.') . ') kurang dari total tagihan.');
+                }
+                $changeDue = max(0, $amountPaid - $grandTotal);
+            } else {
+                $amountPaid = (float) ($data['amount_paid'] ?? $grandTotal);
+                if ($amountPaid + 0.01 < $grandTotal) {
+                    throw new Exception('Uang diterima kurang dari total tagihan.');
+                }
+                $changeDue = max(0, $amountPaid - $grandTotal);
+            }
+
+            // 2. Create Sale Record
+            $sale = Sale::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'cashier_shift_id' => $shift?->id,
+                'user_id' => $user->id,
+                'customer_id' => !empty($data['customer_id']) ? $data['customer_id'] : null,
+                'prescription_id' => !empty($data['prescription_id']) ? $data['prescription_id'] : null,
+                'invoice_number' => $invoiceNumber,
+                'sale_date' => now(),
+                'sale_type' => $data['sale_type'] ?? 'regular',
+                'subtotal' => $subtotal,
+                'discount_amount' => $discountAmount,
+                'tax_amount' => $taxAmount,
+                'grand_total' => $grandTotal,
+                'amount_paid' => $amountPaid,
+                'change_due' => $changeDue,
+                'payment_method' => $paymentMethod,
+                'payment_status' => $paymentStatus,
+                'due_date' => $dueDate,
+                'balance_due' => $balanceDue,
+                'payment_details' => !empty($paymentDetails) ? $paymentDetails : null,
+                'voucher_code' => $appliedVoucher?->code,
+                'status' => 'completed',
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            if ($appliedVoucher) {
+                $appliedVoucher->increment('usage_count');
+            }
+
+            if ($paymentMethod === 'credit' && $amountPaid > 0) {
+                SaleReceivablePayment::create([
+                    'tenant_id' => $tenantId,
+                    'branch_id' => $branchId,
+                    'sale_id' => $sale->id,
+                    'user_id' => $user->id,
+                    'payment_date' => now()->toDateString(),
+                    'amount' => $amountPaid,
+                    'payment_method' => 'cash',
+                    'notes' => 'Uang muka (DP) transaksi POS',
+                ]);
+            }
+
+            // Save items
+            foreach ($preparedSaleItems as $psi) {
+                $psi['sale_id'] = $sale->id;
+                SaleItem::create($psi);
+            }
+
+            // Update cashier shift cash in & post double-entry journal
+            $revenueAccount = $sale->sale_type === 'prescription' ? '4-1002' : '4-1001';
+            $journalLines = [];
+
+            if ($paymentMethod === 'credit') {
+                if ($shift && $amountPaid > 0) {
+                    $shift->increment('cash_in', $amountPaid);
+                    $shift->increment('expected_cash', $amountPaid);
+                }
+                if ($amountPaid > 0) {
+                    $journalLines[] = ['account_code' => '1-1001', 'debit' => $amountPaid, 'credit' => 0, 'memo' => "DP Penjualan Piutang {$sale->invoice_number}"];
+                }
+                if ($balanceDue > 0) {
+                    $journalLines[] = ['account_code' => '1-1003', 'debit' => $balanceDue, 'credit' => 0, 'memo' => "Piutang Pelanggan {$sale->invoice_number}"];
+                }
+                $journalLines[] = ['account_code' => $revenueAccount, 'debit' => 0, 'credit' => $grandTotal, 'memo' => "Pendapatan Penjualan Piutang {$sale->invoice_number}"];
+            } elseif ($paymentMethod === 'split') {
+                $cashSum = 0.0;
+                foreach ($paymentDetails as $pd) {
+                    if ($pd['method'] === 'cash') {
+                        $cashSum += $pd['amount'];
+                    }
+                }
+                $netCash = min($grandTotal, max(0, $cashSum - $changeDue));
+                $netBank = max(0, round($grandTotal - $netCash, 2));
+                if ($shift && $netCash > 0) {
+                    $shift->increment('cash_in', $netCash);
+                    $shift->increment('expected_cash', $netCash);
+                }
+                if ($netCash > 0) {
+                    $journalLines[] = ['account_code' => '1-1001', 'debit' => $netCash, 'credit' => 0, 'memo' => "Split Kas Tunai {$sale->invoice_number}"];
+                }
+                if ($netBank > 0) {
+                    $journalLines[] = ['account_code' => '1-1002', 'debit' => $netBank, 'credit' => 0, 'memo' => "Split Non-Tunai {$sale->invoice_number}"];
+                }
+                $journalLines[] = ['account_code' => $revenueAccount, 'debit' => 0, 'credit' => $grandTotal, 'memo' => "Pendapatan Penjualan Split {$sale->invoice_number}"];
+            } else {
+                if ($shift && $sale->payment_method === 'cash') {
+                    $shift->increment('cash_in', $grandTotal);
+                    $shift->increment('expected_cash', $grandTotal);
+                }
+                $cashAccount = match ($sale->payment_method) {
+                    'cash' => '1-1001',
+                    'qris', 'debit', 'transfer' => '1-1002',
+                    default => '1-1001',
+                };
+                $journalLines[] = ['account_code' => $cashAccount, 'debit' => $grandTotal, 'credit' => 0, 'memo' => "Penerimaan Kas {$sale->invoice_number}"];
+                $journalLines[] = ['account_code' => $revenueAccount, 'debit' => 0, 'credit' => $grandTotal, 'memo' => "Pendapatan Penjualan {$sale->invoice_number}"];
+            }
+
+            // HPP vs Pengurangan Persediaan
+            if ($totalCost > 0) {
+                $journalLines[] = ['account_code' => '5-1001', 'debit' => $totalCost, 'credit' => 0, 'memo' => "HPP Penjualan {$sale->invoice_number}"];
+                $journalLines[] = ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalCost, 'memo' => "Pengurangan Persediaan Obat {$sale->invoice_number}"];
+            }
+
+            $this->accountingService->postJournal(
+                description: "Penjualan Kasir POS [{$sale->invoice_number}]",
+                lines: $journalLines,
+                referenceType: 'Sale',
+                referenceId: $sale->id,
+                entryDate: now()->toDateString(),
+                tenantId: $tenantId,
+                branchId: $branchId
+            );
+
+            return $sale;
+        });
+    }
+
+    /**
+     * Process sale return with inventory restocking and accounting entry.
+     */
+    public function processReturn(array $data, int $userId): \App\Modules\Sales\Models\SaleReturn
+    {
+        return DB::transaction(function () use ($data, $userId) {
+            $tenantId = TenantContext::getTenantId();
+            $branchId = TenantContext::getBranchId();
+
+            $sale = Sale::where('tenant_id', $tenantId)->findOrFail($data['sale_id']);
+            $returnNumber = DocumentNumberGenerator::generate('sale_return', $tenantId, $branchId, 'SRT');
+
+            $items = $data['items'] ?? [];
+            if (empty($items)) {
+                throw new Exception("Pilih minimal satu item obat yang diretur.");
+            }
+
+            $totalRefund = 0;
+            $totalCostRestored = 0;
+            $preparedReturnItems = [];
+
+            foreach ($items as $item) {
+                $saleItem = SaleItem::where('sale_id', $sale->id)->findOrFail($item['sale_item_id']);
+                $qty = (float) $item['quantity'];
+
+                if ($qty <= 0 || $qty > $saleItem->quantity) {
+                    throw new Exception("Jumlah retur tidak valid untuk item ID #{$saleItem->id}.");
+                }
+
+                $refundPrice = (float) ($item['refund_price'] ?? $saleItem->unit_price);
+                $lineSubtotal = $qty * $refundPrice;
+                $totalRefund += $lineSubtotal;
+
+                // Restock back to the batch
+                if ($saleItem->product_batch_id) {
+                    $batch = \App\Modules\Inventory\Models\ProductBatch::find($saleItem->product_batch_id);
+                    if ($batch) {
+                        $beforeStock = $batch->current_stock;
+                        $batch->increment('current_stock', $qty);
+                        $afterStock = $batch->fresh()->current_stock;
+
+                        \App\Modules\Inventory\Models\StockMovement::create([
+                            'tenant_id' => $tenantId,
+                            'branch_id' => $branchId,
+                            'product_id' => $saleItem->product_id,
+                            'product_batch_id' => $batch->id,
+                            'movement_type' => 'in',
+                            'quantity_in' => $qty,
+                            'quantity_out' => 0,
+                            'before_stock' => $beforeStock,
+                            'after_stock' => $afterStock,
+                            'reference_type' => 'SaleReturn',
+                            'reference_id' => $sale->id,
+                            'user_id' => $userId,
+                            'notes' => "Retur Penjualan Faktur: {$sale->invoice_number} (No: {$returnNumber})",
+                        ]);
+
+                        $totalCostRestored += ($qty * $saleItem->cost_price);
+                    }
+                }
+
+                $preparedReturnItems[] = [
+                    'sale_item_id' => $saleItem->id,
+                    'product_id' => $saleItem->product_id,
+                    'product_batch_id' => $saleItem->product_batch_id,
+                    'quantity' => $qty,
+                    'refund_price' => $refundPrice,
+                    'subtotal' => $lineSubtotal,
+                ];
+            }
+
+            $saleReturn = \App\Modules\Sales\Models\SaleReturn::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'sale_id' => $sale->id,
+                'return_number' => $returnNumber,
+                'return_date' => now(),
+                'total_amount' => $totalRefund,
+                'refund_method' => $data['refund_method'] ?? 'cash',
+                'user_id' => $userId,
+                'reason' => $data['reason'] ?? 'Retur obat dari pasien',
+                'status' => 'approved',
+            ]);
+
+            foreach ($preparedReturnItems as $pItem) {
+                $saleReturn->items()->create($pItem);
+            }
+
+            // Update Cashier Shift if active
+            $shift = CashierShift::where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->where('user_id', $userId)
+                ->where('status', 'open')
+                ->latest()
+                ->first();
+
+            if ($shift && ($data['refund_method'] ?? 'cash') === 'cash') {
+                $shift->increment('cash_out', $totalRefund);
+                $shift->decrement('expected_cash', $totalRefund);
+            }
+
+            // Accounting Double-Entry for Sale Return
+            $cashAccount = ($data['refund_method'] ?? 'cash') === 'cash' ? '1-1001' : '1-1002';
+            $journalLines = [
+                ['account_code' => '4-1001', 'debit' => $totalRefund, 'credit' => 0, 'memo' => "Retur Penjualan {$saleReturn->return_number}"],
+                ['account_code' => $cashAccount, 'debit' => 0, 'credit' => $totalRefund, 'memo' => "Pengembalian Kas {$saleReturn->return_number}"],
+            ];
+
+            if ($totalCostRestored > 0) {
+                $journalLines[] = ['account_code' => '1-1004', 'debit' => $totalCostRestored, 'credit' => 0, 'memo' => "Pengembalian Persediaan {$saleReturn->return_number}"];
+                $journalLines[] = ['account_code' => '5-1001', 'debit' => 0, 'credit' => $totalCostRestored, 'memo' => "Penyesuaian HPP {$saleReturn->return_number}"];
+            }
+
+            $this->accountingService->postJournal(
+                description: "Retur Penjualan Pasien [{$saleReturn->return_number}]",
+                lines: $journalLines,
+                referenceType: 'SaleReturn',
+                referenceId: $saleReturn->id,
+                entryDate: now()->toDateString(),
+                tenantId: $tenantId,
+                branchId: $branchId
+            );
+
+            return $saleReturn;
+        });
+    }
+
+    /**
+     * Validate and compute voucher discount cleanly for POS checkout & preview.
+     */
+    public function resolveVoucher(string $code, float $subtotal, int $tenantId): array
+    {
+        $cleanCode = strtoupper(trim($code));
+        $voucher = Voucher::where('tenant_id', $tenantId)
+            ->where('code', $cleanCode)
+            ->where('is_active', true)
+            ->first();
+
+        if (!$voucher) {
+            throw new Exception("Kode voucher '{$cleanCode}' tidak ditemukan atau sudah nonaktif.");
+        }
+
+        $today = now()->toDateString();
+        if ($voucher->valid_until && $today > $voucher->valid_until->toDateString()) {
+            throw new Exception("Voucher '{$cleanCode}' sudah kadaluarsa.");
+        }
+        if ($subtotal < (float) $voucher->min_purchase) {
+            throw new Exception("Minimal belanja untuk voucher '{$cleanCode}' adalah Rp " . number_format($voucher->min_purchase, 0, ',', '.') . '.');
+        }
+
+        $discount = $voucher->discount_type === 'percent'
+            ? round($subtotal * ((float) $voucher->discount_value / 100), 2)
+            : (float) $voucher->discount_value;
+
+        return [
+            'voucher' => $voucher,
+            'discount' => min($subtotal, max(0, $discount)),
+        ];
+    }
+
+    /**
+     * Record customer receivable (piutang) installment/settlement with journal entry.
+     */
+    public function payReceivable(Sale $sale, array $data, int $userId): SaleReceivablePayment
+    {
+        return DB::transaction(function () use ($sale, $data, $userId) {
+            $amount = (float) ($data['amount'] ?? 0);
+            if ($amount <= 0) {
+                throw new Exception('Nominal pembayaran piutang harus lebih dari 0.');
+            }
+            if ((float) $sale->balance_due <= 0) {
+                throw new Exception('Piutang faktur ini sudah lunas.');
+            }
+            if ($amount > (float) $sale->balance_due + 0.01) {
+                throw new Exception('Nominal bayar melebihi sisa piutang.');
+            }
+
+            $method = $data['payment_method'] ?? 'cash';
+            $paymentDate = $data['payment_date'] ?? now()->toDateString();
+
+            $payment = SaleReceivablePayment::create([
+                'tenant_id' => $sale->tenant_id,
+                'branch_id' => $sale->branch_id,
+                'sale_id' => $sale->id,
+                'user_id' => $userId,
+                'payment_date' => $paymentDate,
+                'amount' => $amount,
+                'payment_method' => $method,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            $newBalance = max(0, round((float) $sale->balance_due - $amount, 2));
+            $sale->update([
+                'amount_paid' => (float) $sale->amount_paid + $amount,
+                'balance_due' => $newBalance,
+                'payment_status' => $newBalance <= 0.01 ? 'paid' : 'partial',
+            ]);
+
+            $cashAccount = $method === 'cash' ? '1-1001' : '1-1002';
+            $this->accountingService->postJournal(
+                description: "Pelunasan Piutang [{$sale->invoice_number}] (#{$payment->id})",
+                lines: [
+                    ['account_code' => $cashAccount, 'debit' => $amount, 'credit' => 0, 'memo' => "Penerimaan Piutang {$sale->invoice_number}"],
+                    ['account_code' => '1-1003', 'debit' => 0, 'credit' => $amount, 'memo' => "Pengurangan Piutang {$sale->invoice_number}"],
+                ],
+                referenceType: 'SaleReceivablePayment',
+                referenceId: $payment->id,
+                entryDate: $paymentDate,
+                tenantId: $sale->tenant_id,
+                branchId: $sale->branch_id
+            );
+
+            return $payment;
+        });
+    }
+}

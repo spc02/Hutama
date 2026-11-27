@@ -1,0 +1,229 @@
+<?php
+
+use App\Modules\Accounting\Controllers\AccountingController;
+use App\Modules\AuditLog\Controllers\AuditController;
+use App\Modules\Business\Controllers\DashboardController;
+use App\Modules\Business\Controllers\MasterBusinessController;
+use App\Modules\Inventory\Controllers\InventoryController;
+use App\Modules\Prescription\Controllers\PrescriptionController;
+use App\Modules\Product\Controllers\ProductController;
+use App\Modules\Purchasing\Controllers\PurchasingController;
+use App\Modules\Reporting\Controllers\ReportingController;
+use App\Modules\Sales\Controllers\SalesController;
+use App\Modules\User\Controllers\AuthController;
+use App\Modules\User\Controllers\UserController;
+use Illuminate\Support\Facades\Route;
+
+// Redirect root
+Route::get('/', function () {
+    return auth()->check() ? redirect()->route('dashboard') : redirect()->route('login');
+});
+
+// Authentication routes
+Route::get('/credentials-pdf', [AuthController::class, 'credentialsPdf'])->name('credentials.pdf');
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login']);
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/charts', [DashboardController::class, 'charts'])->middleware('perm:dashboard.charts')->name('dashboard.charts');
+    Route::get('/dashboard/ai', [DashboardController::class, 'ai'])->middleware('perm:dashboard.ai')->name('dashboard.ai');
+    Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('switch.branch');
+    Route::post('/settings/menu-mode', [UserController::class, 'switchMenuMode'])->name('settings.menu_mode');
+
+    // 1. Master Produk
+    Route::get('/products', [ProductController::class, 'index'])->middleware('perm:products.view')->name('products.index');
+    Route::get('/products/create', [ProductController::class, 'create'])->middleware('perm:products.manage')->name('products.create');
+    Route::get('/products/import', [ProductController::class, 'importForm'])->middleware('perm:products.manage')->name('products.import');
+    Route::get('/products/import/template', [ProductController::class, 'downloadImportTemplate'])->middleware('perm:products.manage')->name('products.import.template');
+    Route::post('/products/import', [ProductController::class, 'importProcess'])->middleware('perm:products.manage')->name('products.import.process');
+    Route::get('/products/export', [ProductController::class, 'exportCsv'])->middleware('perm:products.view')->name('products.export');
+    Route::post('/products', [ProductController::class, 'store'])->middleware('perm:products.manage')->name('products.store');
+    Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->middleware('perm:products.manage')->name('products.edit');
+    Route::put('/products/{product}', [ProductController::class, 'update'])->middleware('perm:products.manage')->name('products.update');
+    Route::delete('/products/{product}', [ProductController::class, 'destroy'])->middleware('perm:products.delete')->name('products.destroy');
+
+    // 2. Inventory & FEFO
+    Route::get('/inventory/price-check', [InventoryController::class, 'priceCheck'])->middleware('perm:inventory.price_check')->name('inventory.price_check');
+    Route::middleware('perm:inventory.stock')->group(function () {
+        Route::get('/inventory/batches', [InventoryController::class, 'batches'])->name('inventory.batches');
+        Route::get('/inventory/stock-card', [InventoryController::class, 'stockCard'])->name('inventory.stock_card');
+        Route::get('/inventory/opname', [InventoryController::class, 'opname'])->name('inventory.opname');
+        Route::get('/inventory/opname/create', [InventoryController::class, 'createOpname'])->name('inventory.opname.create');
+        Route::post('/inventory/opname', [InventoryController::class, 'storeOpname'])->name('inventory.opname.store');
+        Route::get('/inventory/opname/{opname}', [InventoryController::class, 'showOpname'])->name('inventory.opname.show');
+        Route::post('/inventory/opname/{opname}/reconcile', [InventoryController::class, 'reconcileOpname'])->name('inventory.opname.reconcile');
+        Route::get('/inventory/adjustments', [InventoryController::class, 'adjustments'])->name('inventory.adjustments');
+        Route::get('/inventory/adjustments/create', [InventoryController::class, 'createAdjustment'])->name('inventory.adjustments.create');
+        Route::post('/inventory/adjustments', [InventoryController::class, 'storeAdjustment'])->name('inventory.adjustments.store');
+        Route::get('/inventory/transfers', [InventoryController::class, 'transfers'])->name('inventory.transfers');
+        Route::get('/inventory/transfers/create', [InventoryController::class, 'createTransfer'])->name('inventory.transfers.create');
+        Route::post('/inventory/transfers', [InventoryController::class, 'storeTransfer'])->name('inventory.transfers.store');
+        Route::post('/inventory/transfers/{transfer}/receive', [InventoryController::class, 'receiveTransfer'])->name('inventory.transfers.receive');
+        Route::get('/inventory/transfers/{transfer}/surat-jalan', [InventoryController::class, 'transferSuratJalan'])->name('inventory.transfers.surat_jalan');
+    });
+
+    // 3. Purchasing & Supplier Payables
+    Route::middleware('perm:purchasing.defecta')->group(function () {
+        Route::get('/purchasing/defecta', [PurchasingController::class, 'defecta'])->name('purchasing.defecta');
+        Route::get('/purchasing/defecta/create', [PurchasingController::class, 'createDefecta'])->name('purchasing.defecta.create');
+        Route::post('/purchasing/defecta', [PurchasingController::class, 'storeDefecta'])->name('purchasing.defecta.store');
+        Route::post('/purchasing/defecta/auto-generate', [PurchasingController::class, 'autoGenerateDefecta'])->name('purchasing.defecta.auto_generate');
+        Route::get('/purchasing/defecta/to-order', [PurchasingController::class, 'createOrderFromDefecta'])->name('purchasing.defecta.to_order.create');
+        Route::post('/purchasing/defecta/to-order', [PurchasingController::class, 'defectaToOrder'])->name('purchasing.defecta.to_order');
+        Route::get('/purchasing/price-compare', [PurchasingController::class, 'priceCompare'])->name('purchasing.price_compare');
+    });
+    Route::middleware('perm:purchasing.orders')->group(function () {
+        Route::get('/purchasing/orders', [PurchasingController::class, 'orders'])->name('purchasing.orders');
+        Route::get('/purchasing/orders/create', [PurchasingController::class, 'createOrder'])->name('purchasing.orders.create');
+        Route::post('/purchasing/orders', [PurchasingController::class, 'storeOrder'])->name('purchasing.orders.store');
+        Route::get('/purchasing/orders/{order}/pdf', [PurchasingController::class, 'orderPdf'])->name('purchasing.orders.pdf');
+        Route::get('/purchasing/orders/{order}/excel', [PurchasingController::class, 'orderExcel'])->name('purchasing.orders.excel');
+    });
+    Route::middleware('perm:purchasing.invoices')->group(function () {
+        Route::get('/purchasing/invoices', [PurchasingController::class, 'invoices'])->name('purchasing.invoices');
+        Route::get('/purchasing/invoices/scan', [PurchasingController::class, 'scanInvoiceForm'])->name('purchasing.invoices.scan');
+        Route::post('/purchasing/invoices/scan', [PurchasingController::class, 'scanInvoiceProcess'])->name('purchasing.invoices.scan.process');
+        Route::post('/purchasing/invoices/parse-text', [PurchasingController::class, 'parseInvoiceText'])->name('purchasing.invoices.parse_text');
+        Route::get('/purchasing/products/{product}/purchase-history', [PurchasingController::class, 'productPurchaseHistory'])->name('purchasing.products.history');
+        Route::get('/purchasing/invoices/create', [PurchasingController::class, 'createInvoice'])->name('purchasing.invoices.create');
+        Route::post('/purchasing/invoices', [PurchasingController::class, 'storeInvoice'])->name('purchasing.invoices.store');
+    });
+    Route::middleware('perm:purchasing.payables')->group(function () {
+        Route::get('/purchasing/payables', [PurchasingController::class, 'payables'])->name('purchasing.payables');
+        Route::get('/purchasing/payables/{invoice}/pay', [PurchasingController::class, 'showPayableForm'])->name('purchasing.payables.pay.form');
+        Route::post('/purchasing/payables/{invoice}/pay', [PurchasingController::class, 'payPayable'])->name('purchasing.payables.pay');
+    });
+    Route::middleware('perm:purchasing.returns')->group(function () {
+        Route::get('/purchasing/returns', [PurchasingController::class, 'returns'])->name('purchasing.returns');
+        Route::get('/purchasing/returns/create', [PurchasingController::class, 'createReturn'])->name('purchasing.returns.create');
+        Route::post('/purchasing/returns', [PurchasingController::class, 'storeReturn'])->name('purchasing.returns.store');
+    });
+
+    // 4. Sales & POS
+    Route::middleware('perm:sales.pos')->group(function () {
+        Route::get('/sales/pos', [SalesController::class, 'pos'])->name('sales.pos');
+        Route::post('/sales/checkout', [SalesController::class, 'checkout'])->name('sales.checkout');
+        Route::post('/sales/hold', [SalesController::class, 'holdCart'])->name('sales.hold');
+        Route::delete('/sales/hold/{heldCart}', [SalesController::class, 'destroyHeldCart'])->name('sales.hold.destroy');
+        Route::post('/sales/validate-voucher', [SalesController::class, 'validateVoucher'])->name('sales.voucher.validate');
+    });
+    Route::middleware('perm:sales.receivables')->group(function () {
+        Route::get('/sales/receivables', [SalesController::class, 'receivables'])->name('sales.receivables');
+        Route::get('/sales/receivables/{sale}/pay', [SalesController::class, 'payReceivableForm'])->name('sales.receivables.pay.form');
+        Route::post('/sales/receivables/{sale}/pay', [SalesController::class, 'payReceivable'])->name('sales.receivables.pay');
+    });
+    Route::middleware('perm:sales.missed')->group(function () {
+        Route::get('/sales/missed', [SalesController::class, 'missedSales'])->name('sales.missed');
+        Route::get('/sales/missed/create', [SalesController::class, 'createMissedSale'])->name('sales.missed.create');
+        Route::post('/sales/missed', [SalesController::class, 'storeMissedSale'])->name('sales.missed.store');
+        Route::post('/sales/missed/{missedSale}/defecta', [SalesController::class, 'convertMissedToDefecta'])->name('sales.missed.defecta');
+    });
+    Route::middleware('perm:marketing.vouchers')->group(function () {
+        Route::get('/marketing/vouchers', [SalesController::class, 'vouchers'])->name('marketing.vouchers');
+        Route::get('/marketing/vouchers/create', [SalesController::class, 'createVoucher'])->name('marketing.vouchers.create');
+        Route::post('/marketing/vouchers', [SalesController::class, 'storeVoucher'])->name('marketing.vouchers.store');
+        Route::post('/marketing/vouchers/{voucher}/toggle', [SalesController::class, 'toggleVoucher'])->name('marketing.vouchers.toggle');
+    });
+    Route::middleware('perm:sales.view')->group(function () {
+        Route::get('/sales', [SalesController::class, 'index'])->name('sales.index');
+        Route::get('/sales/{sale}/receipt', [SalesController::class, 'receipt'])->name('sales.receipt');
+        Route::get('/sales/{sale}/etiket', [SalesController::class, 'etiket'])->name('sales.etiket');
+    });
+    Route::middleware('perm:sales.returns')->group(function () {
+        Route::get('/sales/returns', [SalesController::class, 'returns'])->name('sales.returns');
+        Route::get('/sales/returns/create', [SalesController::class, 'createReturn'])->name('sales.returns.create');
+        Route::post('/sales/returns', [SalesController::class, 'storeReturn'])->name('sales.returns.store');
+    });
+    Route::middleware('perm:sales.shifts')->group(function () {
+        Route::get('/shifts', [SalesController::class, 'shifts'])->name('shifts.index');
+        Route::get('/shifts/open', [SalesController::class, 'showOpenShift'])->name('shifts.open.form');
+        Route::post('/shifts/open', [SalesController::class, 'openShift'])->name('shifts.open');
+        Route::get('/shifts/{shift}/close', [SalesController::class, 'showCloseShift'])->name('shifts.close.form');
+        Route::post('/shifts/{shift}/close', [SalesController::class, 'closeShift'])->name('shifts.close');
+    });
+
+    // 5. Prescription & Farmasi
+    Route::middleware('perm:prescriptions.manage')->group(function () {
+        Route::get('/prescriptions', [PrescriptionController::class, 'index'])->name('prescriptions.index');
+        Route::get('/prescriptions/create', [PrescriptionController::class, 'create'])->name('prescriptions.create');
+        Route::post('/prescriptions', [PrescriptionController::class, 'store'])->name('prescriptions.store');
+        Route::post('/prescriptions/{prescription}/validate', [PrescriptionController::class, 'validatePrescription'])->name('prescriptions.validate');
+        Route::get('/prescriptions/{prescription}/etiket', [PrescriptionController::class, 'etiket'])->name('prescriptions.etiket');
+    });
+
+    // 6. Accounting (Owner / Keuangan Only)
+    Route::middleware('perm:accounting.view')->group(function () {
+        Route::get('/accounting/coa', [AccountingController::class, 'coa'])->name('accounting.coa');
+        Route::get('/accounting/coa/create', [AccountingController::class, 'createCoa'])->name('accounting.coa.create');
+        Route::post('/accounting/coa', [AccountingController::class, 'storeCoa'])->name('accounting.coa.store');
+        Route::get('/accounting/journals', [AccountingController::class, 'journals'])->name('accounting.journals');
+        Route::get('/accounting/journals/create', [AccountingController::class, 'createJournal'])->name('accounting.journals.create');
+        Route::post('/accounting/journals', [AccountingController::class, 'storeJournal'])->name('accounting.journals.store');
+        Route::get('/accounting/ledger', [AccountingController::class, 'ledger'])->name('accounting.ledger');
+        Route::get('/accounting/trial-balance', [AccountingController::class, 'trialBalance'])->name('accounting.trial_balance');
+        Route::get('/accounting/cash-flow', [AccountingController::class, 'cashFlow'])->name('accounting.cash_flow');
+        Route::get('/accounting/expenses', [AccountingController::class, 'expenses'])->name('accounting.expenses');
+        Route::get('/accounting/expenses/create', [AccountingController::class, 'createExpense'])->name('accounting.expenses.create');
+        Route::post('/accounting/expenses', [AccountingController::class, 'storeExpense'])->name('accounting.expenses.store');
+        Route::get('/accounting/fixed-assets', [AccountingController::class, 'fixedAssets'])->name('accounting.fixed_assets');
+        Route::get('/accounting/fixed-assets/create', [AccountingController::class, 'createFixedAsset'])->name('accounting.fixed_assets.create');
+        Route::post('/accounting/fixed-assets', [AccountingController::class, 'storeFixedAsset'])->name('accounting.fixed_assets.store');
+        Route::post('/accounting/fixed-assets/{fixedAsset}/depreciate', [AccountingController::class, 'depreciateFixedAsset'])->name('accounting.fixed_assets.depreciate');
+    });
+
+    // 7. Master Business & Targets & Customization & Access Control
+    Route::middleware('perm:master.branches')->group(function () {
+        Route::get('/targets', [MasterBusinessController::class, 'targets'])->name('targets.index');
+        Route::post('/targets', [MasterBusinessController::class, 'storeTarget'])->name('targets.store');
+        Route::get('/branches', [MasterBusinessController::class, 'branches'])->name('branches.index');
+        Route::get('/branches/create', [MasterBusinessController::class, 'createBranch'])->name('branches.create');
+        Route::post('/branches', [MasterBusinessController::class, 'storeBranch'])->name('branches.store');
+    });
+    Route::middleware('perm:settings.customization')->group(function () {
+        Route::get('/settings/customization', [MasterBusinessController::class, 'customization'])->name('settings.customization');
+        Route::post('/settings/customization', [MasterBusinessController::class, 'saveCustomization'])->name('settings.customization.save');
+    });
+    Route::middleware('perm:settings.access_control')->group(function () {
+        Route::get('/settings/access-control', [UserController::class, 'accessControl'])->name('settings.access_control');
+        Route::post('/settings/access-control/toggle', [UserController::class, 'toggleAccessSetting'])->name('settings.access_control.toggle');
+        Route::post('/settings/access-control/supervisor', [UserController::class, 'createSupervisorRole'])->name('settings.access_control.supervisor');
+    });
+    Route::middleware('perm:master.contacts')->group(function () {
+        Route::get('/suppliers', [MasterBusinessController::class, 'suppliers'])->name('suppliers.index');
+        Route::get('/suppliers/create', [MasterBusinessController::class, 'createSupplier'])->name('suppliers.create');
+        Route::post('/suppliers', [MasterBusinessController::class, 'storeSupplier'])->name('suppliers.store');
+        Route::get('/customers', [MasterBusinessController::class, 'customers'])->name('customers.index');
+        Route::get('/customers/create', [MasterBusinessController::class, 'createCustomer'])->name('customers.create');
+        Route::post('/customers', [MasterBusinessController::class, 'storeCustomer'])->name('customers.store');
+        Route::get('/doctors', [MasterBusinessController::class, 'doctors'])->name('doctors.index');
+        Route::get('/doctors/create', [MasterBusinessController::class, 'createDoctor'])->name('doctors.create');
+        Route::post('/doctors', [MasterBusinessController::class, 'storeDoctor'])->name('doctors.store');
+        Route::get('/pharmacists', [MasterBusinessController::class, 'pharmacists'])->name('pharmacists.index');
+        Route::get('/pharmacists/create', [MasterBusinessController::class, 'createPharmacist'])->name('pharmacists.create');
+        Route::post('/pharmacists', [MasterBusinessController::class, 'storePharmacist'])->name('pharmacists.store');
+    });
+    Route::middleware('perm:users.manage')->group(function () {
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
+        Route::post('/users', [UserController::class, 'store'])->name('users.store');
+        Route::post('/users/{user}/toggle', [UserController::class, 'toggleStatus'])->name('users.toggle');
+    });
+
+    // 8. Reports & Audit
+    Route::get('/reports/sales', [ReportingController::class, 'sales'])->middleware('perm:reports.sales')->name('reports.sales');
+    Route::get('/reports/sales/export', [ReportingController::class, 'exportSalesExcel'])->middleware('perm:reports.sales')->name('reports.sales.export');
+    Route::get('/reports/kpi', [ReportingController::class, 'kpi'])->middleware('perm:reports.kpi')->name('reports.kpi');
+    Route::get('/reports/kpi/export', [ReportingController::class, 'exportKpiExcel'])->middleware('perm:reports.kpi')->name('reports.kpi.export');
+    Route::get('/reports/inventory', [ReportingController::class, 'inventory'])->middleware('perm:reports.inventory')->name('reports.inventory');
+    Route::get('/reports/financial', [ReportingController::class, 'financial'])->middleware('perm:reports.financial')->name('reports.financial');
+    Route::get('/reports/revenue', [ReportingController::class, 'revenue'])->middleware('perm:reports.financial')->name('reports.revenue');
+    Route::get('/reports/regulatory', [ReportingController::class, 'regulatory'])->middleware('perm:reports.regulatory')->name('reports.regulatory');
+    Route::get('/reports/regulatory/export', [ReportingController::class, 'exportRegulatoryExcel'])->middleware('perm:reports.regulatory')->name('reports.regulatory.export');
+    Route::get('/reports/ageing', [ReportingController::class, 'ageing'])->middleware('perm:reports.regulatory')->name('reports.ageing');
+    Route::get('/audit', [AuditController::class, 'index'])->middleware('perm:audit.view')->name('audit.index');
+});
