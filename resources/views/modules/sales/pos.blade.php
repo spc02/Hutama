@@ -3,88 +3,576 @@
 @section('title', 'Point of Sale (POS Kasir)')
 
 @section('content')
+<style>
+    .pos-topbar {
+        background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 55%, #eff6ff 100%);
+        border: 1px solid #d1fae5;
+        box-shadow: 0 2px 10px -3px rgba(15, 23, 42, 0.06);
+    }
+    .pos-brand-badge {
+        background: linear-gradient(135deg, #059669 0%, #0d9488 55%, #0284c7 100%);
+        color: #ffffff;
+        box-shadow: 0 4px 12px -2px rgba(5, 150, 105, 0.35);
+    }
+    .pos-branch-pill {
+        background: #ecfdf5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+    }
+    .pos-user-pill {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+    }
+    .pos-user-avatar {
+        background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+        color: #ffffff;
+    }
+    .pos-search-shell {
+        background: #ffffff;
+        border: 2px solid #cbd5e1;
+        box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.08);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .pos-search-shell:focus-within {
+        border-color: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+    }
+    .pos-filter-all-active {
+        background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px -1px rgba(5, 150, 105, 0.35);
+    }
+    .pos-filter-barcode-active {
+        background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+        color: #ffffff;
+        box-shadow: 0 2px 6px -1px rgba(37, 99, 235, 0.35);
+    }
+    .pos-filter-idle {
+        background: #ffffff;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+    }
+    .pos-filter-idle:hover {
+        background: #f8fafc;
+        border-color: #94a3b8;
+    }
+    .pos-prod-card {
+        position: relative;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-top: 3px solid #10b981;
+        border-radius: 0.875rem;
+        padding: 0.75rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 122px;
+        cursor: pointer;
+        user-select: none;
+        transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .pos-prod-card:hover {
+        transform: translateY(-2px);
+        border-color: #10b981;
+        box-shadow: 0 8px 18px -6px rgba(5, 150, 105, 0.22);
+    }
+    .pos-prod-card.is-low-stock {
+        border-top-color: #f59e0b;
+    }
+    .pos-prod-card.is-low-stock:hover {
+        border-color: #f59e0b;
+        box-shadow: 0 8px 18px -6px rgba(245, 158, 11, 0.22);
+    }
+    .pos-prod-card.is-empty-stock {
+        border-top-color: #f43f5e;
+        background: #fffafb;
+        opacity: 0.82;
+    }
+    .pos-prod-card.is-empty-stock:hover {
+        border-color: #f43f5e;
+        box-shadow: 0 6px 14px -6px rgba(244, 63, 94, 0.22);
+    }
+    .pos-code-chip {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #e2e8f0;
+    }
+    .pos-unit-chip {
+        background: #e0f2fe;
+        color: #0369a1;
+        border: 1px solid #bae6fd;
+    }
+    .pos-drug-badge-rx {
+        background: #ffe4e6;
+        color: #be123c;
+        border: 1px solid #fecdd3;
+    }
+    .pos-drug-badge-bt {
+        background: #dbeafe;
+        color: #1d4ed8;
+        border: 1px solid #bfdbfe;
+    }
+    .pos-drug-badge-otc {
+        background: #dcfce7;
+        color: #15803d;
+        border: 1px solid #bbf7d0;
+    }
+    .pos-stock-ok {
+        background: #ecfdf5;
+        color: #047857;
+    }
+    .pos-stock-low {
+        background: #fef3c7;
+        color: #b45309;
+    }
+    .pos-stock-empty {
+        background: #ffe4e6;
+        color: #be123c;
+    }
+    .pos-price-text {
+        color: #059669;
+    }
+    .pos-add-hint {
+        background: #ecfdf5;
+        color: #059669;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+    }
+    .pos-prod-card:hover .pos-add-hint {
+        opacity: 1;
+    }
+    .pos-cart-panel {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.1);
+    }
+    .pos-cart-header {
+        background: linear-gradient(135deg, #0f172a 0%, #065f46 100%);
+        color: #ffffff;
+    }
+    .pos-customer-box {
+        background: #f0f9ff;
+        border: 1px solid #bae6fd;
+    }
+    .pos-rx-box {
+        background: #eef2ff;
+        border: 1px solid #c7d2fe;
+    }
+    .pos-cart-item {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-left: 3px solid #10b981;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .pos-cart-item:hover {
+        border-color: #94a3b8;
+        border-left-color: #059669;
+        box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
+    }
+    .pos-qty-btn {
+        width: 24px;
+        height: 24px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.45rem;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+        font-weight: 800;
+        font-size: 13px;
+        line-height: 1;
+        cursor: pointer;
+        transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .pos-qty-btn:hover {
+        background: #ecfdf5;
+        border-color: #10b981;
+        color: #047857;
+    }
+    .pos-total-box {
+        background: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%);
+        border: 1px solid #a7f3d0;
+    }
+    .pos-pay-btn-active {
+        background: linear-gradient(135deg, #059669 0%, #0d9488 50%, #0284c7 100%);
+        color: #ffffff;
+        box-shadow: 0 8px 18px -4px rgba(5, 150, 105, 0.45);
+        cursor: pointer;
+    }
+    .pos-pay-btn-active:hover {
+        filter: brightness(1.06);
+        transform: translateY(-1px);
+    }
+    .pos-pay-btn-disabled {
+        background: #e2e8f0;
+        color: #94a3b8;
+        cursor: not-allowed;
+    }
+    .pos-btn-hold {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #b45309;
+    }
+    .pos-btn-hold:hover {
+        background: #fef3c7;
+    }
+    .pos-btn-queue {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1d4ed8;
+    }
+    .pos-btn-queue:hover {
+        background: #dbeafe;
+    }
+    .pos-modal-header {
+        background: linear-gradient(135deg, #064e3b 0%, #0f766e 60%, #1d4ed8 100%);
+        color: #ffffff;
+    }
+    .pos-modal-backdrop {
+        background: rgba(15, 23, 42, 0.65);
+        backdrop-filter: blur(4px);
+    }
+    .pos-pill-indigo {
+        background: #eef2ff;
+        border: 1px solid #c7d2fe;
+        color: #4338ca;
+    }
+    .pos-pill-indigo:hover {
+        background: #e0e7ff;
+    }
+    .pos-pill-sky {
+        background: #f0f9ff;
+        border: 1px solid #bae6fd;
+        color: #0369a1;
+    }
+    .pos-pill-sky:hover {
+        background: #e0f2fe;
+    }
+    .pos-pill-sky.is-on {
+        background: #0284c7;
+        border-color: #0369a1;
+        color: #ffffff;
+    }
+    .pos-pill-teal {
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: #115e59;
+    }
+    .pos-pill-teal:hover {
+        background: #ccfbf1;
+    }
+    .pos-pill-amber {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+    }
+    .pos-pill-amber:hover {
+        background: #fef3c7;
+    }
+    .pos-pill-amber.is-on {
+        background: #f59e0b;
+        border-color: #d97706;
+        color: #ffffff;
+    }
+    .pos-pill-rose {
+        background: #fff1f2;
+        border: 1px solid #fecdd3;
+        color: #be123c;
+    }
+    .pos-pill-rose:hover {
+        background: #ffe4e6;
+    }
+    .pos-pill-emerald {
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #047857;
+    }
+    .pos-pill-emerald:hover {
+        background: #d1fae5;
+    }
+    .pos-btn-emerald {
+        background: #059669;
+        color: #ffffff;
+    }
+    .pos-btn-emerald:hover {
+        background: #047857;
+    }
+    .pos-btn-teal {
+        background: #0d9488;
+        color: #ffffff;
+    }
+    .pos-btn-teal:hover {
+        background: #0f766e;
+    }
+    .pos-btn-indigo {
+        background: #4f46e5;
+        color: #ffffff;
+    }
+    .pos-btn-indigo:hover {
+        background: #4338ca;
+    }
+    .pos-btn-amber-solid {
+        background: #d97706;
+        color: #ffffff;
+    }
+    .pos-btn-amber-solid:hover {
+        background: #b45309;
+    }
+    .pos-cart-count-pill {
+        background: rgba(255, 255, 255, 0.18);
+        color: #ecfdf5;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .pos-btn-clear-cart {
+        background: rgba(244, 63, 94, 0.9);
+        color: #ffffff;
+    }
+    .pos-btn-clear-cart:hover {
+        background: #e11d48;
+    }
+    .pos-input-pay {
+        border: 2px solid #cbd5e1;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .pos-input-pay:focus {
+        outline: none;
+        border-color: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+    }
+    .pos-input-soft {
+        border: 1px solid #cbd5e1;
+    }
+    .pos-input-soft:focus {
+        outline: none;
+        border-color: #10b981;
+    }
+    .pos-badge-sky {
+        background: #ffffff;
+        color: #0369a1;
+        border: 1px solid #bae6fd;
+    }
+    .pos-badge-amber {
+        background: #ffffff;
+        color: #b45309;
+        border: 1px solid #fcd34d;
+    }
+    .pos-badge-blue {
+        background: #ffffff;
+        color: #1d4ed8;
+        border: 1px solid #93c5fd;
+    }
+    .pos-split-box {
+        background: #eef2ff;
+        border: 1px solid #c7d2fe;
+    }
+    .pos-change-box {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+    }
+    .pos-close-white {
+        color: rgba(255, 255, 255, 0.8);
+    }
+    .pos-close-white:hover {
+        color: #ffffff;
+    }
+    .pos-method-btn {
+        border: 1.5px solid #e2e8f0;
+        background: #ffffff;
+        color: #334155;
+        transition: all 0.15s ease;
+    }
+    .pos-method-btn:hover {
+        border-color: #94a3b8;
+        background: #f8fafc;
+    }
+    .pos-method-btn.is-active {
+        background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+        border-color: #047857;
+        color: #ffffff;
+        box-shadow: 0 4px 12px -2px rgba(5, 150, 105, 0.35);
+    }
+
+    /* Dark mode harmony */
+    html.dark .pos-topbar {
+        background: linear-gradient(135deg, #0f172a 0%, #064e3b 55%, #1e293b 100%) !important;
+        border-color: #334155 !important;
+    }
+    html.dark .pos-branch-pill {
+        background: #064e3b;
+        color: #a7f3d0;
+        border-color: #047857;
+    }
+    html.dark .pos-user-pill {
+        background: #1e293b;
+        border-color: #334155;
+    }
+    html.dark .pos-search-shell,
+    html.dark .pos-prod-card,
+    html.dark .pos-cart-panel,
+    html.dark .pos-cart-item,
+    html.dark .pos-filter-idle,
+    html.dark .pos-method-btn:not(.is-active) {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+    }
+    html.dark .pos-code-chip {
+        background: #0f172a;
+        color: #cbd5e1;
+        border-color: #334155;
+    }
+    html.dark .pos-unit-chip {
+        background: #0c4a6e;
+        color: #7dd3fc;
+        border-color: #0369a1;
+    }
+    html.dark .pos-price-text {
+        color: #34d399;
+    }
+    html.dark .pos-customer-box,
+    html.dark .pos-rx-box,
+    html.dark .pos-total-box {
+        background: #0f172a !important;
+        border-color: #334155 !important;
+    }
+    html.dark .pos-qty-btn {
+        background: #0f172a;
+        border-color: #475569;
+        color: #e2e8f0;
+    }
+    .pos-code-chip {
+        max-width: 95px;
+    }
+    .pos-prod-grid {
+        align-content: start;
+    }
+    .pos-prod-title {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .pos-cart-list {
+        overflow-anchor: none;
+    }
+    .pos-empty-hint {
+        max-width: 230px;
+    }
+    .pos-disc-input {
+        width: 9rem;
+    }
+    .pos-split-select {
+        width: 8rem;
+    }
+    .pos-qr-img {
+        width: 6rem;
+        height: 6rem;
+    }
+    .pos-grid-empty {
+        grid-column: 1 / -1;
+    }
+    .pos-select-clean {
+        border: none;
+        outline: none;
+        box-shadow: none;
+    }
+</style>
+
+@php
+    $branchLabel = $activeBranch?->name ?? auth()->user()->currentBranch?->name ?? 'Cabang Aktif';
+    $branchCode = $activeBranch?->code ?? auth()->user()->currentBranch?->code ?? '';
+    $userRoleLabel = auth()->user()->roles->first()?->name ?? 'Kasir';
+@endphp
+
 <div class="h-full flex flex-col space-y-2.5 overflow-hidden font-sans select-none">
     <!-- Top Action / Info Bar -->
-    <div class="bg-white px-4 py-2 rounded-xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
-        <!-- Left: Brand / Title, Shift & User Avatar -->
+    <div class="pos-topbar px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
+        <!-- Left: Brand, Branch Pill, User Badge & Navigation -->
         <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-2">
-                <span class="text-base font-extrabold text-slate-900 tracking-tight">POS Kasir</span>
-                <span class="text-xs text-slate-400 font-medium">Hataka • {{ auth()->user()->branch->name ?? 'Gudang Utama' }}</span>
+            <div class="flex items-center gap-2.5">
+                <div class="pos-brand-badge w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm tracking-tight">
+                    Rx
+                </div>
+                <div class="leading-tight">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-extrabold text-slate-900 tracking-tight">POS Kasir</span>
+                        <span class="pos-branch-pill px-2 py-0.5 rounded-full text-[10px] font-bold">
+                            {{ $branchLabel }}{{ $branchCode ? " ({$branchCode})" : '' }}
+                        </span>
+                    </div>
+                    <div class="text-[10px] text-slate-500 font-medium">
+                        Apotek Hutama &bull; <span id="posClock">{{ now()->format('d M Y, H:i') }}</span>
+                    </div>
+                </div>
             </div>
 
             <!-- User Badge -->
-            <div class="flex items-center gap-2 pl-2 border-l border-slate-200">
-                <div class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs uppercase">
-                    {{ substr(auth()->user()->name, 0, 1) }}
+            <div class="pos-user-pill flex items-center gap-2 px-2.5 py-1 rounded-xl">
+                <div class="pos-user-avatar w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] uppercase">
+                    {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                 </div>
                 <div class="leading-tight">
                     <div class="text-xs font-bold text-slate-800">{{ auth()->user()->name }}</div>
-                    <div class="text-[10px] text-slate-400 font-mono">{{ auth()->user()->username ?? 'kasir' }}</div>
+                    <div class="text-[10px] text-blue-700 font-semibold">{{ $userRoleLabel }}</div>
                 </div>
             </div>
 
-            <!-- Navigation Buttons: Pintasan, Kasir Lengkap, Beranda -->
-            <div class="flex items-center gap-1.5 ml-2">
+            <!-- Navigation Buttons -->
+            <div class="flex items-center gap-1.5">
                 <button type="button" onclick="showShortcutGuide()"
-                    class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 text-xs font-medium shadow-2xs">
+                    class="pos-pill-indigo px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer">
                     Pintasan (F1)
                 </button>
                 <a href="{{ route('sales.index') }}"
-                    class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 text-xs font-medium shadow-2xs">
-                    Kasir Lengkap
+                    class="pos-pill-sky px-2.5 py-1 rounded-lg text-xs font-semibold transition">
+                    Riwayat Transaksi
                 </a>
                 <a href="{{ route('dashboard') }}"
-                    class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 text-xs font-medium shadow-2xs">
+                    class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition">
                     Beranda
                 </a>
             </div>
         </div>
 
         <!-- Right: Statuses & Quick Controls -->
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-            <!-- Sync & Stock Status -->
-            <div class="text-slate-400 text-xs flex items-center gap-1">
-                <svg class="w-3.5 h-3.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
-                </svg>
-                <span>{{ $products->count() }} produk - stok per {{ now()->format('d/m, H.i') }} (baru saja)</span>
-            </div>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="pos-pill-emerald inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span>{{ $products->count() }} item siap</span>
+            </span>
 
             <!-- Mode Offline Toggle -->
             <button type="button" id="btnToggleOffline" onclick="toggleOfflineMode()"
-                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 font-medium text-xs">
+                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-medium text-xs transition cursor-pointer">
                 Mode Offline: OFF
             </button>
 
             <!-- Cetak Struk Switch -->
             <button type="button" id="btnToggleAutoPrint" onclick="toggleAutoPrint()"
-                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 font-medium text-xs">
-                Cetak struk setelah bayar: <span id="autoPrintStatusText">OFF</span>
+                class="pos-pill-sky px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
+                Auto Cetak Struk: <span id="autoPrintStatusText">OFF</span>
             </button>
 
-            <!-- Action buttons: Tarik Data, Antrian, Panduan -->
+            <!-- Action buttons: Refresh, Antrian -->
             <button type="button" onclick="refreshProductList()"
-                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs shadow-2xs">
-                Tarik Data
+                class="pos-pill-teal px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
+                Segarkan
             </button>
             <button type="button" onclick="toggleHeldDrawer()"
-                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs shadow-2xs">
+                class="pos-pill-amber px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
                 Antrian (<span id="heldCartCountBadge">{{ $heldCarts->count() }}</span>)
-            </button>
-            <button type="button" onclick="showShortcutGuide()"
-                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs shadow-2xs">
-                Panduan
             </button>
 
             @if(!$activeShift)
                 <a href="{{ route('shifts.open.form') }}"
-                    class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 shadow-2xs">
-                    Buka Shift
+                    class="pos-btn-emerald px-3 py-1 rounded-lg font-bold text-xs shadow-xs transition">
+                    + Buka Shift
                 </a>
             @else
                 <a href="{{ route('shifts.close.form', $activeShift->id) }}"
-                    class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium text-xs">
+                    class="pos-pill-rose px-2.5 py-1 rounded-lg font-semibold text-xs transition">
                     Tutup Shift
                 </a>
             @endif
@@ -92,12 +580,12 @@
     </div>
 
     <!-- Hidden sync alert when offline queue exists -->
-    <div id="offlineSyncBanner" class="hidden bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2 rounded-xl flex items-center justify-between text-xs">
+    <div id="offlineSyncBanner" class="hidden pos-pill-amber px-4 py-2 rounded-xl flex items-center justify-between text-xs shadow-xs">
         <div class="flex items-center gap-2">
             <span class="font-bold">Mode Offline Terdeteksi:</span>
-            <span>Terdapat <span id="offlineQueueCount">0</span> transaksi tersimpan di memori lokal.</span>
+            <span>Terdapat <span id="offlineQueueCount" class="font-bold">0</span> transaksi tersimpan di memori lokal.</span>
         </div>
-        <button type="button" onclick="syncOfflineQueue()" class="px-3 py-1 bg-amber-600 text-white rounded-lg font-bold hover:bg-amber-700">
+        <button type="button" onclick="syncOfflineQueue()" class="pos-btn-amber-solid px-3 py-1 rounded-lg font-bold transition cursor-pointer">
             Sync Sekarang
         </button>
     </div>
@@ -105,45 +593,72 @@
     @include('modules.sales.partials.held-drawer')
 
     <!-- Main Two Column Layout: Left (Catalog/Search) + Right (Cart & Checkout) -->
-    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch min-h-0 overflow-hidden">
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0 overflow-hidden">
         <!-- Left: Search + Product Cards Grid (7 Cols) -->
         <div class="lg:col-span-7 flex flex-col min-h-0 space-y-2.5 overflow-hidden">
             <!-- Big Search Input Bar -->
-            <div class="bg-white rounded-xl border border-slate-200/90 p-2 shadow-xs flex-shrink-0">
-                <input type="text" id="posSearch" placeholder="Ketik nama obat, zat aktif, atau scan barcode..." autofocus
-                    class="w-full px-3 py-1.5 text-sm text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none font-medium">
+            <div class="pos-search-shell rounded-2xl px-3.5 py-2 flex items-center gap-2.5 flex-shrink-0">
+                <svg class="w-5 h-5 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+                <input type="text" id="posSearch" placeholder="Ketik nama obat, zat aktif, kode, atau scan barcode lalu tekan Enter..." autofocus
+                    class="flex-1 py-1 text-sm text-slate-800 placeholder:text-slate-400 bg-transparent focus:outline-none font-medium">
+                <button type="button" id="btnClearPosSearch" onclick="clearPosSearch()"
+                    class="hidden pos-pill-rose px-2 py-0.5 rounded-md text-xs font-bold transition cursor-pointer">
+                    &times;
+                </button>
+                <span class="pos-pill-emerald text-[10px] font-mono px-2 py-0.5 rounded-md font-bold flex-shrink-0">
+                    F2
+                </span>
             </div>
 
             <!-- Filter Tags & Actions -->
-            <div class="flex items-center justify-between text-xs px-0.5 flex-shrink-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs px-1 flex-shrink-0">
                 <div class="flex items-center gap-2">
-                    <span class="text-slate-400 font-medium">Cari:</span>
+                    <span class="text-slate-500 font-semibold">Mode Cari:</span>
                     <button type="button" id="tabFilterAll" onclick="setSearchFilter('all')"
-                        class="px-3 py-1 rounded-full bg-slate-800 text-white font-semibold text-xs transition">
-                        Semua
+                        class="pos-filter-all-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer">
+                        Semua Obat
                     </button>
                     <button type="button" id="tabFilterBarcode" onclick="setSearchFilter('barcode')"
-                        class="px-3 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium text-xs transition">
-                        Barcode saja
+                        class="pos-filter-idle px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer">
+                        Barcode / Kode
                     </button>
+                    <span class="hidden sm:inline-flex items-center gap-2 ml-2 text-[10px] text-slate-500">
+                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Aman</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:#f59e0b"></span>Menipis</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Habis</span>
+                    </span>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5">
                     <a href="{{ route('sales.missed.create') }}"
-                        class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-medium">
+                        class="pos-pill-rose px-2.5 py-1 rounded-lg text-xs font-semibold transition">
                         + Obat Kosong
                     </a>
                     <button type="button" onclick="openPasteModal()"
-                        class="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs shadow-2xs">
+                        class="pos-pill-teal px-3 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
                         Tempel dari Excel
                     </button>
                 </div>
             </div>
 
             <!-- Products Card Grid (Only This Element Scrolls) -->
-            <div class="flex-1 overflow-y-auto pr-1 pb-1 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 content-start min-h-0" id="productListGrid">
+            <div class="flex-1 overflow-y-auto pr-2 pb-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 pos-prod-grid min-h-0" id="productListGrid">
                 @foreach($products as $prod)
-                    @php $stock = (float) ($prod->getAttribute('branch_stock') ?? 0); @endphp
-                    <div class="product-card bg-white border border-slate-200/90 hover:border-emerald-500 hover:shadow-sm rounded-xl p-3 flex flex-col justify-between cursor-pointer transition select-none group min-h-[110px]"
+                    @php
+                        $stock = (float) ($prod->getAttribute('branch_stock') ?? 0);
+                        $cardStateClass = $stock <= 0 ? 'is-empty-stock' : ($stock <= 10 ? 'is-low-stock' : '');
+                        $stockBadgeClass = $stock <= 0 ? 'pos-stock-empty' : ($stock <= 10 ? 'pos-stock-low' : 'pos-stock-ok');
+                        $drugClass = strtolower((string) ($prod->drug_class ?? 'bebas'));
+                        $drugLabel = match ($drugClass) {
+                            'narkotika' => ['N', 'pos-drug-badge-rx'],
+                            'psikotropika' => ['P', 'pos-drug-badge-rx'],
+                            'keras', 'oot', 'prekursor' => ['K', 'pos-drug-badge-rx'],
+                            'bebas_terbatas' => ['T', 'pos-drug-badge-bt'],
+                            default => ['B', 'pos-drug-badge-otc'],
+                        };
+                    @endphp
+                    <div class="product-card pos-prod-card {{ $cardStateClass }}"
                         data-id="{{ $prod->id }}"
                         data-name="{{ $prod->name }}"
                         data-code="{{ $prod->code }}"
@@ -154,20 +669,33 @@
                         data-stock="{{ $stock }}"
                         onclick="addToCart({{ $prod->id }}, @js($prod->name), {{ $prod->sell_price }}, @js($prod->baseUnit->code ?? 'PCS'), {{ $stock }})">
                         <div>
-                            <div class="font-bold text-slate-800 text-xs leading-snug line-clamp-2 group-hover:text-emerald-700">
-                                {{ $prod->name }}
+                            <div class="flex items-center justify-between gap-1 mb-1.5">
+                                <span class="pos-code-chip px-1.5 py-0.5 rounded text-[9px] font-mono font-bold truncate">
+                                    {{ $prod->code }}
+                                </span>
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    <span class="{{ $drugLabel[1] }} px-1.5 py-0.5 rounded-full text-[9px] font-extrabold" title="Golongan: {{ ucfirst(str_replace('_', ' ', $drugClass)) }}">
+                                        {{ $drugLabel[0] }}
+                                    </span>
+                                    <span class="pos-unit-chip px-1.5 py-0.5 rounded text-[9px] font-bold uppercase">
+                                        {{ $prod->baseUnit->code ?? 'PCS' }}
+                                    </span>
+                                </div>
                             </div>
-                            <div class="text-[10px] text-slate-400 font-mono mt-0.5">
-                                {{ $prod->code }}
+                            <div class="font-bold text-slate-800 text-xs leading-snug pos-prod-title">
+                                {{ $prod->name }}
                             </div>
                         </div>
 
-                        <div class="mt-2 pt-1 border-t border-slate-100 flex flex-col">
-                            <div class="text-[11px] font-semibold {{ $stock <= 0 ? 'text-rose-600' : 'text-emerald-700' }}">
-                                Stok: {{ number_format($stock, 0, ',', '.') }} {{ $prod->baseUnit->code ?? 'PCS' }}
+                        <div class="mt-2 pt-2 border-t border-slate-100 space-y-1">
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="pos-stock-label {{ $stockBadgeClass }} px-1.5 py-0.5 rounded-md text-[10px] font-bold">
+                                    {{ $stock <= 0 ? 'Stok Habis' : 'Stok: '.number_format($stock, 0, ',', '.').' '.($prod->baseUnit->code ?? 'PCS') }}
+                                </span>
+                                <span class="pos-add-hint px-1.5 py-0.5 rounded text-[10px] font-bold">+ Pilih</span>
                             </div>
-                            <div class="font-extrabold text-xs text-slate-900 font-mono mt-0.5">
-                                Rp{{ number_format($prod->sell_price, 0, ',', '.') }}
+                            <div class="pos-price-text font-extrabold text-sm font-mono tracking-tight">
+                                Rp {{ number_format($prod->sell_price, 0, ',', '.') }}
                             </div>
                         </div>
                     </div>
@@ -176,29 +704,36 @@
         </div>
 
         <!-- Right: Cart (Keranjang) & Bayar (5 Cols) -->
-        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200/90 shadow-xs flex flex-col min-h-0 overflow-hidden h-full">
+        <div class="lg:col-span-5 pos-cart-panel rounded-2xl flex flex-col min-h-0 overflow-hidden h-full">
             <!-- Cart Header -->
-            <div class="p-3 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
-                <span class="font-extrabold text-sm text-slate-800">Keranjang</span>
+            <div class="pos-cart-header px-4 py-3 flex items-center justify-between flex-shrink-0">
                 <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-slate-700"><span id="cartCountHeader">0</span> item</span>
+                    <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                    </svg>
+                    <span class="font-extrabold text-sm tracking-tight">Keranjang Belanja</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="pos-cart-count-pill px-2.5 py-0.5 rounded-full text-xs font-bold">
+                        <span id="cartCountHeader">0</span> item
+                    </span>
                     <button type="button" onclick="clearCart()"
-                        class="px-2 py-0.5 rounded text-[11px] font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition">
+                        class="pos-btn-clear-cart px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer">
                         Kosongkan
                     </button>
                 </div>
             </div>
 
-            <!-- Customer / Patient Selector Bar (Klik untuk pilih / tambah pelanggan) -->
-            <div class="px-3 py-2 border-b border-slate-100 bg-slate-50/50 flex-shrink-0">
-                <div class="border border-slate-200 rounded-xl p-2 bg-white flex items-center justify-between gap-2 shadow-2xs">
+            <!-- Customer / Patient Selector Bar -->
+            <div class="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50 space-y-2 flex-shrink-0">
+                <div class="pos-customer-box rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 flex-1 min-w-0">
-                        <svg class="w-4 h-4 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
                         </svg>
                         <select name="customer_id" id="selectCustomer" onchange="onCustomerChange()"
-                            class="w-full text-xs font-semibold text-slate-800 bg-transparent border-none focus:ring-0 p-0 cursor-pointer">
-                            <option value="">Pelanggan umum (klik untuk pilih pelanggan)</option>
+                            class="pos-select-clean w-full text-xs font-semibold text-slate-800 bg-transparent focus:ring-0 p-0 cursor-pointer">
+                            <option value="">Pelanggan Umum (klik untuk pilih member)</option>
                             @foreach($customers as $c)
                                 <option value="{{ $c->id }}" {{ (isset($selectedPrescription) && $selectedPrescription->patient_name === $c->name) ? 'selected' : '' }}>
                                     {{ $c->name }} ({{ strtoupper($c->member_level ?? 'Reguler') }})
@@ -206,17 +741,17 @@
                             @endforeach
                         </select>
                     </div>
-                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-semibold border border-slate-200">
+                    <span class="pos-badge-sky text-[10px] font-mono px-1.5 py-0.5 rounded font-bold">
                         F4
                     </span>
                 </div>
 
-                <!-- Prescription Dropdown (Optional / Collapse) -->
-                <div class="mt-1.5 flex items-center gap-2">
-                    <span class="text-[11px] text-slate-500 font-medium">Resep:</span>
+                <!-- Prescription Dropdown -->
+                <div class="pos-rx-box rounded-xl px-2.5 py-1.5 flex items-center gap-2">
+                    <span class="text-[11px] text-indigo-700 font-bold flex-shrink-0">Resep:</span>
                     <select name="prescription_id" id="selectPrescription"
-                        class="flex-1 text-xs py-1 px-2 rounded-lg border border-slate-200 bg-white text-slate-700">
-                        <option value="">-- Tanpa Resep (OTC) --</option>
+                        class="pos-select-clean flex-1 text-xs font-medium bg-transparent focus:ring-0 p-0 text-slate-800 cursor-pointer">
+                        <option value="">-- Penjualan Bebas / OTC (Tanpa Resep) --</option>
                         @foreach($prescriptions as $rx)
                             <option value="{{ $rx->id }}" {{ (isset($selectedPrescription) && $selectedPrescription->id === $rx->id) ? 'selected' : '' }}>
                                 {{ $rx->prescription_number }} ({{ $rx->patient_name }})
@@ -227,40 +762,48 @@
             </div>
 
             <!-- Cart Items Container -->
-            <div class="flex-1 overflow-y-auto p-3 space-y-2 [overflow-anchor:none] min-h-0" id="cartContainer">
-                <div id="cartEmptyMessage" class="h-full flex flex-col items-center justify-center text-center p-4">
-                    <div class="text-slate-500 font-semibold text-sm">Keranjang kosong</div>
-                    <div class="text-slate-400 text-xs mt-1">Tap item untuk ubah unit / harga / diskon</div>
+            <div class="flex-1 overflow-y-auto p-3 space-y-2 pos-cart-list min-h-0" id="cartContainer">
+                <div id="cartEmptyMessage" class="h-full flex flex-col items-center justify-center text-center p-6">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mb-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path>
+                        </svg>
+                    </div>
+                    <div class="text-slate-700 font-bold text-sm">Keranjang masih kosong</div>
+                    <div class="text-slate-400 text-xs mt-1 pos-empty-hint">Klik kartu obat di sebelah kiri atau scan barcode untuk langsung masuk keranjang</div>
                 </div>
             </div>
 
-            <!-- Footer: Total & Action Buttons (Tunda Transaksi, Transaksi Tertunda, BAYAR) -->
-            <div class="p-3.5 border-t border-slate-100 bg-white space-y-2.5 flex-shrink-0">
-                <div class="flex items-baseline justify-between">
-                    <span class="text-xs font-bold text-slate-400 tracking-wider uppercase">TOTAL</span>
-                    <span class="text-3xl font-black text-slate-900 font-mono tracking-tight" id="displayGrandTotal">
-                        Rp0
+            <!-- Footer: Total & Action Buttons -->
+            <div class="p-3.5 border-t border-slate-200 bg-white space-y-2.5 flex-shrink-0">
+                <div class="pos-total-box rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] font-extrabold text-emerald-700 tracking-wider uppercase block">TOTAL TAGIHAN</span>
+                        <span class="text-[11px] text-slate-500 font-medium">Siap diproses kasir</span>
+                    </div>
+                    <span class="text-3xl font-extrabold text-emerald-700 font-mono tracking-tight" id="displayGrandTotal">
+                        Rp 0
                     </span>
                 </div>
 
-                <!-- Two Small Buttons: Tunda transaksi (F6), Transaksi tertunda 0 (F8) -->
+                <!-- Two Quick Buttons: Tunda (F6) & Antrian (F8) -->
                 <div class="grid grid-cols-2 gap-2">
                     <button type="button" onclick="holdCurrentCartQuick()"
-                        class="py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-                        <span>Tunda transaksi</span>
-                        <span class="text-[10px] font-mono px-1 rounded bg-white border border-slate-200 text-slate-400">F6</span>
+                        class="pos-btn-hold py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                        <span>Tunda Transaksi</span>
+                        <span class="pos-badge-amber text-[10px] font-mono px-1.5 py-0.5 rounded">F6</span>
                     </button>
                     <button type="button" onclick="toggleHeldDrawer()"
-                        class="py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-                        <span>Transaksi tertunda <b id="btnHeldBadgeCount">{{ $heldCarts->count() }}</b></span>
-                        <span class="text-[10px] font-mono px-1 rounded bg-white border border-slate-200 text-slate-400">F8</span>
+                        class="pos-btn-queue py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                        <span>Antrian <b id="btnHeldBadgeCount" class="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px]">{{ $heldCarts->count() }}</b></span>
+                        <span class="pos-badge-blue text-[10px] font-mono px-1.5 py-0.5 rounded">F8</span>
                     </button>
                 </div>
 
                 <!-- Big BAYAR Button (F9) -->
                 <button type="button" id="btnOpenPaymentModal" onclick="openPaymentModal()" disabled
-                    class="w-full py-3 rounded-xl bg-slate-300 text-slate-500 font-black text-sm tracking-wide cursor-not-allowed transition flex items-center justify-center shadow-xs">
-                    BAYAR (F9)
+                    class="pos-pay-btn-disabled w-full py-3 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center">
+                    BAYAR SEKARANG (F9)
                 </button>
             </div>
         </div>
@@ -270,28 +813,28 @@
 <!-- ========================================== -->
 <!-- MODAL PEMBAYARAN LENGKAP (Checkout Dialog) -->
 <!-- ========================================== -->
-<div id="modalPayment" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+<div id="modalPayment" class="pos-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
         <!-- Header -->
-        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div class="pos-modal-header px-5 py-4 flex items-center justify-between">
             <div>
-                <h3 class="font-extrabold text-base text-slate-900">Pembayaran Kasir</h3>
-                <p class="text-xs text-slate-500">Pilih metode pembayaran dan masukkan nominal bayar</p>
+                <h3 class="font-extrabold text-base text-white">Pembayaran Kasir</h3>
+                <p class="text-xs text-emerald-100">Pilih metode bayar dan cek nominal kembalian</p>
             </div>
-            <button type="button" onclick="closePaymentModal()" class="text-slate-400 hover:text-slate-600 text-2xl font-bold leading-none">&times;</button>
+            <button type="button" onclick="closePaymentModal()" class="pos-close-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
         </div>
 
         <!-- Body Form -->
         <div class="p-5 overflow-y-auto space-y-4 text-xs">
             <!-- Total Info Header Card -->
-            <div class="p-3.5 bg-slate-900 text-white rounded-xl flex items-center justify-between">
+            <div class="pos-total-box p-3.5 rounded-xl flex items-center justify-between">
                 <div>
-                    <div class="text-[11px] text-slate-300">Total Tagihan:</div>
-                    <div class="text-2xl font-black font-mono" id="modalTagihanLabel">Rp 0</div>
+                    <div class="text-[11px] font-bold text-emerald-800 uppercase">Total Tagihan</div>
+                    <div class="text-2xl font-extrabold font-mono text-emerald-700" id="modalTagihanLabel">Rp 0</div>
                 </div>
                 <div class="text-right">
-                    <div class="text-[11px] text-slate-300">Jumlah Item:</div>
-                    <div class="text-sm font-bold font-mono" id="modalItemCountLabel">0 item</div>
+                    <div class="text-[11px] font-semibold text-slate-500">Jumlah Item</div>
+                    <div class="text-sm font-extrabold font-mono text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-emerald-200 mt-0.5" id="modalItemCountLabel">0 item</div>
                 </div>
             </div>
 
@@ -300,14 +843,14 @@
                 <label class="font-bold text-slate-700">Voucher / Promo:</label>
                 <div class="flex items-center gap-1.5">
                     <input type="text" id="inputVoucherCode" placeholder="Masukkan kode promo..." list="voucherSuggestions"
-                        class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs uppercase bg-white">
+                        class="pos-input-soft flex-1 px-3 py-2 rounded-lg text-xs uppercase bg-white">
                     <datalist id="voucherSuggestions">
                         @foreach($activeVouchers as $v)
                             <option value="{{ $v->code }}">{{ $v->name }}</option>
                         @endforeach
                     </datalist>
                     <button type="button" onclick="applyVoucherCode()"
-                        class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">
+                        class="pos-btn-teal px-3.5 py-2 rounded-lg font-bold transition cursor-pointer">
                         Terapkan
                     </button>
                 </div>
@@ -315,10 +858,10 @@
             </div>
 
             <!-- Diskon Manual -->
-            <div class="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
+            <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
                 <span class="font-semibold text-slate-700">Diskon Manual (Rp):</span>
                 <input type="number" id="inputDiscount" value="0" min="0" oninput="calculateTotals()"
-                    class="w-36 px-3 py-1.5 rounded-lg border border-slate-300 text-right font-mono text-xs font-bold bg-white">
+                    class="pos-input-soft pos-disc-input px-3 py-1.5 rounded-lg text-right font-mono text-xs font-bold bg-white">
             </div>
 
             <!-- Metode Bayar Selector -->
@@ -326,27 +869,27 @@
                 <label class="font-bold text-slate-700 block">Metode Pembayaran:</label>
                 <div class="grid grid-cols-3 gap-2" id="paymentMethodSelector">
                     <button type="button" onclick="selectPayMethod('cash')" data-method="cash"
-                        class="btn-method py-2 px-3 rounded-xl border border-slate-300 font-bold text-xs bg-slate-900 text-white transition">
+                        class="btn-method pos-method-btn is-active py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
                         💵 Tunai
                     </button>
                     <button type="button" onclick="selectPayMethod('qris')" data-method="qris"
-                        class="btn-method py-2 px-3 rounded-xl border border-slate-200 font-bold text-xs bg-white text-slate-700 hover:bg-slate-50 transition">
+                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
                         📱 QRIS
                     </button>
                     <button type="button" onclick="selectPayMethod('debit')" data-method="debit"
-                        class="btn-method py-2 px-3 rounded-xl border border-slate-200 font-bold text-xs bg-white text-slate-700 hover:bg-slate-50 transition">
+                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
                         💳 Kartu Debit
                     </button>
                     <button type="button" onclick="selectPayMethod('transfer')" data-method="transfer"
-                        class="btn-method py-2 px-3 rounded-xl border border-slate-200 font-bold text-xs bg-white text-slate-700 hover:bg-slate-50 transition">
+                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
                         🏦 Transfer
                     </button>
                     <button type="button" onclick="selectPayMethod('credit')" data-method="credit"
-                        class="btn-method py-2 px-3 rounded-xl border border-slate-200 font-bold text-xs bg-white text-slate-700 hover:bg-slate-50 transition">
+                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
                         ⏳ Tempo / Piutang
                     </button>
                     <button type="button" onclick="selectPayMethod('split')" data-method="split"
-                        class="btn-method py-2 px-3 rounded-xl border border-slate-200 font-bold text-xs bg-white text-slate-700 hover:bg-slate-50 transition">
+                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
                         🔀 Split (2+)
                     </button>
                 </div>
@@ -354,19 +897,19 @@
             </div>
 
             <!-- Nominal Uang Diterima -->
-            <div id="singleAmountWrapper" class="space-y-1 pt-2">
-                <div class="flex items-center justify-between">
+            <div id="singleAmountWrapper" class="space-y-1.5 pt-2">
+                <div class="flex flex-wrap items-center justify-between gap-1">
                     <label class="font-bold text-slate-700" id="labelAmountPaid">Uang Diterima (Rp):</label>
-                    <div class="flex gap-1">
-                        <button type="button" onclick="setExactAmount()" class="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600 hover:bg-slate-200">Uang Pas</button>
-                        <button type="button" onclick="addQuickCash(10000)" class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-600 hover:bg-slate-200">+10rb</button>
-                        <button type="button" onclick="addQuickCash(20000)" class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-600 hover:bg-slate-200">+20rb</button>
-                        <button type="button" onclick="addQuickCash(50000)" class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-600 hover:bg-slate-200">+50rb</button>
-                        <button type="button" onclick="addQuickCash(100000)" class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-600 hover:bg-slate-200">+100rb</button>
+                    <div class="flex flex-wrap gap-1">
+                        <button type="button" onclick="setExactAmount()" class="pos-pill-emerald px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer">Uang Pas</button>
+                        <button type="button" onclick="addQuickCash(10000)" class="pos-pill-sky px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+10rb</button>
+                        <button type="button" onclick="addQuickCash(20000)" class="pos-pill-sky px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+20rb</button>
+                        <button type="button" onclick="addQuickCash(50000)" class="pos-pill-sky px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+50rb</button>
+                        <button type="button" onclick="addQuickCash(100000)" class="pos-pill-sky px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+100rb</button>
                     </div>
                 </div>
                 <input type="number" id="inputAmountPaid" value="0" min="0" oninput="calculateTotals()"
-                    class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-mono font-black text-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    class="pos-input-pay w-full px-3 py-2.5 rounded-xl font-mono font-extrabold text-lg bg-white text-slate-900">
             </div>
 
             <!-- QRIS Dinamis Panel -->
@@ -376,10 +919,10 @@
                     <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">CRC16 Verified</span>
                 </div>
                 <div class="flex items-center gap-3">
-                    <img id="qrisQrImage" src="" alt="QRIS" class="w-24 h-24 rounded border border-blue-200 bg-white p-1 hidden">
+                    <img id="qrisQrImage" src="" alt="QRIS" class="pos-qr-img rounded border border-blue-200 bg-white p-1 hidden">
                     <div class="flex-1 min-w-0 space-y-1">
                         <div class="text-[11px] text-blue-800">Nominal terkunci pada QR:</div>
-                        <div class="font-mono font-bold text-sm text-blue-950" id="qrisAmountLabel">Rp 0</div>
+                        <div class="font-mono font-bold text-sm text-blue-900" id="qrisAmountLabel">Rp 0</div>
                         <input type="text" id="qrisDynamicPayload" readonly
                             class="w-full px-2 py-1 rounded border border-blue-200 bg-white font-mono text-[10px] text-slate-600">
                     </div>
@@ -393,20 +936,20 @@
                     <div>
                         <label class="block text-[10px] font-semibold text-amber-900 mb-0.5">Jatuh Tempo:</label>
                         <input type="date" id="inputDueDate" value="{{ now()->addDays(30)->toDateString() }}"
-                            class="w-full px-2 py-1.5 rounded-lg border border-amber-300 bg-white text-xs">
+                            class="w-full px-2 py-1.5 rounded-lg border border-amber-200 bg-white text-xs">
                     </div>
                     <div>
                         <span class="block text-[10px] font-semibold text-amber-900 mb-0.5">Sisa Tagihan Tempo:</span>
-                        <div class="font-mono font-bold text-amber-950 text-sm mt-1" id="displayBalanceDue">Rp 0</div>
+                        <div class="font-mono font-bold text-amber-900 text-sm mt-1" id="displayBalanceDue">Rp 0</div>
                     </div>
                 </div>
             </div>
 
             <!-- Split Panel -->
-            <div id="splitPanel" class="hidden p-3 rounded-xl bg-slate-100 border border-slate-300 space-y-2">
+            <div id="splitPanel" class="hidden pos-split-box p-3 rounded-xl space-y-2">
                 <div class="flex items-center justify-between">
-                    <span class="font-bold text-slate-800">Split Pembayaran</span>
-                    <button type="button" onclick="addSplitRow()" class="px-2 py-0.5 rounded bg-slate-800 text-white font-bold text-[10px]">
+                    <span class="font-bold text-indigo-700">Split Pembayaran</span>
+                    <button type="button" onclick="addSplitRow()" class="pos-btn-indigo px-2.5 py-0.5 rounded font-bold text-[10px] cursor-pointer">
                         + Tambah Metode
                     </button>
                 </div>
@@ -414,9 +957,9 @@
             </div>
 
             <!-- Kembalian Card -->
-            <div class="p-3 rounded-xl bg-slate-100 flex items-center justify-between font-mono">
-                <span class="font-sans font-bold text-slate-600">Kembalian:</span>
-                <span class="font-black text-lg text-slate-900" id="displayChangeDue">Rp 0</span>
+            <div class="pos-change-box p-3 rounded-xl flex items-center justify-between font-mono">
+                <span class="font-sans font-bold text-amber-900">Kembalian:</span>
+                <span class="font-extrabold text-lg text-amber-700" id="displayChangeDue">Rp 0</span>
             </div>
 
             <!-- Alert messages -->
@@ -425,13 +968,13 @@
         </div>
 
         <!-- Footer Submit Button -->
-        <div class="px-5 py-4 border-t border-slate-200 bg-white flex items-center justify-between gap-3">
+        <div class="px-5 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
             <button type="button" onclick="closePaymentModal()"
-                class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 transition text-xs">
+                class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100 transition text-xs cursor-pointer">
                 Kembali
             </button>
             <button type="button" id="btnConfirmPayment" onclick="submitFinalCheckout()"
-                class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black text-sm tracking-wide transition shadow-sm">
+                class="pos-pay-btn-active flex-1 py-2.5 px-4 rounded-xl font-extrabold text-sm tracking-wide transition">
                 Konfirmasi & Cetak Struk (Enter)
             </button>
         </div>
@@ -469,7 +1012,13 @@
     function updateAutoPrintUI() {
         const isAuto = localStorage.getItem('pos_auto_print') === '1';
         const txt = document.getElementById('autoPrintStatusText');
+        const btn = document.getElementById('btnToggleAutoPrint');
         if (txt) txt.innerText = isAuto ? 'ON' : 'OFF';
+        if (btn) {
+            btn.className = isAuto
+                ? 'pos-pill-sky is-on px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer'
+                : 'pos-pill-sky px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer';
+        }
     }
 
     function toggleAutoPrint() {
@@ -479,13 +1028,12 @@
     }
 
     function updateNetworkUI() {
-        const isOffline = manualOfflineMode || !navigator.onLine;
         const btnToggle = document.getElementById('btnToggleOffline');
         if (btnToggle) {
             btnToggle.innerText = manualOfflineMode ? 'Mode Offline: ON' : 'Mode Offline: OFF';
             btnToggle.className = manualOfflineMode
-                ? 'px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-100 text-amber-800 font-bold text-xs'
-                : 'px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 font-medium text-xs';
+                ? 'pos-pill-amber is-on px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer'
+                : 'px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-medium text-xs transition cursor-pointer';
         }
         refreshOfflineQueueBadge();
     }
@@ -558,20 +1106,28 @@
         const btnAll = document.getElementById('tabFilterAll');
         const btnBarcode = document.getElementById('tabFilterBarcode');
         if (mode === 'all') {
-            btnAll.className = 'px-3 py-1 rounded-full bg-slate-800 text-white font-semibold text-xs transition';
-            btnBarcode.className = 'px-3 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium text-xs transition';
+            btnAll.className = 'pos-filter-all-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
+            btnBarcode.className = 'pos-filter-idle px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
         } else {
-            btnBarcode.className = 'px-3 py-1 rounded-full bg-slate-800 text-white font-semibold text-xs transition';
-            btnAll.className = 'px-3 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium text-xs transition';
+            btnBarcode.className = 'pos-filter-barcode-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
+            btnAll.className = 'pos-filter-idle px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
         }
         filterProducts();
     }
 
-    // Dynamic JSON search (PERF-02)
     function escapeHtml(value) {
         return String(value ?? '').replace(/[&<>"']/g, function (ch) {
             return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
         });
+    }
+
+    function getDrugBadgeMeta(drugClass) {
+        const cls = String(drugClass || 'bebas').toLowerCase();
+        if (cls === 'narkotika') return { code: 'N', cls: 'pos-drug-badge-rx', title: 'Narkotika' };
+        if (cls === 'psikotropika') return { code: 'P', cls: 'pos-drug-badge-rx', title: 'Psikotropika' };
+        if (cls === 'keras' || cls === 'oot' || cls === 'prekursor') return { code: 'K', cls: 'pos-drug-badge-rx', title: 'Obat Keras / Tertentu' };
+        if (cls === 'bebas_terbatas') return { code: 'T', cls: 'pos-drug-badge-bt', title: 'Bebas Terbatas' };
+        return { code: 'B', cls: 'pos-drug-badge-otc', title: 'Obat Bebas' };
     }
 
     function renderProductCards(items) {
@@ -579,18 +1135,23 @@
         if (!grid) return;
 
         if (!items || items.length === 0) {
-            grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-400 text-xs">Tidak ada produk yang cocok dengan pencarian.</div>`;
+            grid.innerHTML = `<div class="pos-grid-empty py-12 text-center text-slate-400 text-xs">Tidak ada produk yang cocok dengan pencarian.</div>`;
             return;
         }
 
         grid.innerHTML = items.map(prod => {
-            knownProductsStock[prod.id] = parseFloat(prod.stock || 0);
-            const stockClass = prod.stock <= 0 ? 'text-rose-600' : 'text-emerald-700';
-            const stockText = Number(prod.stock || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+            const stockNum = parseFloat(prod.stock || 0);
+            knownProductsStock[prod.id] = stockNum;
+            const cardStateClass = stockNum <= 0 ? 'is-empty-stock' : (stockNum <= 10 ? 'is-low-stock' : '');
+            const stockBadgeClass = stockNum <= 0 ? 'pos-stock-empty' : (stockNum <= 10 ? 'pos-stock-low' : 'pos-stock-ok');
+            const stockLabel = stockNum <= 0
+                ? 'Stok Habis'
+                : `Stok: ${Number(stockNum).toLocaleString('id-ID', { maximumFractionDigits: 0 })} ${escapeHtml(prod.unit_code || 'PCS')}`;
             const priceText = Number(prod.sell_price || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+            const badge = getDrugBadgeMeta(prod.drug_class);
 
             return `
-                <div class="product-card bg-white border border-slate-200/90 hover:border-emerald-500 hover:shadow-sm rounded-xl p-3 flex flex-col justify-between cursor-pointer transition select-none group min-h-[110px]"
+                <div class="product-card pos-prod-card ${cardStateClass}"
                     data-id="${prod.id}"
                     data-name="${escapeHtml(prod.name)}"
                     data-code="${escapeHtml(prod.code)}"
@@ -598,21 +1159,34 @@
                     data-generic="${escapeHtml(prod.generic_name)}"
                     data-price="${prod.sell_price}"
                     data-unit="${escapeHtml(prod.unit_code || 'PCS')}"
-                    data-stock="${prod.stock}">
+                    data-stock="${stockNum}">
                     <div>
-                        <div class="font-bold text-slate-800 text-xs leading-snug line-clamp-2 group-hover:text-emerald-700">
+                        <div class="flex items-center justify-between gap-1 mb-1.5">
+                            <span class="pos-code-chip px-1.5 py-0.5 rounded text-[9px] font-mono font-bold truncate">
+                                ${escapeHtml(prod.code)}
+                            </span>
+                            <div class="flex items-center gap-1 flex-shrink-0">
+                                <span class="${badge.cls} px-1.5 py-0.5 rounded-full text-[9px] font-extrabold" title="Golongan: ${badge.title}">
+                                    ${badge.code}
+                                </span>
+                                <span class="pos-unit-chip px-1.5 py-0.5 rounded text-[9px] font-bold uppercase">
+                                    ${escapeHtml(prod.unit_code || 'PCS')}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="font-bold text-slate-800 text-xs leading-snug pos-prod-title">
                             ${escapeHtml(prod.name)}
                         </div>
-                        <div class="text-[10px] text-slate-400 font-mono mt-0.5">
-                            ${escapeHtml(prod.code)}
-                        </div>
                     </div>
-                    <div class="mt-2 pt-1 border-t border-slate-100 flex flex-col">
-                        <div class="text-[11px] font-semibold ${stockClass}">
-                            Stok: ${stockText} ${escapeHtml(prod.unit_code || 'PCS')}
+                    <div class="mt-2 pt-2 border-t border-slate-100 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="pos-stock-label ${stockBadgeClass} px-1.5 py-0.5 rounded-md text-[10px] font-bold">
+                                ${stockLabel}
+                            </span>
+                            <span class="pos-add-hint px-1.5 py-0.5 rounded text-[10px] font-bold">+ Pilih</span>
                         </div>
-                        <div class="font-extrabold text-xs text-slate-900 font-mono mt-0.5">
-                            Rp${priceText}
+                        <div class="pos-price-text font-extrabold text-sm font-mono tracking-tight">
+                            Rp ${priceText}
                         </div>
                     </div>
                 </div>
@@ -655,7 +1229,22 @@
     }
 
     const posSearchInput = document.getElementById('posSearch');
+    const clearSearchBtn = document.getElementById('btnClearPosSearch');
+
+    function syncClearButton() {
+        if (!clearSearchBtn) return;
+        clearSearchBtn.classList.toggle('hidden', posSearchInput.value.trim() === '');
+    }
+
+    function clearPosSearch() {
+        posSearchInput.value = '';
+        syncClearButton();
+        fetchProducts('', searchFilterMode).catch(() => {});
+        posSearchInput.focus({ preventScroll: true });
+    }
+
     function filterProducts() {
+        syncClearButton();
         const query = posSearchInput.value.trim();
         clearTimeout(searchDebounceTimer);
         searchDebounceTimer = setTimeout(() => {
@@ -677,6 +1266,7 @@
                     const first = items[0];
                     addToCart(first.id, first.name, parseFloat(first.sell_price || 0), first.unit_code || 'PCS', parseFloat(first.stock || 0));
                     posSearchInput.value = '';
+                    syncClearButton();
                     fetchProducts('', searchFilterMode).catch(() => {});
                 }
             } catch (err) {
@@ -704,11 +1294,17 @@
         renderCart();
     }
 
+    function stepCartQty(id, delta) {
+        const item = cart.find(i => i.id === id);
+        if (!item) return;
+        updateQty(id, item.quantity + delta);
+    }
+
     function updateQty(id, qty) {
         const item = cart.find(i => i.id === id);
         if (!item) return;
         const val = parseFloat(qty);
-        if (val <= 0) {
+        if (isNaN(val) || val <= 0) {
             removeFromCart(id);
         } else if (val > item.stock) {
             alert('Kuantitas melebihi sisa stok!');
@@ -746,35 +1342,43 @@
 
         if (cart.length === 0) {
             container.innerHTML = `
-                <div id="cartEmptyMessage" class="h-64 flex flex-col items-center justify-center text-center p-4">
-                    <div class="text-slate-500 font-semibold text-sm">Keranjang kosong</div>
-                    <div class="text-slate-400 text-xs mt-1">Tap item untuk ubah unit / harga / diskon</div>
+                <div id="cartEmptyMessage" class="h-full flex flex-col items-center justify-center text-center p-6">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mb-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path>
+                        </svg>
+                    </div>
+                    <div class="text-slate-700 font-bold text-sm">Keranjang masih kosong</div>
+                    <div class="text-slate-400 text-xs mt-1 pos-empty-hint">Klik kartu obat di sebelah kiri atau scan barcode untuk langsung masuk keranjang</div>
                 </div>
             `;
-            grandTotalLabel.innerText = 'Rp0';
+            grandTotalLabel.innerText = 'Rp 0';
             btnBayar.disabled = true;
-            btnBayar.className = 'w-full py-3.5 rounded-xl bg-slate-300 text-slate-500 font-black text-sm tracking-wide cursor-not-allowed transition flex items-center justify-center shadow-xs';
+            btnBayar.className = 'pos-pay-btn-disabled w-full py-3 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center';
+            btnBayar.innerText = 'BAYAR SEKARANG (F9)';
             window.scrollTo({ top: prevScrollY, behavior: 'instant' });
             return;
         }
 
         btnBayar.disabled = false;
-        btnBayar.className = 'w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black text-sm tracking-wide cursor-pointer transition flex items-center justify-center shadow-md';
+        btnBayar.className = 'pos-pay-btn-active w-full py-3 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center';
 
         let html = '';
         cart.forEach(item => {
             const lineTotal = item.quantity * item.price;
             html += `
-                <div class="p-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-slate-300 transition flex items-center justify-between text-xs gap-2">
+                <div class="pos-cart-item p-2.5 rounded-xl flex items-center justify-between text-xs gap-2">
                     <div class="flex-1 min-w-0">
-                        <div class="font-bold text-slate-900 truncate">${item.name}</div>
-                        <div class="text-[11px] text-slate-500 font-mono">Rp ${item.price.toLocaleString('id-ID')} / ${item.unit}</div>
+                        <div class="font-bold text-slate-900 truncate">${escapeHtml(item.name)}</div>
+                        <div class="text-[11px] text-slate-500 font-mono">Rp ${item.price.toLocaleString('id-ID')} / ${escapeHtml(item.unit)}</div>
                     </div>
-                    <div class="flex items-center space-x-2 flex-shrink-0">
+                    <div class="flex items-center space-x-1.5 flex-shrink-0">
+                        <button type="button" onclick="stepCartQty(${item.id}, -1)" class="pos-qty-btn" title="Kurangi">&minus;</button>
                         <input type="number" min="0.1" step="0.1" value="${item.quantity}" onchange="updateQty(${item.id}, this.value)"
-                            class="w-14 px-1.5 py-1 text-center font-mono font-bold rounded-lg border border-slate-300 text-xs bg-slate-50">
-                        <span class="w-20 text-right font-mono font-extrabold text-slate-900">Rp ${lineTotal.toLocaleString('id-ID')}</span>
-                        <button type="button" onclick="removeFromCart(${item.id})" class="text-slate-400 hover:text-rose-600 px-1 font-bold text-sm">&times;</button>
+                            class="w-12 px-1 py-1 text-center font-mono font-bold rounded-lg border border-slate-300 text-xs bg-slate-50">
+                        <button type="button" onclick="stepCartQty(${item.id}, 1)" class="pos-qty-btn" title="Tambah">+</button>
+                        <span class="w-20 text-right font-mono font-extrabold text-emerald-700">Rp ${lineTotal.toLocaleString('id-ID')}</span>
+                        <button type="button" onclick="removeFromCart(${item.id})" class="text-slate-400 hover:text-rose-600 px-1 font-bold text-base leading-none cursor-pointer" title="Hapus">&times;</button>
                     </div>
                 </div>
             `;
@@ -803,10 +1407,13 @@
         const grandTotal = getCurrentGrandTotal();
         const method = document.getElementById('selectPaymentMethod').value;
 
-        // Big Cart Display
         document.getElementById('displayGrandTotal').innerText = 'Rp ' + grandTotal.toLocaleString('id-ID');
 
-        // Modal Display
+        const btnBayar = document.getElementById('btnOpenPaymentModal');
+        if (btnBayar && !btnBayar.disabled) {
+            btnBayar.innerText = `BAYAR SEKARANG — Rp ${grandTotal.toLocaleString('id-ID')} (F9)`;
+        }
+
         const modalTagihan = document.getElementById('modalTagihanLabel');
         if (modalTagihan) modalTagihan.innerText = 'Rp ' + grandTotal.toLocaleString('id-ID');
         const modalItemCount = document.getElementById('modalItemCountLabel');
@@ -852,12 +1459,11 @@
     function selectPayMethod(method) {
         document.getElementById('selectPaymentMethod').value = method;
 
-        // Visual Active Button
         document.querySelectorAll('#paymentMethodSelector .btn-method').forEach(btn => {
             if (btn.dataset.method === method) {
-                btn.className = 'btn-method py-2 px-3 rounded-xl border border-slate-300 font-bold text-xs bg-slate-900 text-white transition';
+                btn.className = 'btn-method pos-method-btn is-active py-2 px-3 rounded-xl font-bold text-xs cursor-pointer';
             } else {
-                btn.className = 'btn-method py-2 px-3 rounded-xl border border-slate-200 font-bold text-xs bg-white text-slate-700 hover:bg-slate-50 transition';
+                btn.className = 'btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer';
             }
         });
 
@@ -927,7 +1533,7 @@
         container.innerHTML = splitRows.map((row, idx) => `
             <div class="flex items-center gap-2">
                 <select onchange="splitRows[${idx}].method = this.value"
-                    class="w-32 px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+                    class="pos-split-select px-2 py-1 rounded-lg pos-input-soft bg-white text-xs font-semibold">
                     <option value="cash" ${row.method === 'cash' ? 'selected' : ''}>Tunai</option>
                     <option value="qris" ${row.method === 'qris' ? 'selected' : ''}>QRIS</option>
                     <option value="transfer" ${row.method === 'transfer' ? 'selected' : ''}>Transfer</option>
@@ -935,7 +1541,7 @@
                 </select>
                 <input type="number" value="${row.amount}" min="0"
                     oninput="splitRows[${idx}].amount = parseFloat(this.value) || 0; calculateTotals();"
-                    class="flex-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs text-right font-bold">
+                    class="flex-1 px-2.5 py-1 rounded-lg pos-input-soft bg-white font-mono text-xs text-right font-bold">
                 ${splitRows.length > 1 ? `<button type="button" onclick="removeSplitRow(${idx})" class="px-2 py-1 text-rose-600 font-bold">&times;</button>` : ''}
             </div>
         `).join('');
@@ -1080,16 +1686,24 @@
 
     function updateDomStocks(soldCart) {
         soldCart.forEach(item => {
+            const nextKnown = Math.max(0, (parseFloat(knownProductsStock[item.id] ?? item.stock) || 0) - item.quantity);
+            knownProductsStock[item.id] = nextKnown;
+
             const card = document.querySelector(`.product-card[data-id="${item.id}"]`);
             if (card) {
-                const cur = parseFloat(card.dataset.stock) || 0;
-                const next = Math.max(0, cur - item.quantity);
-                card.dataset.stock = next;
+                card.dataset.stock = nextKnown;
+                card.classList.remove('is-empty-stock', 'is-low-stock');
+                if (nextKnown <= 0) card.classList.add('is-empty-stock');
+                else if (nextKnown <= 10) card.classList.add('is-low-stock');
+
                 const unit = card.dataset.unit || 'PCS';
-                const stockLabel = card.querySelector('.mt-2 div:first-child');
+                const stockLabel = card.querySelector('.pos-stock-label');
                 if (stockLabel) {
-                    stockLabel.innerText = `Stok: ${next.toLocaleString('id-ID')} ${unit}`;
-                    if (next <= 0) stockLabel.className = 'text-[11px] font-semibold text-rose-600';
+                    stockLabel.innerText = nextKnown <= 0
+                        ? 'Stok Habis'
+                        : `Stok: ${nextKnown.toLocaleString('id-ID', { maximumFractionDigits: 0 })} ${unit}`;
+                    stockLabel.className = 'pos-stock-label px-1.5 py-0.5 rounded-md text-[10px] font-bold ' +
+                        (nextKnown <= 0 ? 'pos-stock-empty' : (nextKnown <= 10 ? 'pos-stock-low' : 'pos-stock-ok'));
                 }
             }
         });
@@ -1123,6 +1737,7 @@
         document.getElementById('modalReceiptSuccess').classList.add('hidden');
         document.getElementById('receiptPrintFrame').src = 'about:blank';
         posSearchInput.value = '';
+        syncClearButton();
         posSearchInput.focus({ preventScroll: true });
     }
 
@@ -1206,11 +1821,11 @@
             card.dataset.heldId = hc.id;
             card.innerHTML = `
                 <div class="min-w-0">
-                    <div class="font-bold text-slate-900 truncate">${hc.label}</div>
-                    <div class="text-[11px] text-slate-500">${hc.items.length} item • Est Rp ${Number(hc.total_estimate).toLocaleString('id-ID')}</div>
+                    <div class="font-bold text-slate-900 truncate">${escapeHtml(hc.label)}</div>
+                    <div class="text-[11px] text-slate-500">${hc.items.length} item &bull; Est Rp ${Number(hc.total_estimate).toLocaleString('id-ID')}</div>
                 </div>
                 <div class="flex items-center gap-1">
-                    <button type="button" class="btn-load-held px-2.5 py-1 rounded bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800">Muat</button>
+                    <button type="button" class="btn-load-held pos-btn-emerald px-2.5 py-1 rounded font-semibold text-xs transition cursor-pointer">Muat</button>
                     <button type="button" onclick="deleteHeldCart(${hc.id})" class="px-2 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs">Hapus</button>
                 </div>
             `;
@@ -1265,7 +1880,7 @@
     }
 
     function refreshProductList() {
-        window.location.reload();
+        fetchProducts(posSearchInput.value.trim(), searchFilterMode).catch(() => {});
     }
 
     function showShortcutGuide() {

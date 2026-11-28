@@ -45,7 +45,8 @@ class SalesController extends Controller
 
     public function pos(Request $request): View
     {
-        $branchId = TenantContext::getBranchId();
+        $activeBranch = TenantContext::getBranch();
+        $branchId = $activeBranch->id ?? TenantContext::getBranchId();
         $user = auth()->user();
 
         // Check active shift
@@ -80,6 +81,7 @@ class SalesController extends Controller
         $qrisStatic = PharmacySetting::getValue($tenantId, 'qris_static_payload', $branchId, '');
 
         return view('modules.sales.pos', compact(
+            'activeBranch',
             'activeShift',
             'products',
             'customers',
@@ -107,6 +109,7 @@ class SalesController extends Controller
                     'code' => $prod->code,
                     'barcode' => $prod->barcode ?? '',
                     'generic_name' => $prod->generic_name ?? '',
+                    'drug_class' => $prod->drug_class ?? 'bebas',
                     'sell_price' => (float) $prod->sell_price,
                     'unit_code' => $prod->baseUnit->code ?? 'PCS',
                     'stock' => (float) ($prod->getAttribute('branch_stock') ?? 0),
@@ -127,7 +130,7 @@ class SalesController extends Controller
     protected function posProductQuery(int $branchId, string $search = '', string $mode = 'all'): Builder
     {
         $builder = Product::query()
-            ->select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'generic_name', 'sell_price'])
+            ->select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'generic_name', 'drug_class', 'sell_price'])
             ->with(['baseUnit:id,code'])
             ->withSum([
                 'batches as branch_stock' => fn ($bq) => $bq
