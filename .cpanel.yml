@@ -1,0 +1,7 @@
+---
+deployment:
+  tasks:
+    - cd /home/trisnait/hutama.trisnait.com && mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache storage/logs bootstrap/cache && chmod -R 775 storage bootstrap/cache
+    - cd /home/trisnait/hutama.trisnait.com && PHP_BIN=$([ -x /opt/cpanel/ea-php83/root/usr/bin/php ] && echo /opt/cpanel/ea-php83/root/usr/bin/php || command -v php) && COMPOSER_BIN=$(command -v composer || ([ -f /opt/cpanel/composer/bin/composer ] && echo /opt/cpanel/composer/bin/composer) || ([ -f /home/trisnait/composer.phar ] && echo /home/trisnait/composer.phar)) && [ -n "$COMPOSER_BIN" ] && $PHP_BIN $COMPOSER_BIN install --no-dev --optimize-autoloader --no-interaction
+    - cd /home/trisnait/hutama.trisnait.com && PHP_BIN=$([ -x /opt/cpanel/ea-php83/root/usr/bin/php ] && echo /opt/cpanel/ea-php83/root/usr/bin/php || command -v php) && ([ -e public/storage ] || $PHP_BIN artisan storage:link || true)
+    - cd /home/trisnait/hutama.trisnait.com && PHP_BIN=$([ -x /opt/cpanel/ea-php83/root/usr/bin/php ] && echo /opt/cpanel/ea-php83/root/usr/bin/php || command -v php) && if [ -f .env ]; then $PHP_BIN artisan migrate --force && $PHP_BIN artisan optimize:clear && $PHP_BIN artisan config:cache && $PHP_BIN artisan route:cache && $PHP_BIN artisan view:cache; fi
