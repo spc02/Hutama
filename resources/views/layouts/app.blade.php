@@ -774,7 +774,7 @@
             </header>
 
             <!-- Dynamic Body Content -->
-            <main class="flex-1 {{ request()->routeIs('sales.pos') ? 'overflow-hidden p-3 sm:p-3 lg:p-3' : 'overflow-y-auto p-4 sm:p-6 lg:p-7' }}">
+            <main class="flex-1 min-h-0 {{ request()->routeIs('sales.pos') ? 'flex flex-col overflow-hidden p-2.5' : 'overflow-y-auto p-4 sm:p-6 lg:p-7' }}">
                 <!-- Toast Notifications -->
                 @if(session('success'))
                     <div x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 5000)"

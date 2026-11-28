@@ -425,6 +425,38 @@
         outline: none;
         box-shadow: none;
     }
+    .pos-root {
+        flex: 1 1 0%;
+        min-height: 0;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        overflow-y: auto;
+    }
+    .pos-main-grid {
+        flex: 1 1 0%;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+    }
+    .pos-pay-btn-disabled {
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        color: #64748b;
+        cursor: not-allowed;
+    }
+    @media (min-width: 1024px) {
+        .pos-root {
+            overflow: hidden;
+        }
+        .pos-main-grid {
+            grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+            grid-template-rows: minmax(0, 1fr);
+            overflow: hidden;
+        }
+    }
 </style>
 
 @php
@@ -433,9 +465,9 @@
     $userRoleLabel = auth()->user()->roles->first()?->name ?? 'Kasir';
 @endphp
 
-<div class="h-full flex flex-col space-y-2.5 overflow-hidden font-sans select-none">
+<div class="pos-root font-sans select-none">
     <!-- Top Action / Info Bar -->
-    <div class="pos-topbar px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
+    <div class="pos-topbar px-3.5 py-2 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 flex-shrink-0">
         <!-- Left: Brand, Branch Pill, User Badge & Navigation -->
         <div class="flex flex-wrap items-center gap-3">
             <div class="flex items-center gap-2.5">
@@ -540,9 +572,9 @@
     @include('modules.sales.partials.held-drawer')
 
     <!-- Main Two Column Layout: Left (Catalog/Search) + Right (Cart & Checkout) -->
-    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0 overflow-hidden">
-        <!-- Left: Search + Product Cards Grid (7 Cols) -->
-        <div class="lg:col-span-7 flex flex-col min-h-0 space-y-2.5 overflow-hidden">
+    <div class="pos-main-grid">
+        <!-- Left: Search + Product Cards Grid (7fr) -->
+        <div class="flex flex-col min-h-0 gap-2 overflow-hidden">
             <!-- Big Search Input Bar -->
             <div class="pos-search-shell rounded-2xl px-3.5 py-2 flex items-center gap-2.5 flex-shrink-0">
                 <svg class="w-5 h-5 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -650,10 +682,10 @@
             </div>
         </div>
 
-        <!-- Right: Cart (Keranjang) & Bayar (5 Cols) -->
-        <div class="lg:col-span-5 pos-cart-panel rounded-2xl flex flex-col min-h-0 overflow-hidden h-full">
+        <!-- Right: Cart (Keranjang) & Bayar (5fr) -->
+        <div class="pos-cart-panel rounded-2xl flex flex-col min-h-0 overflow-hidden h-full">
             <!-- Cart Header -->
-            <div class="pos-cart-header px-4 py-3 flex items-center justify-between flex-shrink-0">
+            <div class="pos-cart-header px-4 py-2 flex items-center justify-between flex-shrink-0">
                 <div class="flex items-center gap-2">
                     <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
@@ -672,7 +704,7 @@
             </div>
 
             <!-- Customer / Patient Selector Bar -->
-            <div class="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50 space-y-2 flex-shrink-0">
+            <div class="px-3 py-2 border-b border-slate-100 bg-slate-50 space-y-1.5 flex-shrink-0">
                 <div class="pos-select-box rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 flex-1 min-w-0">
                         <svg class="w-4 h-4 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -709,10 +741,10 @@
             </div>
 
             <!-- Cart Items Container -->
-            <div class="flex-1 overflow-y-auto p-3 space-y-2 pos-cart-list min-h-0" id="cartContainer">
-                <div id="cartEmptyMessage" class="h-full flex flex-col items-center justify-center text-center p-6">
-                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mb-3">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="flex-1 overflow-y-auto p-2.5 space-y-2 pos-cart-list min-h-0" id="cartContainer">
+                <div id="cartEmptyMessage" class="h-full flex flex-col items-center justify-center text-center p-4">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mb-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path>
                         </svg>
                     </div>
@@ -722,13 +754,13 @@
             </div>
 
             <!-- Footer: Total & Action Buttons -->
-            <div class="p-3.5 border-t border-slate-200 bg-white space-y-2.5 flex-shrink-0">
-                <div class="pos-total-box rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+            <div class="p-3 border-t border-slate-200 bg-white space-y-2 flex-shrink-0">
+                <div class="pos-total-box rounded-xl px-3 py-2 flex items-center justify-between">
                     <div>
                         <span class="text-[10px] font-extrabold text-emerald-700 tracking-wider uppercase block">TOTAL TAGIHAN</span>
                         <span class="text-[11px] text-slate-500 font-medium">Siap diproses kasir</span>
                     </div>
-                    <span class="text-3xl font-extrabold text-emerald-700 font-mono tracking-tight" id="displayGrandTotal">
+                    <span class="text-2xl font-extrabold text-emerald-700 font-mono tracking-tight" id="displayGrandTotal">
                         Rp 0
                     </span>
                 </div>
@@ -736,12 +768,12 @@
                 <!-- Two Quick Buttons: Tunda (F6) & Antrian (F8) -->
                 <div class="grid grid-cols-2 gap-2">
                     <button type="button" onclick="holdCurrentCartQuick()"
-                        class="pos-btn-neutral py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                        class="pos-btn-neutral py-1.5 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
                         <span>Tunda Transaksi</span>
                         <span class="pos-kbd-chip text-[10px] font-mono px-1.5 py-0.5 rounded">F6</span>
                     </button>
                     <button type="button" onclick="toggleHeldDrawer()"
-                        class="pos-btn-neutral py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                        class="pos-btn-neutral py-1.5 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
                         <span>Antrian <b id="btnHeldBadgeCount" class="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px]">{{ $heldCarts->count() }}</b></span>
                         <span class="pos-kbd-chip text-[10px] font-mono px-1.5 py-0.5 rounded">F8</span>
                     </button>
@@ -749,7 +781,7 @@
 
                 <!-- Big BAYAR Button (F9) -->
                 <button type="button" id="btnOpenPaymentModal" onclick="openPaymentModal()" disabled
-                    class="pos-pay-btn-disabled w-full py-3 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center">
+                    class="pos-pay-btn-disabled w-full py-2.5 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center">
                     BAYAR SEKARANG (F9)
                 </button>
             </div>
@@ -1289,9 +1321,9 @@
 
         if (cart.length === 0) {
             container.innerHTML = `
-                <div id="cartEmptyMessage" class="h-full flex flex-col items-center justify-center text-center p-6">
-                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mb-3">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div id="cartEmptyMessage" class="h-full flex flex-col items-center justify-center text-center p-4">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mb-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path>
                         </svg>
                     </div>
@@ -1301,14 +1333,14 @@
             `;
             grandTotalLabel.innerText = 'Rp 0';
             btnBayar.disabled = true;
-            btnBayar.className = 'pos-pay-btn-disabled w-full py-3 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center';
+            btnBayar.className = 'pos-pay-btn-disabled w-full py-2.5 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center';
             btnBayar.innerText = 'BAYAR SEKARANG (F9)';
             window.scrollTo({ top: prevScrollY, behavior: 'instant' });
             return;
         }
 
         btnBayar.disabled = false;
-        btnBayar.className = 'pos-pay-btn-active w-full py-3 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center';
+        btnBayar.className = 'pos-pay-btn-active w-full py-2.5 rounded-xl font-extrabold text-sm tracking-wide transition flex items-center justify-center';
 
         let html = '';
         cart.forEach(item => {
