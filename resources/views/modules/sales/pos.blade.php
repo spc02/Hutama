@@ -5,29 +5,6 @@
 @section('content')
 <style>
     /* Palette: Midnight Slate (#0f172a) + Pharmacy Emerald (#059669) + Warm Amber (#d97706) */
-    .pos-topbar {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        box-shadow: 0 2px 8px -3px rgba(15, 23, 42, 0.06);
-    }
-    .pos-brand-badge {
-        background: #059669;
-        color: #ffffff;
-        box-shadow: 0 4px 10px -2px rgba(5, 150, 105, 0.3);
-    }
-    .pos-branch-pill {
-        background: #ecfdf5;
-        color: #065f46;
-        border: 1px solid #a7f3d0;
-    }
-    .pos-user-pill {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-    }
-    .pos-user-avatar {
-        background: #0f172a;
-        color: #ffffff;
-    }
     .pos-btn-neutral {
         background: #ffffff;
         border: 1px solid #e2e8f0;
@@ -37,15 +14,6 @@
         background: #f8fafc;
         border-color: #cbd5e1;
         color: #0f172a;
-    }
-    .pos-btn-danger-soft {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        color: #be123c;
-    }
-    .pos-btn-danger-soft:hover {
-        background: #fff1f2;
-        border-color: #fecdd3;
     }
     .pos-btn-slate {
         background: #0f172a;
@@ -342,18 +310,7 @@
     }
 
     /* Dark mode harmony */
-    html.dark .pos-topbar {
-        background: #1e293b !important;
-        border-color: #334155 !important;
-    }
-    html.dark .pos-branch-pill {
-        background: #064e3b;
-        color: #a7f3d0;
-        border-color: #047857;
-    }
-    html.dark .pos-user-pill,
-    html.dark .pos-btn-neutral,
-    html.dark .pos-btn-danger-soft {
+    html.dark .pos-btn-neutral {
         background: #0f172a !important;
         border-color: #334155 !important;
         color: #e2e8f0 !important;
@@ -459,105 +416,7 @@
     }
 </style>
 
-@php
-    $branchLabel = $activeBranch?->name ?? auth()->user()->currentBranch?->name ?? 'Cabang Aktif';
-    $branchCode = $activeBranch?->code ?? auth()->user()->currentBranch?->code ?? '';
-    $userRoleLabel = auth()->user()->roles->first()?->name ?? 'Kasir';
-@endphp
-
 <div class="pos-root font-sans select-none">
-    <!-- Top Action / Info Bar -->
-    <div class="pos-topbar px-3.5 py-2 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 flex-shrink-0">
-        <!-- Left: Brand, Branch Pill, User Badge & Navigation -->
-        <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-2.5">
-                <div class="pos-brand-badge w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm tracking-tight">
-                    Rx
-                </div>
-                <div class="leading-tight">
-                    <div class="flex items-center gap-2">
-                        <span class="text-sm font-extrabold text-slate-900 tracking-tight">POS Kasir</span>
-                        <span class="pos-branch-pill px-2 py-0.5 rounded-full text-[10px] font-bold">
-                            {{ $branchLabel }}{{ $branchCode ? " ({$branchCode})" : '' }}
-                        </span>
-                    </div>
-                    <div class="text-[10px] text-slate-500 font-medium">
-                        Apotek Hutama &bull; <span id="posClock">{{ now()->format('d M Y, H:i') }}</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- User Badge -->
-            <div class="pos-user-pill flex items-center gap-2 px-2.5 py-1 rounded-xl">
-                <div class="pos-user-avatar w-6 h-6 rounded-full flex items-center justify-center font-bold text-[11px] uppercase">
-                    {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
-                </div>
-                <div class="leading-tight">
-                    <div class="text-xs font-bold text-slate-800">{{ auth()->user()->name }}</div>
-                    <div class="text-[10px] text-emerald-700 font-semibold">{{ $userRoleLabel }}</div>
-                </div>
-            </div>
-
-            <!-- Navigation Buttons -->
-            <div class="flex items-center gap-1.5">
-                <button type="button" onclick="showShortcutGuide()"
-                    class="pos-btn-neutral px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer">
-                    Pintasan (F1)
-                </button>
-                <a href="{{ route('sales.index') }}"
-                    class="pos-btn-neutral px-2.5 py-1 rounded-lg text-xs font-semibold transition">
-                    Riwayat Transaksi
-                </a>
-                <a href="{{ route('dashboard') }}"
-                    class="pos-btn-neutral px-2.5 py-1 rounded-lg text-xs font-semibold transition">
-                    Beranda
-                </a>
-            </div>
-        </div>
-
-        <!-- Right: Statuses & Quick Controls -->
-        <div class="flex flex-wrap items-center gap-1.5 text-xs">
-            <span class="pos-pill-emerald inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>{{ $products->count() }} item siap</span>
-            </span>
-
-            <!-- Mode Offline Toggle -->
-            <button type="button" id="btnToggleOffline" onclick="toggleOfflineMode()"
-                class="pos-btn-neutral px-2.5 py-1 rounded-lg font-medium text-xs transition cursor-pointer">
-                Mode Offline: OFF
-            </button>
-
-            <!-- Cetak Struk Switch -->
-            <button type="button" id="btnToggleAutoPrint" onclick="toggleAutoPrint()"
-                class="pos-btn-neutral px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
-                Auto Cetak Struk: <span id="autoPrintStatusText">OFF</span>
-            </button>
-
-            <!-- Action buttons: Refresh, Antrian -->
-            <button type="button" onclick="refreshProductList()"
-                class="pos-btn-neutral px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
-                Segarkan
-            </button>
-            <button type="button" onclick="toggleHeldDrawer()"
-                class="pos-btn-neutral px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
-                Antrian (<span id="heldCartCountBadge">{{ $heldCarts->count() }}</span>)
-            </button>
-
-            @if(!$activeShift)
-                <a href="{{ route('shifts.open.form') }}"
-                    class="pos-btn-emerald px-3 py-1 rounded-lg font-bold text-xs shadow-xs transition">
-                    + Buka Shift
-                </a>
-            @else
-                <a href="{{ route('shifts.close.form', $activeShift->id) }}"
-                    class="pos-btn-danger-soft px-2.5 py-1 rounded-lg font-semibold text-xs transition">
-                    Tutup Shift
-                </a>
-            @endif
-        </div>
-    </div>
-
     <!-- Hidden sync alert when offline queue exists -->
     <div id="offlineSyncBanner" class="hidden pos-pill-amber px-4 py-2 rounded-xl flex items-center justify-between text-xs shadow-xs">
         <div class="flex items-center gap-2">
@@ -1812,8 +1671,10 @@
             list.prepend(card);
 
             const totalHeld = document.querySelectorAll('.held-cart-card').length;
-            document.getElementById('heldCartCountBadge').innerText = totalHeld;
-            document.getElementById('btnHeldBadgeCount').innerText = totalHeld;
+            const topHeldBadge = document.getElementById('heldCartCountBadge');
+            if (topHeldBadge) topHeldBadge.innerText = totalHeld;
+            const btnHeldBadge = document.getElementById('btnHeldBadgeCount');
+            if (btnHeldBadge) btnHeldBadge.innerText = totalHeld;
             document.getElementById('heldCustomerLabel').value = '';
             clearCart();
         } catch (e) {
@@ -1850,8 +1711,10 @@
                 const card = document.querySelector(`.held-cart-card[data-held-id="${id}"]`);
                 if (card) card.remove();
                 const totalHeld = document.querySelectorAll('.held-cart-card').length;
-                document.getElementById('heldCartCountBadge').innerText = totalHeld;
-                document.getElementById('btnHeldBadgeCount').innerText = totalHeld;
+                const topHeldBadge = document.getElementById('heldCartCountBadge');
+                if (topHeldBadge) topHeldBadge.innerText = totalHeld;
+                const btnHeldBadge = document.getElementById('btnHeldBadgeCount');
+                if (btnHeldBadge) btnHeldBadge.innerText = totalHeld;
             }
         } catch (e) {
             alert('Gagal menghapus keranjang tertunda.');

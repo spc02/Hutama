@@ -13,6 +13,12 @@
             } catch (e) {}
         })();
     </script>
+    @if(file_exists(public_path('build/assets/instrument-sans-400-normal-DRC__1Mx.woff2')))
+        <link rel="preload" as="font" type="font/woff2" href="{{ asset('build/assets/instrument-sans-400-normal-DRC__1Mx.woff2') }}" crossorigin>
+    @endif
+    @if(file_exists(public_path('build/assets/instrument-sans-600-normal-B7fBEWYG.woff2')))
+        <link rel="preload" as="font" type="font/woff2" href="{{ asset('build/assets/instrument-sans-600-normal-B7fBEWYG.woff2') }}" crossorigin>
+    @endif
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         [x-cloak] { display: none !important; }
@@ -181,6 +187,7 @@
             event.preventDefault();
             sidebarCollapsed = !sidebarCollapsed;
         }
+        @if(!request()->routeIs('sales.pos'))
         if (event.key === 'F1') {
             event.preventDefault();
             shortcutModal = !shortcutModal;
@@ -188,6 +195,7 @@
         if (event.key === 'F2') {
             window.location.href = '{{ route('sales.pos') }}';
         }
+        @endif
         if (event.key === 'Escape') {
             commandPalette = false;
             shortcutModal = false;
@@ -199,9 +207,8 @@
         
         <!-- Desktop Sidebar (Collapsible) -->
         <aside x-show="!sidebarCollapsed"
-               x-cloak
                :style="sidebarCollapsed ? 'display: none !important;' : ''"
-               class="hidden md:flex w-72 h-screen bg-slate-950 text-slate-300 flex-col flex-shrink-0 border-r border-slate-800/80 select-none z-30 transition-all duration-200">
+               class="hidden md:flex w-72 h-screen bg-slate-950 text-slate-300 flex-col flex-shrink-0 border-r border-slate-800/80 select-none z-30">
             
             <div class="w-72 flex flex-col h-full flex-shrink-0">
                 <!-- 1. Brand Logo Header -->
