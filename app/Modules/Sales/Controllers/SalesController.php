@@ -76,7 +76,7 @@ class SalesController extends Controller
 
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $heldCarts = HeldCart::where('branch_id', $branchId)->latest()->get();
-        $activeVouchers = Voucher::where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'discount_type', 'discount_value', 'min_purchase', 'max_discount', 'max_usage', 'usage_count', 'valid_from', 'valid_until', 'is_active']);
+        $activeVouchers = Voucher::where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']);
         $qrisStatic = PharmacySetting::getValue($tenantId, 'qris_static_payload', $branchId, '');
 
         return view('modules.sales.pos', compact(
