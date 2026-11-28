@@ -13,6 +13,7 @@
 /.vscode
 /.zed
 /auth.json
+/deploy-cpanel
 /node_modules
 /public/fonts-manifest.dev.json
 /public/hot
