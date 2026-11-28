@@ -1,5 +1,6 @@
     <!-- Command Palette Dialog (Ctrl + K) -->
-    <div x-show="commandPalette" x-cloak class="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6 md:p-20 bg-slate-900/60 backdrop-blur-xs flex items-start justify-center">
+    <template x-if="commandPalette">
+    <div class="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6 md:p-20 bg-slate-900/60 flex items-start justify-center">
         <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden transform transition-all"
             @click.away="commandPalette = false">
             <div class="relative border-b border-slate-200">
@@ -35,3 +36,4 @@
             </div>
         </div>
     </div>
+    </template>

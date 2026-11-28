@@ -16,12 +16,19 @@
     @if(file_exists(public_path('build/assets/instrument-sans-400-normal-DRC__1Mx.woff2')))
         <link rel="preload" as="font" type="font/woff2" href="{{ asset('build/assets/instrument-sans-400-normal-DRC__1Mx.woff2') }}" crossorigin>
     @endif
+    @if(file_exists(public_path('build/assets/instrument-sans-500-normal-Dk9ku72i.woff2')))
+        <link rel="preload" as="font" type="font/woff2" href="{{ asset('build/assets/instrument-sans-500-normal-Dk9ku72i.woff2') }}" crossorigin>
+    @endif
     @if(file_exists(public_path('build/assets/instrument-sans-600-normal-B7fBEWYG.woff2')))
         <link rel="preload" as="font" type="font/woff2" href="{{ asset('build/assets/instrument-sans-600-normal-B7fBEWYG.woff2') }}" crossorigin>
+    @endif
+    @if(file_exists(public_path('build/assets/app-BB0y99bO.css')))
+        <link rel="preload" as="style" href="{{ asset('build/assets/app-BB0y99bO.css') }}">
     @endif
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         [x-cloak] { display: none !important; }
+        .sidebar-scroll { contain: layout style; }
         .sidebar-scroll::-webkit-scrollbar { width: 4px; }
         .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
         .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.2); border-radius: 4px; }
@@ -207,7 +214,8 @@
         
         <!-- Desktop Sidebar (Collapsible) -->
         <aside x-show="!sidebarCollapsed"
-               :style="sidebarCollapsed ? 'display: none !important;' : ''"
+               style="width: 288px; min-width: 288px;"
+               :style="sidebarCollapsed ? 'display: none !important;' : 'width: 288px; min-width: 288px;'"
                class="hidden md:flex w-72 h-screen bg-slate-950 text-slate-300 flex-col flex-shrink-0 border-r border-slate-800/80 select-none z-30">
             
             <div class="w-72 flex flex-col h-full flex-shrink-0">
@@ -237,7 +245,7 @@
                     <div class="flex items-center justify-between text-[11px]">
                         <span class="text-slate-400 font-medium">Cabang Aktif:</span>
                         <span class="flex items-center text-emerald-400 font-semibold font-mono text-[10px]">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-pulse"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>
                             ONLINE
                         </span>
                     </div>
@@ -621,7 +629,7 @@
                         <div class="min-w-0 flex-1">
                             <div class="font-bold text-white text-xs truncate leading-snug">{{ auth()->user()->name }}</div>
                             <div class="text-[10px] text-slate-400 truncate flex items-center mt-0.5">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 flex-shrink-0 animate-pulse"></span>
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 flex-shrink-0"></span>
                                 <span>{{ auth()->user()->is_super_admin ? 'Super Admin' : (auth()->user()->roles->first()?->name ?? 'Kasir') }}</span>
                             </div>
                         </div>
@@ -639,7 +647,7 @@
 
         <!-- Mobile Drawer Sidebar (Only on small screens when triggered) -->
         <div x-show="mobileSidebar" x-cloak class="fixed inset-0 z-50 md:hidden flex" @click.away="mobileSidebar = false">
-            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" @click="mobileSidebar = false"></div>
+            <div class="fixed inset-0 bg-slate-900/60" @click="mobileSidebar = false"></div>
             <div class="relative w-72 max-w-[85%] h-full bg-slate-950 text-slate-300 flex flex-col z-10 shadow-2xl">
                 <!-- Mobile Logo Header -->
                 <div class="h-14 px-4 flex items-center justify-between border-b border-slate-800 bg-slate-950">

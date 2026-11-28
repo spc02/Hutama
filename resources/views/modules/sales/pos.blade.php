@@ -60,6 +60,7 @@
         min-height: 122px;
         cursor: pointer;
         user-select: none;
+        contain: layout style;
         transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
     }
     .pos-prod-card:hover {
@@ -199,8 +200,7 @@
         color: #ffffff;
     }
     .pos-modal-backdrop {
-        background: rgba(15, 23, 42, 0.65);
-        backdrop-filter: blur(4px);
+        background: rgba(15, 23, 42, 0.68);
     }
     .pos-pill-amber {
         background: #fffbeb;
@@ -351,6 +351,7 @@
     }
     .pos-prod-grid {
         align-content: start;
+        contain: layout style;
     }
     .pos-prod-title {
         display: -webkit-box;

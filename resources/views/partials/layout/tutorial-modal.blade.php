@@ -1,5 +1,6 @@
     <!-- Interactive Guided Product Tour Modal (All Modules Step-by-Step) -->
-    <div x-show="tutorialModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto p-3 sm:p-6 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center">
+    <template x-if="tutorialModal">
+    <div class="fixed inset-0 z-50 overflow-y-auto p-3 sm:p-6 bg-slate-950/75 flex items-center justify-center">
         <div @click.stop class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden transform transition-all flex flex-col max-h-[92vh] my-auto relative">
             
             <!-- Progress Bar Atas -->
@@ -448,3 +449,4 @@
 
         </div>
     </div>
+    </template>

@@ -1,5 +1,6 @@
     <!-- Keyboard Shortcuts Modal (F1) -->
-    <div x-show="shortcutModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6 md:p-20 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center">
+    <template x-if="shortcutModal">
+    <div class="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6 md:p-20 bg-slate-900/60 flex items-center justify-center">
         <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden transform transition-all"
             @click.away="shortcutModal = false">
             <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -48,3 +49,4 @@
             </div>
         </div>
     </div>
+    </template>
