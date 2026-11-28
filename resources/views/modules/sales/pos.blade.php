@@ -4,15 +4,16 @@
 
 @section('content')
 <style>
+    /* Palette: Midnight Slate (#0f172a) + Pharmacy Emerald (#059669) + Warm Amber (#d97706) */
     .pos-topbar {
-        background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 55%, #eff6ff 100%);
-        border: 1px solid #d1fae5;
-        box-shadow: 0 2px 10px -3px rgba(15, 23, 42, 0.06);
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 8px -3px rgba(15, 23, 42, 0.06);
     }
     .pos-brand-badge {
-        background: linear-gradient(135deg, #059669 0%, #0d9488 55%, #0284c7 100%);
+        background: #059669;
         color: #ffffff;
-        box-shadow: 0 4px 12px -2px rgba(5, 150, 105, 0.35);
+        box-shadow: 0 4px 10px -2px rgba(5, 150, 105, 0.3);
     }
     .pos-branch-pill {
         background: #ecfdf5;
@@ -20,47 +21,69 @@
         border: 1px solid #a7f3d0;
     }
     .pos-user-pill {
-        background: #eff6ff;
-        border: 1px solid #bfdbfe;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
     }
     .pos-user-avatar {
-        background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+        background: #0f172a;
         color: #ffffff;
+    }
+    .pos-btn-neutral {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        color: #334155;
+    }
+    .pos-btn-neutral:hover {
+        background: #f8fafc;
+        border-color: #cbd5e1;
+        color: #0f172a;
+    }
+    .pos-btn-danger-soft {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        color: #be123c;
+    }
+    .pos-btn-danger-soft:hover {
+        background: #fff1f2;
+        border-color: #fecdd3;
+    }
+    .pos-btn-slate {
+        background: #0f172a;
+        color: #ffffff;
+    }
+    .pos-btn-slate:hover {
+        background: #1e293b;
     }
     .pos-search-shell {
         background: #ffffff;
-        border: 2px solid #cbd5e1;
-        box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.08);
+        border: 1.5px solid #cbd5e1;
+        box-shadow: 0 2px 8px -4px rgba(15, 23, 42, 0.08);
         transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .pos-search-shell:focus-within {
-        border-color: #10b981;
-        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+        border-color: #059669;
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
     }
-    .pos-filter-all-active {
-        background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+    .pos-filter-active {
+        background: #0f172a;
         color: #ffffff;
-        box-shadow: 0 2px 6px -1px rgba(5, 150, 105, 0.35);
-    }
-    .pos-filter-barcode-active {
-        background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-        color: #ffffff;
-        box-shadow: 0 2px 6px -1px rgba(37, 99, 235, 0.35);
+        border: 1px solid #0f172a;
     }
     .pos-filter-idle {
         background: #ffffff;
         color: #475569;
-        border: 1px solid #cbd5e1;
+        border: 1px solid #e2e8f0;
     }
     .pos-filter-idle:hover {
         background: #f8fafc;
-        border-color: #94a3b8;
+        border-color: #cbd5e1;
+        color: #0f172a;
     }
     .pos-prod-card {
         position: relative;
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-top: 3px solid #10b981;
+        border-top: 3px solid #059669;
         border-radius: 0.875rem;
         padding: 0.75rem;
         display: flex;
@@ -73,24 +96,22 @@
     }
     .pos-prod-card:hover {
         transform: translateY(-2px);
-        border-color: #10b981;
-        box-shadow: 0 8px 18px -6px rgba(5, 150, 105, 0.22);
+        border-color: #059669;
+        box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.12);
     }
     .pos-prod-card.is-low-stock {
-        border-top-color: #f59e0b;
+        border-top-color: #d97706;
     }
     .pos-prod-card.is-low-stock:hover {
-        border-color: #f59e0b;
-        box-shadow: 0 8px 18px -6px rgba(245, 158, 11, 0.22);
+        border-color: #d97706;
     }
     .pos-prod-card.is-empty-stock {
-        border-top-color: #f43f5e;
-        background: #fffafb;
-        opacity: 0.82;
+        border-top-color: #cbd5e1;
+        background: #f8fafc;
+        opacity: 0.72;
     }
     .pos-prod-card.is-empty-stock:hover {
-        border-color: #f43f5e;
-        box-shadow: 0 6px 14px -6px rgba(244, 63, 94, 0.22);
+        border-color: #94a3b8;
     }
     .pos-code-chip {
         background: #f1f5f9;
@@ -98,24 +119,24 @@
         border: 1px solid #e2e8f0;
     }
     .pos-unit-chip {
-        background: #e0f2fe;
-        color: #0369a1;
-        border: 1px solid #bae6fd;
+        background: #f8fafc;
+        color: #475569;
+        border: 1px solid #e2e8f0;
     }
     .pos-drug-badge-rx {
-        background: #ffe4e6;
+        background: #fff1f2;
         color: #be123c;
         border: 1px solid #fecdd3;
     }
     .pos-drug-badge-bt {
-        background: #dbeafe;
-        color: #1d4ed8;
-        border: 1px solid #bfdbfe;
+        background: #fffbeb;
+        color: #b45309;
+        border: 1px solid #fde68a;
     }
     .pos-drug-badge-otc {
-        background: #dcfce7;
-        color: #15803d;
-        border: 1px solid #bbf7d0;
+        background: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
     }
     .pos-stock-ok {
         background: #ecfdf5;
@@ -126,8 +147,8 @@
         color: #b45309;
     }
     .pos-stock-empty {
-        background: #ffe4e6;
-        color: #be123c;
+        background: #f1f5f9;
+        color: #64748b;
     }
     .pos-price-text {
         color: #059669;
@@ -143,31 +164,27 @@
     }
     .pos-cart-panel {
         background: #ffffff;
-        border: 1px solid #cbd5e1;
-        box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.1);
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08);
     }
     .pos-cart-header {
-        background: linear-gradient(135deg, #0f172a 0%, #065f46 100%);
+        background: #0f172a;
         color: #ffffff;
     }
-    .pos-customer-box {
-        background: #f0f9ff;
-        border: 1px solid #bae6fd;
-    }
-    .pos-rx-box {
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+    .pos-select-box {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
     }
     .pos-cart-item {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-left: 3px solid #10b981;
+        border-left: 3px solid #059669;
         transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .pos-cart-item:hover {
-        border-color: #94a3b8;
-        border-left-color: #059669;
-        box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
+        border-color: #cbd5e1;
+        border-left-color: #047857;
+        box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.06);
     }
     .pos-qty-btn {
         width: 24px;
@@ -187,17 +204,17 @@
     }
     .pos-qty-btn:hover {
         background: #ecfdf5;
-        border-color: #10b981;
+        border-color: #059669;
         color: #047857;
     }
     .pos-total-box {
-        background: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%);
+        background: #ecfdf5;
         border: 1px solid #a7f3d0;
     }
     .pos-pay-btn-active {
-        background: linear-gradient(135deg, #059669 0%, #0d9488 50%, #0284c7 100%);
+        background: linear-gradient(135deg, #059669 0%, #047857 100%);
         color: #ffffff;
-        box-shadow: 0 8px 18px -4px rgba(5, 150, 105, 0.45);
+        box-shadow: 0 8px 18px -4px rgba(5, 150, 105, 0.35);
         cursor: pointer;
     }
     .pos-pay-btn-active:hover {
@@ -209,58 +226,13 @@
         color: #94a3b8;
         cursor: not-allowed;
     }
-    .pos-btn-hold {
-        background: #fffbeb;
-        border: 1px solid #fde68a;
-        color: #b45309;
-    }
-    .pos-btn-hold:hover {
-        background: #fef3c7;
-    }
-    .pos-btn-queue {
-        background: #eff6ff;
-        border: 1px solid #bfdbfe;
-        color: #1d4ed8;
-    }
-    .pos-btn-queue:hover {
-        background: #dbeafe;
-    }
     .pos-modal-header {
-        background: linear-gradient(135deg, #064e3b 0%, #0f766e 60%, #1d4ed8 100%);
+        background: #0f172a;
         color: #ffffff;
     }
     .pos-modal-backdrop {
         background: rgba(15, 23, 42, 0.65);
         backdrop-filter: blur(4px);
-    }
-    .pos-pill-indigo {
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
-        color: #4338ca;
-    }
-    .pos-pill-indigo:hover {
-        background: #e0e7ff;
-    }
-    .pos-pill-sky {
-        background: #f0f9ff;
-        border: 1px solid #bae6fd;
-        color: #0369a1;
-    }
-    .pos-pill-sky:hover {
-        background: #e0f2fe;
-    }
-    .pos-pill-sky.is-on {
-        background: #0284c7;
-        border-color: #0369a1;
-        color: #ffffff;
-    }
-    .pos-pill-teal {
-        background: #f0fdfa;
-        border: 1px solid #99f6e4;
-        color: #115e59;
-    }
-    .pos-pill-teal:hover {
-        background: #ccfbf1;
     }
     .pos-pill-amber {
         background: #fffbeb;
@@ -271,17 +243,9 @@
         background: #fef3c7;
     }
     .pos-pill-amber.is-on {
-        background: #f59e0b;
-        border-color: #d97706;
+        background: #d97706;
+        border-color: #b45309;
         color: #ffffff;
-    }
-    .pos-pill-rose {
-        background: #fff1f2;
-        border: 1px solid #fecdd3;
-        color: #be123c;
-    }
-    .pos-pill-rose:hover {
-        background: #ffe4e6;
     }
     .pos-pill-emerald {
         background: #ecfdf5;
@@ -291,26 +255,17 @@
     .pos-pill-emerald:hover {
         background: #d1fae5;
     }
+    .pos-pill-emerald.is-on {
+        background: #059669;
+        border-color: #047857;
+        color: #ffffff;
+    }
     .pos-btn-emerald {
         background: #059669;
         color: #ffffff;
     }
     .pos-btn-emerald:hover {
         background: #047857;
-    }
-    .pos-btn-teal {
-        background: #0d9488;
-        color: #ffffff;
-    }
-    .pos-btn-teal:hover {
-        background: #0f766e;
-    }
-    .pos-btn-indigo {
-        background: #4f46e5;
-        color: #ffffff;
-    }
-    .pos-btn-indigo:hover {
-        background: #4338ca;
     }
     .pos-btn-amber-solid {
         background: #d97706;
@@ -320,16 +275,18 @@
         background: #b45309;
     }
     .pos-cart-count-pill {
-        background: rgba(255, 255, 255, 0.18);
-        color: #ecfdf5;
-        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(255, 255, 255, 0.14);
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.22);
     }
     .pos-btn-clear-cart {
-        background: rgba(244, 63, 94, 0.9);
-        color: #ffffff;
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        color: #e2e8f0;
     }
     .pos-btn-clear-cart:hover {
-        background: #e11d48;
+        background: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
     }
     .pos-input-pay {
         border: 2px solid #cbd5e1;
@@ -337,34 +294,24 @@
     }
     .pos-input-pay:focus {
         outline: none;
-        border-color: #10b981;
-        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+        border-color: #059669;
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
     }
     .pos-input-soft {
         border: 1px solid #cbd5e1;
     }
     .pos-input-soft:focus {
         outline: none;
-        border-color: #10b981;
+        border-color: #059669;
     }
-    .pos-badge-sky {
-        background: #ffffff;
-        color: #0369a1;
-        border: 1px solid #bae6fd;
+    .pos-kbd-chip {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #e2e8f0;
     }
-    .pos-badge-amber {
-        background: #ffffff;
-        color: #b45309;
-        border: 1px solid #fcd34d;
-    }
-    .pos-badge-blue {
-        background: #ffffff;
-        color: #1d4ed8;
-        border: 1px solid #93c5fd;
-    }
-    .pos-split-box {
-        background: #eef2ff;
-        border: 1px solid #c7d2fe;
+    .pos-panel-soft {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
     }
     .pos-change-box {
         background: #fffbeb;
@@ -372,7 +319,7 @@
         color: #92400e;
     }
     .pos-close-white {
-        color: rgba(255, 255, 255, 0.8);
+        color: rgba(255, 255, 255, 0.78);
     }
     .pos-close-white:hover {
         color: #ffffff;
@@ -388,15 +335,15 @@
         background: #f8fafc;
     }
     .pos-method-btn.is-active {
-        background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+        background: #059669;
         border-color: #047857;
         color: #ffffff;
-        box-shadow: 0 4px 12px -2px rgba(5, 150, 105, 0.35);
+        box-shadow: 0 4px 10px -2px rgba(5, 150, 105, 0.28);
     }
 
     /* Dark mode harmony */
     html.dark .pos-topbar {
-        background: linear-gradient(135deg, #0f172a 0%, #064e3b 55%, #1e293b 100%) !important;
+        background: #1e293b !important;
         border-color: #334155 !important;
     }
     html.dark .pos-branch-pill {
@@ -404,9 +351,12 @@
         color: #a7f3d0;
         border-color: #047857;
     }
-    html.dark .pos-user-pill {
-        background: #1e293b;
-        border-color: #334155;
+    html.dark .pos-user-pill,
+    html.dark .pos-btn-neutral,
+    html.dark .pos-btn-danger-soft {
+        background: #0f172a !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
     }
     html.dark .pos-search-shell,
     html.dark .pos-prod-card,
@@ -418,21 +368,18 @@
         border-color: #334155 !important;
         color: #e2e8f0 !important;
     }
-    html.dark .pos-code-chip {
+    html.dark .pos-code-chip,
+    html.dark .pos-unit-chip,
+    html.dark .pos-kbd-chip {
         background: #0f172a;
         color: #cbd5e1;
         border-color: #334155;
     }
-    html.dark .pos-unit-chip {
-        background: #0c4a6e;
-        color: #7dd3fc;
-        border-color: #0369a1;
-    }
     html.dark .pos-price-text {
         color: #34d399;
     }
-    html.dark .pos-customer-box,
-    html.dark .pos-rx-box,
+    html.dark .pos-select-box,
+    html.dark .pos-panel-soft,
     html.dark .pos-total-box {
         background: #0f172a !important;
         border-color: #334155 !important;
@@ -515,22 +462,22 @@
                 </div>
                 <div class="leading-tight">
                     <div class="text-xs font-bold text-slate-800">{{ auth()->user()->name }}</div>
-                    <div class="text-[10px] text-blue-700 font-semibold">{{ $userRoleLabel }}</div>
+                    <div class="text-[10px] text-emerald-700 font-semibold">{{ $userRoleLabel }}</div>
                 </div>
             </div>
 
             <!-- Navigation Buttons -->
             <div class="flex items-center gap-1.5">
                 <button type="button" onclick="showShortcutGuide()"
-                    class="pos-pill-indigo px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer">
+                    class="pos-btn-neutral px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer">
                     Pintasan (F1)
                 </button>
                 <a href="{{ route('sales.index') }}"
-                    class="pos-pill-sky px-2.5 py-1 rounded-lg text-xs font-semibold transition">
+                    class="pos-btn-neutral px-2.5 py-1 rounded-lg text-xs font-semibold transition">
                     Riwayat Transaksi
                 </a>
                 <a href="{{ route('dashboard') }}"
-                    class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition">
+                    class="pos-btn-neutral px-2.5 py-1 rounded-lg text-xs font-semibold transition">
                     Beranda
                 </a>
             </div>
@@ -545,23 +492,23 @@
 
             <!-- Mode Offline Toggle -->
             <button type="button" id="btnToggleOffline" onclick="toggleOfflineMode()"
-                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-medium text-xs transition cursor-pointer">
+                class="pos-btn-neutral px-2.5 py-1 rounded-lg font-medium text-xs transition cursor-pointer">
                 Mode Offline: OFF
             </button>
 
             <!-- Cetak Struk Switch -->
             <button type="button" id="btnToggleAutoPrint" onclick="toggleAutoPrint()"
-                class="pos-pill-sky px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
+                class="pos-btn-neutral px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
                 Auto Cetak Struk: <span id="autoPrintStatusText">OFF</span>
             </button>
 
             <!-- Action buttons: Refresh, Antrian -->
             <button type="button" onclick="refreshProductList()"
-                class="pos-pill-teal px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
+                class="pos-btn-neutral px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
                 Segarkan
             </button>
             <button type="button" onclick="toggleHeldDrawer()"
-                class="pos-pill-amber px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
+                class="pos-btn-neutral px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
                 Antrian (<span id="heldCartCountBadge">{{ $heldCarts->count() }}</span>)
             </button>
 
@@ -572,7 +519,7 @@
                 </a>
             @else
                 <a href="{{ route('shifts.close.form', $activeShift->id) }}"
-                    class="pos-pill-rose px-2.5 py-1 rounded-lg font-semibold text-xs transition">
+                    class="pos-btn-danger-soft px-2.5 py-1 rounded-lg font-semibold text-xs transition">
                     Tutup Shift
                 </a>
             @endif
@@ -604,10 +551,10 @@
                 <input type="text" id="posSearch" placeholder="Ketik nama obat, zat aktif, kode, atau scan barcode lalu tekan Enter..." autofocus
                     class="flex-1 py-1 text-sm text-slate-800 placeholder:text-slate-400 bg-transparent focus:outline-none font-medium">
                 <button type="button" id="btnClearPosSearch" onclick="clearPosSearch()"
-                    class="hidden pos-pill-rose px-2 py-0.5 rounded-md text-xs font-bold transition cursor-pointer">
+                    class="hidden pos-btn-neutral px-2 py-0.5 rounded-md text-xs font-bold transition cursor-pointer">
                     &times;
                 </button>
-                <span class="pos-pill-emerald text-[10px] font-mono px-2 py-0.5 rounded-md font-bold flex-shrink-0">
+                <span class="pos-kbd-chip text-[10px] font-mono px-2 py-0.5 rounded-md font-bold flex-shrink-0">
                     F2
                 </span>
             </div>
@@ -617,7 +564,7 @@
                 <div class="flex items-center gap-2">
                     <span class="text-slate-500 font-semibold">Mode Cari:</span>
                     <button type="button" id="tabFilterAll" onclick="setSearchFilter('all')"
-                        class="pos-filter-all-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer">
+                        class="pos-filter-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer">
                         Semua Obat
                     </button>
                     <button type="button" id="tabFilterBarcode" onclick="setSearchFilter('barcode')"
@@ -626,17 +573,17 @@
                     </button>
                     <span class="hidden sm:inline-flex items-center gap-2 ml-2 text-[10px] text-slate-500">
                         <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Aman</span>
-                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:#f59e0b"></span>Menipis</span>
-                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Habis</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:#d97706"></span>Menipis</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-400"></span>Habis</span>
                     </span>
                 </div>
                 <div class="flex items-center gap-1.5">
                     <a href="{{ route('sales.missed.create') }}"
-                        class="pos-pill-rose px-2.5 py-1 rounded-lg text-xs font-semibold transition">
+                        class="pos-btn-neutral px-2.5 py-1 rounded-lg text-xs font-semibold transition">
                         + Obat Kosong
                     </a>
                     <button type="button" onclick="openPasteModal()"
-                        class="pos-pill-teal px-3 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
+                        class="pos-btn-neutral px-3 py-1 rounded-lg font-semibold text-xs transition cursor-pointer">
                         Tempel dari Excel
                     </button>
                 </div>
@@ -726,9 +673,9 @@
 
             <!-- Customer / Patient Selector Bar -->
             <div class="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50 space-y-2 flex-shrink-0">
-                <div class="pos-customer-box rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+                <div class="pos-select-box rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 flex-1 min-w-0">
-                        <svg class="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-4 h-4 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
                         </svg>
                         <select name="customer_id" id="selectCustomer" onchange="onCustomerChange()"
@@ -741,14 +688,14 @@
                             @endforeach
                         </select>
                     </div>
-                    <span class="pos-badge-sky text-[10px] font-mono px-1.5 py-0.5 rounded font-bold">
+                    <span class="pos-kbd-chip text-[10px] font-mono px-1.5 py-0.5 rounded font-bold">
                         F4
                     </span>
                 </div>
 
                 <!-- Prescription Dropdown -->
-                <div class="pos-rx-box rounded-xl px-2.5 py-1.5 flex items-center gap-2">
-                    <span class="text-[11px] text-indigo-700 font-bold flex-shrink-0">Resep:</span>
+                <div class="pos-select-box rounded-xl px-2.5 py-1.5 flex items-center gap-2">
+                    <span class="text-[11px] text-slate-700 font-bold flex-shrink-0">Resep:</span>
                     <select name="prescription_id" id="selectPrescription"
                         class="pos-select-clean flex-1 text-xs font-medium bg-transparent focus:ring-0 p-0 text-slate-800 cursor-pointer">
                         <option value="">-- Penjualan Bebas / OTC (Tanpa Resep) --</option>
@@ -789,14 +736,14 @@
                 <!-- Two Quick Buttons: Tunda (F6) & Antrian (F8) -->
                 <div class="grid grid-cols-2 gap-2">
                     <button type="button" onclick="holdCurrentCartQuick()"
-                        class="pos-btn-hold py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                        class="pos-btn-neutral py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
                         <span>Tunda Transaksi</span>
-                        <span class="pos-badge-amber text-[10px] font-mono px-1.5 py-0.5 rounded">F6</span>
+                        <span class="pos-kbd-chip text-[10px] font-mono px-1.5 py-0.5 rounded">F6</span>
                     </button>
                     <button type="button" onclick="toggleHeldDrawer()"
-                        class="pos-btn-queue py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
-                        <span>Antrian <b id="btnHeldBadgeCount" class="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px]">{{ $heldCarts->count() }}</b></span>
-                        <span class="pos-badge-blue text-[10px] font-mono px-1.5 py-0.5 rounded">F8</span>
+                        class="pos-btn-neutral py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                        <span>Antrian <b id="btnHeldBadgeCount" class="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px]">{{ $heldCarts->count() }}</b></span>
+                        <span class="pos-kbd-chip text-[10px] font-mono px-1.5 py-0.5 rounded">F8</span>
                     </button>
                 </div>
 
@@ -819,7 +766,7 @@
         <div class="pos-modal-header px-5 py-4 flex items-center justify-between">
             <div>
                 <h3 class="font-extrabold text-base text-white">Pembayaran Kasir</h3>
-                <p class="text-xs text-emerald-100">Pilih metode bayar dan cek nominal kembalian</p>
+                <p class="text-xs text-slate-300">Pilih metode bayar dan cek nominal kembalian</p>
             </div>
             <button type="button" onclick="closePaymentModal()" class="pos-close-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
         </div>
@@ -850,7 +797,7 @@
                         @endforeach
                     </datalist>
                     <button type="button" onclick="applyVoucherCode()"
-                        class="pos-btn-teal px-3.5 py-2 rounded-lg font-bold transition cursor-pointer">
+                        class="pos-btn-slate px-3.5 py-2 rounded-lg font-bold transition cursor-pointer">
                         Terapkan
                     </button>
                 </div>
@@ -902,10 +849,10 @@
                     <label class="font-bold text-slate-700" id="labelAmountPaid">Uang Diterima (Rp):</label>
                     <div class="flex flex-wrap gap-1">
                         <button type="button" onclick="setExactAmount()" class="pos-pill-emerald px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer">Uang Pas</button>
-                        <button type="button" onclick="addQuickCash(10000)" class="pos-pill-sky px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+10rb</button>
-                        <button type="button" onclick="addQuickCash(20000)" class="pos-pill-sky px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+20rb</button>
-                        <button type="button" onclick="addQuickCash(50000)" class="pos-pill-sky px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+50rb</button>
-                        <button type="button" onclick="addQuickCash(100000)" class="pos-pill-sky px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+100rb</button>
+                        <button type="button" onclick="addQuickCash(10000)" class="pos-btn-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+10rb</button>
+                        <button type="button" onclick="addQuickCash(20000)" class="pos-btn-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+20rb</button>
+                        <button type="button" onclick="addQuickCash(50000)" class="pos-btn-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+50rb</button>
+                        <button type="button" onclick="addQuickCash(100000)" class="pos-btn-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+100rb</button>
                     </div>
                 </div>
                 <input type="number" id="inputAmountPaid" value="0" min="0" oninput="calculateTotals()"
@@ -913,43 +860,43 @@
             </div>
 
             <!-- QRIS Dinamis Panel -->
-            <div id="qrisPanel" class="hidden p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+            <div id="qrisPanel" class="hidden pos-panel-soft p-3 rounded-xl space-y-2">
                 <div class="flex items-center justify-between">
-                    <span class="font-bold text-blue-900">QRIS Dinamis Otomatis</span>
-                    <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">CRC16 Verified</span>
+                    <span class="font-bold text-slate-800">QRIS Dinamis Otomatis</span>
+                    <span class="pos-pill-emerald text-[10px] px-2 py-0.5 rounded font-bold">CRC16 Verified</span>
                 </div>
                 <div class="flex items-center gap-3">
-                    <img id="qrisQrImage" src="" alt="QRIS" class="pos-qr-img rounded border border-blue-200 bg-white p-1 hidden">
+                    <img id="qrisQrImage" src="" alt="QRIS" class="pos-qr-img rounded border border-slate-200 bg-white p-1 hidden">
                     <div class="flex-1 min-w-0 space-y-1">
-                        <div class="text-[11px] text-blue-800">Nominal terkunci pada QR:</div>
-                        <div class="font-mono font-bold text-sm text-blue-900" id="qrisAmountLabel">Rp 0</div>
+                        <div class="text-[11px] text-slate-500">Nominal terkunci pada QR:</div>
+                        <div class="font-mono font-bold text-sm text-slate-900" id="qrisAmountLabel">Rp 0</div>
                         <input type="text" id="qrisDynamicPayload" readonly
-                            class="w-full px-2 py-1 rounded border border-blue-200 bg-white font-mono text-[10px] text-slate-600">
+                            class="w-full px-2 py-1 rounded border border-slate-200 bg-white font-mono text-[10px] text-slate-600">
                     </div>
                 </div>
             </div>
 
             <!-- Credit / Tempo Panel -->
-            <div id="creditPanel" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
-                <div class="font-bold text-amber-900">Pengaturan Tempo Pasien</div>
+            <div id="creditPanel" class="hidden pos-panel-soft p-3 rounded-xl space-y-2">
+                <div class="font-bold text-slate-800">Pengaturan Tempo Pasien</div>
                 <div class="grid grid-cols-2 gap-2">
                     <div>
-                        <label class="block text-[10px] font-semibold text-amber-900 mb-0.5">Jatuh Tempo:</label>
+                        <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Jatuh Tempo:</label>
                         <input type="date" id="inputDueDate" value="{{ now()->addDays(30)->toDateString() }}"
-                            class="w-full px-2 py-1.5 rounded-lg border border-amber-200 bg-white text-xs">
+                            class="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs">
                     </div>
                     <div>
-                        <span class="block text-[10px] font-semibold text-amber-900 mb-0.5">Sisa Tagihan Tempo:</span>
-                        <div class="font-mono font-bold text-amber-900 text-sm mt-1" id="displayBalanceDue">Rp 0</div>
+                        <span class="block text-[10px] font-semibold text-slate-600 mb-0.5">Sisa Tagihan Tempo:</span>
+                        <div class="font-mono font-bold text-amber-700 text-sm mt-1" id="displayBalanceDue">Rp 0</div>
                     </div>
                 </div>
             </div>
 
             <!-- Split Panel -->
-            <div id="splitPanel" class="hidden pos-split-box p-3 rounded-xl space-y-2">
+            <div id="splitPanel" class="hidden pos-panel-soft p-3 rounded-xl space-y-2">
                 <div class="flex items-center justify-between">
-                    <span class="font-bold text-indigo-700">Split Pembayaran</span>
-                    <button type="button" onclick="addSplitRow()" class="pos-btn-indigo px-2.5 py-0.5 rounded font-bold text-[10px] cursor-pointer">
+                    <span class="font-bold text-slate-800">Split Pembayaran</span>
+                    <button type="button" onclick="addSplitRow()" class="pos-btn-slate px-2.5 py-0.5 rounded font-bold text-[10px] cursor-pointer">
                         + Tambah Metode
                     </button>
                 </div>
@@ -1016,8 +963,8 @@
         if (txt) txt.innerText = isAuto ? 'ON' : 'OFF';
         if (btn) {
             btn.className = isAuto
-                ? 'pos-pill-sky is-on px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer'
-                : 'pos-pill-sky px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer';
+                ? 'pos-pill-emerald is-on px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer'
+                : 'pos-btn-neutral px-2.5 py-1 rounded-lg font-semibold text-xs transition cursor-pointer';
         }
     }
 
@@ -1033,7 +980,7 @@
             btnToggle.innerText = manualOfflineMode ? 'Mode Offline: ON' : 'Mode Offline: OFF';
             btnToggle.className = manualOfflineMode
                 ? 'pos-pill-amber is-on px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer'
-                : 'px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-medium text-xs transition cursor-pointer';
+                : 'pos-btn-neutral px-2.5 py-1 rounded-lg font-medium text-xs transition cursor-pointer';
         }
         refreshOfflineQueueBadge();
     }
@@ -1106,10 +1053,10 @@
         const btnAll = document.getElementById('tabFilterAll');
         const btnBarcode = document.getElementById('tabFilterBarcode');
         if (mode === 'all') {
-            btnAll.className = 'pos-filter-all-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
+            btnAll.className = 'pos-filter-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
             btnBarcode.className = 'pos-filter-idle px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
         } else {
-            btnBarcode.className = 'pos-filter-barcode-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
+            btnBarcode.className = 'pos-filter-active px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
             btnAll.className = 'pos-filter-idle px-3.5 py-1 rounded-full font-semibold text-xs transition cursor-pointer';
         }
         filterProducts();
@@ -1817,7 +1764,7 @@
             if (emptyText) emptyText.remove();
 
             const card = document.createElement('div');
-            card.className = 'held-cart-card bg-white border border-amber-200 rounded-lg p-2.5 flex items-center justify-between gap-2 shadow-2xs';
+            card.className = 'held-cart-card bg-white border border-slate-200 rounded-lg p-2.5 flex items-center justify-between gap-2 shadow-2xs';
             card.dataset.heldId = hc.id;
             card.innerHTML = `
                 <div class="min-w-0">
@@ -1825,8 +1772,8 @@
                     <div class="text-[11px] text-slate-500">${hc.items.length} item &bull; Est Rp ${Number(hc.total_estimate).toLocaleString('id-ID')}</div>
                 </div>
                 <div class="flex items-center gap-1">
-                    <button type="button" class="btn-load-held pos-btn-emerald px-2.5 py-1 rounded font-semibold text-xs transition cursor-pointer">Muat</button>
-                    <button type="button" onclick="deleteHeldCart(${hc.id})" class="px-2 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs">Hapus</button>
+                    <button type="button" class="btn-load-held pos-btn-slate px-2.5 py-1 rounded font-semibold text-xs transition cursor-pointer">Muat</button>
+                    <button type="button" onclick="deleteHeldCart(${hc.id})" class="px-2 py-1 rounded border border-slate-200 text-rose-600 hover:bg-rose-50 text-xs cursor-pointer">Hapus</button>
                 </div>
             `;
             card.querySelector('.btn-load-held').addEventListener('click', () => loadHeldCart(hc.id, hc.items));
