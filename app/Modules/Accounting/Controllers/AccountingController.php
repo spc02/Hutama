@@ -14,6 +14,7 @@ use App\Modules\Accounting\Requests\StoreExpenseRequest;
 use App\Modules\Accounting\Requests\StoreFixedAssetRequest;
 use App\Modules\Accounting\Requests\StoreJournalRequest;
 use App\Modules\Accounting\Services\AccountingService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -192,17 +193,60 @@ class AccountingController extends Controller
         $expenseAccounts = ChartOfAccount::where('category', 'expense')->orderBy('code')->get();
         $expenseAccountIds = $expenseAccounts->pluck('id')->all();
 
-        $expenseLines = JournalEntryLine::with(['entry', 'account'])
+        $month = trim((string) $request->input('month', ''));
+        if ($month !== '' && preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $parsedMonth = Carbon::createFromFormat('Y-m', $month);
+            $startDate = $parsedMonth->copy()->startOfMonth()->toDateString();
+            $endDate = $parsedMonth->copy()->endOfMonth()->toDateString();
+        } else {
+            $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
+            $endDate = $request->input('end_date', now()->toDateString());
+        }
+        $search = trim((string) $request->input('q', ''));
+
+        $baseQuery = JournalEntryLine::with(['entry', 'account'])
             ->whereIn('chart_of_account_id', $expenseAccountIds)
             ->where('debit', '>', 0)
-            ->latest()
-            ->paginate(20);
+            ->whereHas('entry', function ($q) use ($startDate, $endDate) {
+                $q->whereBetween('entry_date', [$startDate, $endDate]);
+            });
+
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+            $baseQuery->where(function ($q) use ($like) {
+                $q->where('memo', 'like', $like)
+                    ->orWhereHas('entry', fn ($eq) => $eq->where('description', 'like', $like))
+                    ->orWhereHas('account', fn ($aq) => $aq->where('name', 'like', $like));
+            });
+        }
+
+        $totalFilteredExpense = (float) (clone $baseQuery)->sum('debit');
+        $totalShopeeExpense = (float) JournalEntryLine::whereIn('chart_of_account_id', $expenseAccountIds)
+            ->where('debit', '>', 0)
+            ->whereHas('entry', fn ($q) => $q->whereBetween('entry_date', [$startDate, $endDate]))
+            ->where(function ($q) {
+                $q->where('memo', 'like', '%shopee%')
+                    ->orWhereHas('entry', fn ($eq) => $eq->where('description', 'like', '%shopee%'));
+            })
+            ->sum('debit');
+
+        $expenseLines = $baseQuery->latest()->paginate(20)->withQueryString();
 
         $totalMonthlyExpense = (float) JournalEntryLine::whereIn('chart_of_account_id', $expenseAccountIds)
             ->whereHas('entry', fn ($q) => $q->whereBetween('entry_date', [now()->startOfMonth()->toDateString(), now()->toDateString()]))
             ->sum('debit');
 
-        return view('modules.accounting.expenses', compact('expenseLines', 'expenseAccounts', 'totalMonthlyExpense'));
+        return view('modules.accounting.expenses', compact(
+            'expenseLines',
+            'expenseAccounts',
+            'totalMonthlyExpense',
+            'totalFilteredExpense',
+            'totalShopeeExpense',
+            'startDate',
+            'endDate',
+            'month',
+            'search'
+        ));
     }
 
     public function createExpense(): View
@@ -218,10 +262,16 @@ class AccountingController extends Controller
 
         try {
             $amount = (float) $validated['amount'];
+            $channel = trim((string) ($validated['channel'] ?? ''));
+            $rawDescription = trim((string) $validated['description']);
+            $finalDescription = ($channel !== '' && ! str_contains(strtolower($rawDescription), strtolower($channel)))
+                ? "[{$channel}] {$rawDescription}"
+                : $rawDescription;
+
             $this->accountingService->postJournal(
-                description: 'Biaya Operasional: '.$validated['description'],
+                description: 'Biaya Operasional: '.$finalDescription,
                 lines: [
-                    ['account_code' => $validated['expense_account_code'], 'debit' => $amount, 'credit' => 0, 'memo' => $validated['description']],
+                    ['account_code' => $validated['expense_account_code'], 'debit' => $amount, 'credit' => 0, 'memo' => $finalDescription],
                     ['account_code' => $validated['payment_source'], 'debit' => 0, 'credit' => $amount, 'memo' => 'Pengeluaran Kas Biaya'],
                 ],
                 referenceType: 'Expense',

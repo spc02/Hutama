@@ -160,6 +160,7 @@
             { title: 'Laporan Arus Kas (Cash Flow)', url: '{{ route('accounting.cash_flow') }}', group: 'Keuangan', hotkey: '' },
             { title: 'Catatan Biaya Operasional', url: '{{ route('accounting.expenses') }}', group: 'Keuangan', hotkey: '' },
             { title: 'Aktiva Tetap & Penyusutan', url: '{{ route('accounting.fixed_assets') }}', group: 'Keuangan', hotkey: '' },
+            { title: 'Laporan Harian & Bulanan', url: '{{ route('reports.daily') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Rekap Penjualan', url: '{{ route('reports.sales') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Regulasi BPOM / SIPNAP', url: '{{ route('reports.regulatory') }}', group: 'Laporan', hotkey: '' },
             { title: 'Jatuh Tempo 30/60/90 Hari', url: '{{ route('reports.ageing') }}', group: 'Laporan', hotkey: '' },
@@ -531,6 +532,9 @@
                         </button>
                         <div x-show="openSubmenu.reports" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
                             @if($aclSvc::can($aclCurUser, 'reports.sales'))
+                            <a href="{{ route('reports.daily') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.daily*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Laporan Harian &amp; Bulanan
+                            </a>
                             <a href="{{ route('reports.sales') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.sales*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Rekap Penjualan
                             </a>

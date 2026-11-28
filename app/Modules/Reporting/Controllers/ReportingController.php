@@ -5,6 +5,9 @@ namespace App\Modules\Reporting\Controllers;
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Accounting\Models\ChartOfAccount;
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
@@ -22,6 +25,184 @@ use Illuminate\View\View;
 
 class ReportingController extends Controller
 {
+    /** @return array<string, mixed> */
+    private function buildDailyReportData(Request $request): array
+    {
+        $branch = TenantContext::getBranch();
+        $branchId = $branch->id ?? TenantContext::getBranchId();
+
+        $month = trim((string) $request->input('month', ''));
+        if ($month !== '' && preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $parsedMonth = Carbon::createFromFormat('Y-m', $month);
+            $startDate = $parsedMonth->copy()->startOfMonth()->toDateString();
+            $endDate = $parsedMonth->copy()->endOfMonth()->toDateString();
+        } else {
+            $startDate = $request->input('start_date', now()->toDateString());
+            $endDate = $request->input('end_date', now()->toDateString());
+        }
+
+        $channel = trim((string) $request->input('channel', 'all'));
+        $keyword = trim((string) $request->input('q', ''));
+        $effectiveFilter = $keyword !== '' ? $keyword : (in_array($channel, ['shopee', 'tokopedia', 'online'], true) ? $channel : '');
+
+        // 1. Penjualan (Sales)
+        $salesList = Sale::where('branch_id', $branchId)
+            ->where('status', 'completed')
+            ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"])
+            ->with(['customer', 'cashier'])
+            ->latest('sale_date')
+            ->get();
+
+        $totalSales = (float) $salesList->sum('grand_total');
+        $totalTransactions = $salesList->count();
+        $cashSales = (float) $salesList->where('payment_method', 'cash')->sum('grand_total');
+        $qrisSales = (float) $salesList->where('payment_method', 'qris')->sum('grand_total');
+        $otherSales = max(0.0, $totalSales - $cashSales - $qrisSales);
+
+        // 2. Pengeluaran Operasional & Belanja Online (Expenses)
+        $expenseAccountIds = ChartOfAccount::where('category', 'expense')->pluck('id')->all();
+        $expenseQuery = JournalEntryLine::with(['entry', 'account'])
+            ->whereIn('chart_of_account_id', $expenseAccountIds)
+            ->where('debit', '>', 0)
+            ->whereHas('entry', function ($q) use ($branchId, $startDate, $endDate) {
+                $q->where('branch_id', $branchId)
+                    ->whereBetween('entry_date', [$startDate, $endDate]);
+            });
+
+        if ($effectiveFilter !== '') {
+            $like = '%'.$effectiveFilter.'%';
+            $expenseQuery->where(function ($q) use ($like) {
+                $q->where('memo', 'like', $like)
+                    ->orWhereHas('entry', fn ($eq) => $eq->where('description', 'like', $like))
+                    ->orWhereHas('account', fn ($aq) => $aq->where('name', 'like', $like));
+            });
+        }
+
+        $expenseLines = $expenseQuery->latest('id')->get();
+        $totalExpenses = (float) $expenseLines->sum('debit');
+        $totalShopeeExpenses = (float) $expenseLines->filter(function ($line) {
+            $text = strtolower(($line->memo ?? '').' '.($line->entry->description ?? ''));
+
+            return str_contains($text, 'shopee');
+        })->sum('debit');
+
+        // 3. Pembelian Barang (Purchase Invoices / PBF / Online)
+        $purchaseQuery = PurchaseInvoice::with(['supplier'])
+            ->where('branch_id', $branchId)
+            ->whereBetween('invoice_date', [$startDate, $endDate]);
+
+        if ($effectiveFilter !== '') {
+            $like = '%'.$effectiveFilter.'%';
+            $purchaseQuery->where(function ($q) use ($like) {
+                $q->where('invoice_number', 'like', $like)
+                    ->orWhere('supplier_invoice_number', 'like', $like)
+                    ->orWhere('notes', 'like', $like)
+                    ->orWhereHas('supplier', fn ($sq) => $sq->where('name', 'like', $like));
+            });
+        }
+
+        $purchaseList = $purchaseQuery->latest('invoice_date')->get();
+        $totalPurchases = (float) $purchaseList->sum('grand_total');
+        $totalCashPurchases = (float) $purchaseList->where('payment_type', 'cash')->sum('grand_total');
+
+        $netCashFlow = $totalSales - $totalExpenses - $totalCashPurchases;
+
+        // 4. Rekap Per Hari (Daily Breakdown)
+        $dailyMap = [];
+        $ensureDate = function (string $date) use (&$dailyMap): void {
+            if (! isset($dailyMap[$date])) {
+                $dailyMap[$date] = [
+                    'date' => $date,
+                    'sales_count' => 0,
+                    'sales_total' => 0.0,
+                    'expense_total' => 0.0,
+                    'shopee_total' => 0.0,
+                    'purchase_total' => 0.0,
+                    'cash_purchase_total' => 0.0,
+                    'net_total' => 0.0,
+                ];
+            }
+        };
+
+        foreach ($salesList as $sale) {
+            $d = $sale->sale_date->toDateString();
+            $ensureDate($d);
+            $dailyMap[$d]['sales_count']++;
+            $dailyMap[$d]['sales_total'] += (float) $sale->grand_total;
+        }
+
+        foreach ($expenseLines as $line) {
+            $entry = $line->entry;
+            $d = $entry instanceof JournalEntry ? $entry->entry_date->toDateString() : $startDate;
+            $ensureDate($d);
+            $amt = (float) $line->debit;
+            $dailyMap[$d]['expense_total'] += $amt;
+            $desc = $entry instanceof JournalEntry ? (string) $entry->description : '';
+            $text = strtolower(($line->memo ?? '').' '.$desc);
+            if (str_contains($text, 'shopee')) {
+                $dailyMap[$d]['shopee_total'] += $amt;
+            }
+        }
+
+        foreach ($purchaseList as $inv) {
+            $d = $inv->invoice_date->toDateString();
+            $ensureDate($d);
+            $amt = (float) $inv->grand_total;
+            $dailyMap[$d]['purchase_total'] += $amt;
+            if ($inv->payment_type === 'cash') {
+                $dailyMap[$d]['cash_purchase_total'] += $amt;
+            }
+        }
+
+        foreach ($dailyMap as $d => $row) {
+            $dailyMap[$d]['net_total'] = $row['sales_total'] - $row['expense_total'] - $row['cash_purchase_total'];
+        }
+
+        krsort($dailyMap);
+        $dailyRows = array_values($dailyMap);
+
+        return compact(
+            'branch',
+            'startDate',
+            'endDate',
+            'month',
+            'channel',
+            'keyword',
+            'salesList',
+            'totalSales',
+            'totalTransactions',
+            'cashSales',
+            'qrisSales',
+            'otherSales',
+            'expenseLines',
+            'totalExpenses',
+            'totalShopeeExpenses',
+            'purchaseList',
+            'totalPurchases',
+            'totalCashPurchases',
+            'netCashFlow',
+            'dailyRows'
+        );
+    }
+
+    public function daily(Request $request): View
+    {
+        return view('modules.reporting.daily', $this->buildDailyReportData($request));
+    }
+
+    public function exportDailyExcel(Request $request): Response
+    {
+        $data = $this->buildDailyReportData($request);
+        $branchSlug = Str::slug($data['branch']->name ?? 'apotek');
+        $filename = "Laporan-Harian-{$branchSlug}-{$data['startDate']}-sd-{$data['endDate']}.xls";
+
+        return response()
+            ->view('modules.reporting.daily_excel', $data)
+            ->header('Content-Type', 'application/vnd.ms-excel; charset=utf-8')
+            ->header('Content-Disposition', "attachment; filename=\"{$filename}\"")
+            ->header('Cache-Control', 'max-age=0');
+    }
+
     private function buildSalesReportData(Request $request): array
     {
         $branch = TenantContext::getBranch();
