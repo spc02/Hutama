@@ -86,9 +86,7 @@
                     <tr>
                         <th class="py-2.5 px-3">Produk Obat</th>
                         <th class="py-2.5 px-3 min-w-[200px]">Supplier / PBF <span class="text-rose-500">*</span></th>
-                        <th class="py-2.5 px-3 text-center w-28">Qty Pesan</th>
-                        <th class="py-2.5 px-3 text-right w-36">Harga Beli (Rp)</th>
-                        <th class="py-2.5 px-3 text-right w-36">Subtotal</th>
+                        <th class="py-2.5 px-3 text-center w-32">Qty Pesan</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -110,11 +108,8 @@
                             </td>
                             <td class="py-2.5 px-3 text-center">
                                 <input type="number" step="1" min="1" :name="'items[' + idx + '][quantity]'" x-model.number="item.quantity" required class="w-24 px-2 py-1 text-center font-mono border border-slate-300 rounded">
+                                <input type="hidden" :name="'items[' + idx + '][buy_price]'" value="0">
                             </td>
-                            <td class="py-2.5 px-3 text-right">
-                                <input type="number" step="1" min="0" :name="'items[' + idx + '][buy_price]'" x-model.number="item.buy_price" required class="w-32 px-2 py-1 text-right font-mono border border-slate-300 rounded">
-                            </td>
-                            <td class="py-2.5 px-3 text-right font-mono font-semibold text-slate-900" x-text="'Rp ' + formatRupiah(item.quantity * item.buy_price)"></td>
                         </tr>
                     </template>
                 </tbody>
@@ -125,8 +120,8 @@
             <div class="flex-1">
                 <input type="text" name="notes" placeholder="Catatan PO (opsional)..." class="w-full px-3 py-2 border border-slate-300 rounded-md">
             </div>
-            <div class="text-right font-mono font-bold text-slate-900 text-sm">
-                Total Keseluruhan: Rp <span x-text="formatRupiah(poGrandTotal)"></span>
+            <div class="text-right text-xs text-slate-500">
+                Surat Pesanan (PO) diterbitkan tanpa mencantumkan harga.
             </div>
         </div>
 

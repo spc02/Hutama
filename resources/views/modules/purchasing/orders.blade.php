@@ -24,7 +24,7 @@
                         <th class="py-2.5 px-3">Nomor PO</th>
                         <th class="py-2.5 px-3">Tanggal Pesan</th>
                         <th class="py-2.5 px-3">Supplier / PBF</th>
-                        <th class="py-2.5 px-3 text-right">Nilai Pesanan</th>
+                        <th class="py-2.5 px-3 text-center">Jumlah Item &amp; Qty</th>
                         <th class="py-2.5 px-3 text-center">Status</th>
                         <th class="py-2.5 px-3 text-center">Unduh / Kirim PBF</th>
                     </tr>
@@ -35,7 +35,9 @@
                             <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $po->po_number }}</td>
                             <td class="py-2.5 px-3 font-mono text-slate-500">{{ $po->order_date->format('d/m/Y') }}</td>
                             <td class="py-2.5 px-3 font-semibold text-slate-800">{{ $po->supplier->name }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">Rp {{ number_format($po->grand_total, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-3 text-center font-mono font-semibold text-slate-800">
+                                {{ $po->items->count() }} item ({{ number_format((float) $po->items->sum('quantity_ordered'), 0, ',', '.') }} qty)
+                            </td>
                             <td class="py-2.5 px-3 text-center">
                                 @if($po->status === 'sent')
                                     <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 uppercase">Menunggu Barang</span>

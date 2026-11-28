@@ -237,13 +237,11 @@
         <table>
             <thead>
                 <tr>
-                    <th class="text-center" style="width: 32px;">No</th>
-                    <th style="width: 90px;">Kode / SKU</th>
+                    <th class="text-center" style="width: 36px;">No</th>
+                    <th style="width: 110px;">Kode / SKU</th>
                     <th>Nama Produk / Obat</th>
-                    <th class="text-center" style="width: 75px;">Satuan</th>
-                    <th class="text-right" style="width: 65px;">Qty</th>
-                    <th class="text-right" style="width: 110px;">Estimasi Harga</th>
-                    <th class="text-right" style="width: 120px;">Subtotal</th>
+                    <th class="text-center" style="width: 95px;">Satuan</th>
+                    <th class="text-right" style="width: 85px;">Qty Pesan</th>
                 </tr>
             </thead>
             <tbody>
@@ -253,16 +251,14 @@
                         <td class="mono">{{ $item->product?->code ?? '-' }}</td>
                         <td class="bold">{{ $item->product?->name ?? '-' }}</td>
                         <td class="text-center">{{ $item->unit?->name ?? $item->product?->baseUnit?->name ?? 'Pcs' }}</td>
-                        <td class="text-right mono">{{ number_format((float) $item->quantity_ordered, 0, ',', '.') }}</td>
-                        <td class="text-right mono">Rp {{ number_format((float) $item->buy_price, 0, ',', '.') }}</td>
-                        <td class="text-right mono bold">Rp {{ number_format((float) $item->subtotal, 0, ',', '.') }}</td>
+                        <td class="text-right mono bold">{{ number_format((float) $item->quantity_ordered, 0, ',', '.') }}</td>
                     </tr>
                 @endforeach
             </tbody>
             <tfoot>
                 <tr>
-                    <th colspan="6" class="text-right" style="font-size: 11px;">TOTAL ESTIMASI PESANAN</th>
-                    <th class="text-right mono" style="font-size: 12px; color: #0f172a;">Rp {{ number_format((float) $order->grand_total, 0, ',', '.') }}</th>
+                    <th colspan="4" class="text-right" style="font-size: 10px;">TOTAL ITEM &amp; KUANTITAS PESANAN</th>
+                    <th class="text-right mono" style="font-size: 11px; color: #0f172a;">{{ number_format((float) $order->items->sum('quantity_ordered'), 0, ',', '.') }}</th>
                 </tr>
             </tfoot>
         </table>

@@ -82,9 +82,7 @@
                         <tr>
                             <th class="py-2 px-2.5 w-8 text-center">#</th>
                             <th class="py-2 px-2.5">Obat <span class="text-rose-500">*</span></th>
-                            <th class="py-2 px-2.5 w-28">Kuantitas <span class="text-rose-500">*</span></th>
-                            <th class="py-2 px-2.5 w-36">Harga Beli Est. (Rp) <span class="text-rose-500">*</span></th>
-                            <th class="py-2 px-2.5 w-36 text-right">Subtotal</th>
+                            <th class="py-2 px-2.5 w-32">Kuantitas <span class="text-rose-500">*</span></th>
                             <th class="py-2 px-2 text-center w-12">Aksi</th>
                         </tr>
                     </thead>
@@ -101,12 +99,7 @@
                                 </td>
                                 <td class="py-2 px-2.5">
                                     <input type="number" step="1" min="1" :name="'items[' + index + '][quantity]'" x-model.number="item.quantity" required class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded font-mono text-xs">
-                                </td>
-                                <td class="py-2 px-2.5">
-                                    <input type="number" step="100" min="0" :name="'items[' + index + '][buy_price]'" x-model.number="item.buy_price" required class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded font-mono text-xs">
-                                </td>
-                                <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-800">
-                                    Rp <span x-text="formatRupiah((item.quantity || 0) * (item.buy_price || 0))"></span>
+                                    <input type="hidden" :name="'items[' + index + '][buy_price]'" value="0">
                                 </td>
                                 <td class="py-2 px-2 text-center">
                                     <button type="button" @click="removeItem(index)" class="text-rose-600 hover:text-rose-800 font-bold">&times;</button>
@@ -119,10 +112,7 @@
 
             <div class="bg-slate-50 px-4 py-2 border-t border-slate-200 flex items-center justify-between">
                 <span class="text-xs text-slate-500">Total Item: <strong class="text-slate-800" x-text="items.length"></strong> jenis obat</span>
-                <div class="text-right">
-                    <span class="text-xs text-slate-500 mr-2">Estimasi Total PO:</span>
-                    <span class="font-mono text-sm font-bold text-slate-900">Rp <span x-text="formatRupiah(grandTotal)"></span></span>
-                </div>
+                <span class="text-xs text-slate-500">Surat Pesanan (PO) dikirim ke PBF tanpa mencantumkan harga.</span>
             </div>
         </div>
 

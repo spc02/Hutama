@@ -15,40 +15,38 @@
 <body>
     <table>
         <tr>
-            <td colspan="7" class="title">{{ $branch?->name ?? 'Apotek Hutama' }} — SURAT PESANAN (PO)</td>
+            <td colspan="5" class="title">{{ $branch?->name ?? 'Apotek Hutama' }} — SURAT PESANAN (PO)</td>
         </tr>
         <tr>
-            <td colspan="7">{{ $branch?->address ?? '-' }} | Telp: {{ $branch?->phone ?? '-' }} | SIA: {{ $branch?->sia_number ?? '-' }}</td>
+            <td colspan="5">{{ $branch?->address ?? '-' }} | Telp: {{ $branch?->phone ?? '-' }} | SIA: {{ $branch?->sia_number ?? '-' }}</td>
         </tr>
-        <tr><td colspan="7"></td></tr>
+        <tr><td colspan="5"></td></tr>
         <tr>
             <td><strong>No. Surat Pesanan</strong></td>
-            <td colspan="2">{{ $order->po_number }}</td>
+            <td>{{ $order->po_number }}</td>
             <td><strong>Supplier / PBF</strong></td>
-            <td colspan="3">{{ $order->supplier?->name ?? '-' }}</td>
+            <td colspan="2">{{ $order->supplier?->name ?? '-' }}</td>
         </tr>
         <tr>
             <td><strong>Tanggal Pesan</strong></td>
-            <td colspan="2">{{ $order->order_date?->format('d/m/Y') }}</td>
+            <td>{{ $order->order_date?->format('d/m/Y') }}</td>
             <td><strong>Alamat Supplier</strong></td>
-            <td colspan="3">{{ $order->supplier?->address ?? '-' }}</td>
+            <td colspan="2">{{ $order->supplier?->address ?? '-' }}</td>
         </tr>
         <tr>
             <td><strong>Target Kirim</strong></td>
-            <td colspan="2">{{ $order->expected_delivery_date?->format('d/m/Y') ?? '-' }}</td>
+            <td>{{ $order->expected_delivery_date?->format('d/m/Y') ?? '-' }}</td>
             <td><strong>Telepon / Sales</strong></td>
-            <td colspan="3">{{ $order->supplier?->phone ?? '-' }} {{ $order->supplier?->contact_person ? ' / ' . $order->supplier->contact_person : '' }}</td>
+            <td colspan="2">{{ $order->supplier?->phone ?? '-' }} {{ $order->supplier?->contact_person ? ' / ' . $order->supplier->contact_person : '' }}</td>
         </tr>
-        <tr><td colspan="7"></td></tr>
+        <tr><td colspan="5"></td></tr>
         <thead>
             <tr>
                 <th class="center">No</th>
                 <th>Kode / SKU</th>
                 <th>Nama Produk / Obat</th>
                 <th class="center">Satuan</th>
-                <th class="num">Qty</th>
-                <th class="num">Estimasi Harga</th>
-                <th class="num">Subtotal</th>
+                <th class="num">Qty Pesan</th>
             </tr>
         </thead>
         <tbody>
@@ -59,20 +57,18 @@
                     <td>{{ $item->product?->name ?? '-' }}</td>
                     <td class="center">{{ $item->unit?->name ?? $item->product?->baseUnit?->name ?? 'Pcs' }}</td>
                     <td class="num">{{ (float) $item->quantity_ordered }}</td>
-                    <td class="num">{{ (float) $item->buy_price }}</td>
-                    <td class="num">{{ (float) $item->subtotal }}</td>
                 </tr>
             @endforeach
         </tbody>
         <tfoot>
             <tr>
-                <th colspan="6" class="num">TOTAL ESTIMASI PESANAN</th>
-                <th class="num">{{ (float) $order->grand_total }}</th>
+                <th colspan="4" class="num">TOTAL KUANTITAS PESANAN</th>
+                <th class="num">{{ (float) $order->items->sum('quantity_ordered') }}</th>
             </tr>
             @if($order->notes)
                 <tr>
                     <td><strong>Catatan</strong></td>
-                    <td colspan="6">{{ $order->notes }}</td>
+                    <td colspan="4">{{ $order->notes }}</td>
                 </tr>
             @endif
         </tfoot>
