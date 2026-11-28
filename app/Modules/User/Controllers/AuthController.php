@@ -111,4 +111,13 @@ class AuthController extends Controller
 
         return back()->with('error', 'Anda tidak memiliki hak akses ke cabang tersebut.');
     }
+
+    public function credentialsPdf(): View
+    {
+        abort_unless((bool) config('app.demo_credentials', false), 404);
+
+        return view('auth.credentials_pdf', [
+            'demoPassword' => (string) config('app.demo_password', 'password'),
+        ]);
+    }
 }

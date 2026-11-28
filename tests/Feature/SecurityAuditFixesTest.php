@@ -132,6 +132,11 @@ class SecurityAuditFixesTest extends TestCase
     public function test_sec01_credentials_pdf_endpoint_returns_404(): void
     {
         $this->get('/credentials-pdf')->assertNotFound();
+        $this->get('/login')->assertDontSee('Dokumen Akun Demo');
+
+        config(['app.demo_credentials' => true, 'app.demo_password' => 'demo-pass']);
+        $this->get('/credentials-pdf')->assertOk()->assertSee('demo-pass');
+        $this->get('/login')->assertSee('Dokumen Akun Demo');
     }
 
     public function test_sec02_kasir_cannot_override_price_but_authorized_user_can_and_it_logs(): void

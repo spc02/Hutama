@@ -254,6 +254,14 @@
                         <span>ERP Apotek Hutama</span>
                     </div>
                 </div>
+
+                @if (config('app.demo_credentials'))
+                    <div class="pdf-link-wrap">
+                        <a href="{{ route('credentials.pdf') }}" target="_blank" class="pdf-link">
+                            Dokumen Akun Demo (PDF / Print) &rarr;
+                        </a>
+                    </div>
+                @endif
             </div>
         </div>
     </div>

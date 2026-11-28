@@ -123,4 +123,7 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'demo_credentials' => (bool) env('APP_DEMO_CREDENTIALS', false),
+    'demo_password' => (string) env('DEMO_ACCOUNT_PASSWORD', 'password'),
+
 ];
