@@ -123,9 +123,8 @@ class DashboardController extends Controller
     {
         $activeBranch = TenantContext::getBranch();
         $branchId = $activeBranch->id ?? TenantContext::getBranchId();
-        $tenantId = TenantContext::getTenantId();
 
-        // 1. Daily sales trend (last 14 days)
+        // Daily sales traffic (last 14 days)
         $startDate = now()->subDays(13)->startOfDay();
         $rawDaily = Sale::where('branch_id', $branchId)
             ->where('status', 'completed')
@@ -149,48 +148,9 @@ class DashboardController extends Controller
             ]);
         }
 
-        // 2. Payment method breakdown (last 30 days)
-        $paymentStats = Sale::where('branch_id', $branchId)
-            ->where('status', 'completed')
-            ->where('sale_date', '>=', now()->subDays(30))
-            ->select('payment_method', DB::raw('SUM(grand_total) as total'), DB::raw('COUNT(*) as trx_count'))
-            ->groupBy('payment_method')
-            ->get();
-
-        // 3. Top 7 products (last 30 days)
-        $topProducts = SaleItem::select('product_id', DB::raw('SUM(quantity) as qty'), DB::raw('SUM(subtotal) as revenue'))
-            ->whereHas('sale', fn ($q) => $q->where('branch_id', $branchId)->where('status', 'completed')->where('sale_date', '>=', now()->subDays(30)))
-            ->groupBy('product_id')
-            ->orderByDesc('revenue')
-            ->with('product.baseUnit')
-            ->take(7)
-            ->get();
-
-        // 4. Branch comparison (last 30 days across tenant)
-        $branchComparison = Branch::where('tenant_id', $tenantId)
-            ->where('is_active', true)
-            ->get()
-            ->map(function ($b) {
-                $omzet = (float) Sale::withoutGlobalScopes()
-                    ->where('branch_id', $b->id)
-                    ->where('status', 'completed')
-                    ->where('sale_date', '>=', now()->subDays(30))
-                    ->sum('grand_total');
-                $trx = (int) Sale::withoutGlobalScopes()
-                    ->where('branch_id', $b->id)
-                    ->where('status', 'completed')
-                    ->where('sale_date', '>=', now()->subDays(30))
-                    ->count();
-
-                return ['name' => $b->name, 'code' => $b->code, 'omzet' => $omzet, 'trx' => $trx];
-            });
-
         return view('dashboard_charts', compact(
             'activeBranch',
-            'dailyTrend',
-            'paymentStats',
-            'topProducts',
-            'branchComparison'
+            'dailyTrend'
         ));
     }
 
