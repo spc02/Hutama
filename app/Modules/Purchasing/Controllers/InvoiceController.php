@@ -18,6 +18,7 @@ use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\PurchaseOrderItem;
 use App\Modules\Purchasing\Requests\StoreInvoiceRequest;
 use App\Modules\Purchasing\Services\InvoiceTextParserService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,14 +47,6 @@ class InvoiceController extends Controller
     {
         $branchId = TenantContext::getBranchId();
         $activeBranch = Branch::find($branchId);
-        $products = Product::select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'buy_price', 'sell_price'])
-            ->with([
-                'baseUnit:id,name',
-                'unitConversions:id,product_id,from_unit_id,to_unit_id,conversion_factor',
-                'unitConversions.fromUnit:id,name',
-            ])
-            ->orderBy('name')
-            ->get();
         $allUnits = ProductUnit::orderBy('name')->get(['id', 'name', 'code']);
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $pendingPOs = PurchaseOrder::with(['supplier', 'items.product.baseUnit', 'items.unit'])
@@ -68,6 +61,29 @@ class InvoiceController extends Controller
         $selectedPoId = (string) $request->query('po_id', '');
         $aiStatus = $parser->aiStatus();
 
+        $initialProductIds = collect($pendingPOs)
+            ->flatMap(fn ($po) => $po->items->pluck('product_id'))
+            ->merge(collect($scannedItems)->pluck('product_id'))
+            ->merge(collect(old('items', []))->pluck('product_id'))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $productQuery = Product::select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'buy_price', 'sell_price'])
+            ->with([
+                'baseUnit:id,name',
+                'unitConversions:id,product_id,from_unit_id,to_unit_id,conversion_factor',
+                'unitConversions.fromUnit:id,name',
+            ]);
+
+        $initialProducts = $initialProductIds->isNotEmpty()
+            ? (clone $productQuery)->whereIn('id', $initialProductIds->all())->get()
+            : collect();
+
+        $defaultProducts = (clone $productQuery)->orderBy('name')->limit(20)->get();
+        $products = $initialProducts->merge($defaultProducts)->unique('id')->values();
+
         return view('modules.purchasing.invoices_create', compact(
             'activeBranch',
             'products',
@@ -80,6 +96,80 @@ class InvoiceController extends Controller
             'selectedPoId',
             'aiStatus'
         ));
+    }
+
+    public function searchProducts(Request $request): JsonResponse
+    {
+        $query = trim((string) $request->query('q', ''));
+        $rawIds = $request->query('ids', '');
+        $ids = collect(is_array($rawIds) ? $rawIds : explode(',', (string) $rawIds))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->take(100)
+            ->values();
+
+        $productsQuery = Product::select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'buy_price', 'sell_price'])
+            ->with([
+                'baseUnit:id,name',
+                'unitConversions:id,product_id,from_unit_id,to_unit_id,conversion_factor',
+                'unitConversions.fromUnit:id,name',
+            ]);
+
+        if ($ids->isNotEmpty()) {
+            $productsQuery->whereIn('id', $ids->all());
+        } else {
+            if ($query !== '') {
+                $productsQuery->where(function ($q) use ($query): void {
+                    $q->where('name', 'like', "%{$query}%")
+                        ->orWhere('code', 'like', "%{$query}%")
+                        ->orWhere('barcode', 'like', "%{$query}%")
+                        ->orWhere('generic_name', 'like', "%{$query}%");
+                });
+            }
+            $productsQuery->orderBy('name')->limit(25);
+        }
+
+        $items = $productsQuery->get()->map(fn (Product $p): array => $this->formatProductPayload($p))->values();
+
+        return response()->json(['items' => $items]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatProductPayload(Product $p): array
+    {
+        $units = [
+            [
+                'id' => (string) $p->base_unit_id,
+                'name' => $p->baseUnit->name ?? 'Pcs',
+                'factor' => 1,
+            ],
+        ];
+
+        foreach ($p->unitConversions as $conv) {
+            $fromUnit = $conv->fromUnit;
+            if ((int) $conv->to_unit_id === (int) $p->base_unit_id && $fromUnit instanceof ProductUnit) {
+                $units[] = [
+                    'id' => (string) $conv->from_unit_id,
+                    'name' => $fromUnit->name,
+                    'factor' => (float) $conv->conversion_factor,
+                ];
+            }
+        }
+
+        return [
+            'id' => (string) $p->id,
+            'code' => (string) $p->code,
+            'barcode' => (string) ($p->barcode ?? ''),
+            'name' => $p->name,
+            'buy_price' => (float) $p->buy_price,
+            'sell_price' => (float) $p->sell_price,
+            'base_unit_id' => (string) $p->base_unit_id,
+            'base_unit_name' => $p->baseUnit->name ?? 'Pcs',
+            'units' => $units,
+        ];
     }
 
     public function store(StoreInvoiceRequest $request): RedirectResponse

@@ -489,17 +489,26 @@ class DefectaController extends Controller
                     ->orWhere('generic_name', 'like', "%{$search}%");
             });
         }
-        $products = $productsQuery->get();
+        $products = $productsQuery->paginate(25)->withQueryString();
+        $productIds = $products->getCollection()->pluck('id')->all();
 
-        $invoiceItems = PurchaseInvoiceItem::with(['invoice.supplier'])
-            ->whereHas('invoice')
-            ->get()
-            ->groupBy('product_id');
+        $invoiceItems = empty($productIds)
+            ? collect()
+            : PurchaseInvoiceItem::select(['id', 'purchase_invoice_id', 'product_id', 'buy_price'])
+                ->with(['invoice:id,supplier_id,invoice_date', 'invoice.supplier:id,name'])
+                ->whereIn('product_id', $productIds)
+                ->whereHas('invoice')
+                ->get()
+                ->groupBy('product_id');
 
-        $orderItems = PurchaseOrderItem::with(['order.supplier'])
-            ->whereHas('order')
-            ->get()
-            ->groupBy('product_id');
+        $orderItems = empty($productIds)
+            ? collect()
+            : PurchaseOrderItem::select(['id', 'purchase_order_id', 'product_id', 'buy_price'])
+                ->with(['order:id,supplier_id,order_date', 'order.supplier:id,name'])
+                ->whereIn('product_id', $productIds)
+                ->whereHas('order')
+                ->get()
+                ->groupBy('product_id');
 
         $comparisons = [];
         foreach ($products as $prod) {
@@ -574,6 +583,6 @@ class DefectaController extends Controller
             ];
         }
 
-        return view('modules.purchasing.price_compare', compact('comparisons', 'search'));
+        return view('modules.purchasing.price_compare', compact('comparisons', 'products', 'search'));
     }
 }

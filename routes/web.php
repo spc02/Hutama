@@ -96,6 +96,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/purchasing/invoices/parse-text', [InvoiceScanController::class, 'parseText'])->name('purchasing.invoices.parse_text');
         Route::get('/purchasing/products/{product}/purchase-history', [InvoiceScanController::class, 'productHistory'])->name('purchasing.products.history');
         Route::get('/purchasing/invoices/create', [InvoiceController::class, 'create'])->name('purchasing.invoices.create');
+        Route::get('/purchasing/invoices/products', [InvoiceController::class, 'searchProducts'])->name('purchasing.invoices.products');
         Route::post('/purchasing/invoices', [InvoiceController::class, 'store'])->name('purchasing.invoices.store');
     });
     Route::middleware('perm:purchasing.payables')->group(function () {
@@ -113,6 +114,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('perm:sales.pos')->group(function () {
         Route::get('/sales/pos', [SalesController::class, 'pos'])->name('sales.pos');
         Route::get('/sales/pos/products', [SalesController::class, 'searchProducts'])->name('sales.pos.products');
+        Route::get('/sales/pos/customers', [SalesController::class, 'searchCustomers'])->name('sales.pos.customers');
         Route::post('/sales/checkout', [SalesController::class, 'checkout'])->name('sales.checkout');
         Route::post('/sales/hold', [SalesController::class, 'holdCart'])->name('sales.hold');
         Route::delete('/sales/hold/{heldCart}', [SalesController::class, 'destroyHeldCart'])->name('sales.hold.destroy');

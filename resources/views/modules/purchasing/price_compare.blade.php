@@ -135,6 +135,11 @@
                 </tbody>
             </table>
         </div>
+        @if($products->hasPages())
+            <div class="px-4 py-3 border-t border-slate-200 bg-slate-50/50">
+                {{ $products->links() }}
+            </div>
+        @endif
     </div>
 </div>
 @endsection

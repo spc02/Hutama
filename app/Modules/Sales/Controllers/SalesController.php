@@ -61,12 +61,6 @@ class SalesController extends Controller
             ->limit(20)
             ->get();
 
-        $customers = Customer::where('is_active', true)->orderBy('name')->get(['id', 'name', 'phone']);
-        $prescriptions = Prescription::where('branch_id', $branchId)
-            ->where('status', 'validated')
-            ->latest()
-            ->get(['id', 'prescription_number', 'patient_name']);
-
         $selectedPrescription = null;
         if ($prescriptionId = $request->input('prescription_id')) {
             $selectedPrescription = Prescription::with([
@@ -75,6 +69,19 @@ class SalesController extends Controller
                 'items.product.batches' => fn ($q) => $q->where('branch_id', $branchId)->where('status', 'active'),
             ])->find($prescriptionId);
         }
+
+        $selectedCustomer = null;
+        if ($selectedPrescription && $selectedPrescription->patient_name) {
+            $selectedCustomer = Customer::where('is_active', true)
+                ->where('name', $selectedPrescription->patient_name)
+                ->first(['id', 'name', 'phone', 'member_level']);
+        }
+
+        $prescriptions = Prescription::where('branch_id', $branchId)
+            ->where('status', 'validated')
+            ->latest()
+            ->limit(30)
+            ->get(['id', 'prescription_number', 'patient_name']);
 
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $heldCarts = HeldCart::where('branch_id', $branchId)->latest()->get();
@@ -85,13 +92,38 @@ class SalesController extends Controller
             'activeBranch',
             'activeShift',
             'products',
-            'customers',
+            'selectedCustomer',
             'prescriptions',
             'selectedPrescription',
             'heldCarts',
             'activeVouchers',
             'qrisStatic'
         ));
+    }
+
+    public function searchCustomers(Request $request): JsonResponse
+    {
+        $query = trim((string) $request->query('q', ''));
+
+        $customers = Customer::where('is_active', true)
+            ->when($query !== '', function ($q) use ($query): void {
+                $q->where(function ($sub) use ($query): void {
+                    $sub->where('name', 'like', "%{$query}%")
+                        ->orWhere('phone', 'like', "%{$query}%");
+                });
+            })
+            ->orderBy('name')
+            ->limit(20)
+            ->get(['id', 'name', 'phone', 'member_level'])
+            ->map(fn (Customer $c): array => [
+                'id' => $c->id,
+                'name' => $c->name,
+                'phone' => $c->phone ?? '',
+                'member_level' => strtoupper($c->member_level ?? 'Reguler'),
+            ])
+            ->values();
+
+        return response()->json(['items' => $customers]);
     }
 
     public function searchProducts(Request $request): JsonResponse

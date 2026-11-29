@@ -98,6 +98,7 @@
         initialOtherCost: {{ (float) old('other_cost_amount', 0) }},
         defaultExpired: '{{ $defaultExpired }}',
         parseUrl: '{{ route('purchasing.invoices.parse_text') }}',
+        searchProductsUrl: '{{ route('purchasing.invoices.products') }}',
         historyUrlTemplate: '{{ route('purchasing.products.history', ['product' => '__PRODUCT__']) }}',
         csrfToken: '{{ csrf_token() }}'
     })" class="max-w-7xl mx-auto space-y-5">
@@ -361,7 +362,7 @@
                                             :id="'inv-prod-search-' + item.uid"
                                             x-model="item.search"
                                             @focus="item.dropdownOpen = true"
-                                            @input="item.dropdownOpen = true"
+                                            @input="onProductSearchInput(index)"
                                             @keydown.enter.prevent="selectFirstProduct(index)"
                                             placeholder="Ketik nama / SKU / scan barcode + Enter..."
                                             class="w-full px-2.5 py-1.5 bg-white border rounded-md text-xs font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
@@ -715,6 +716,8 @@ function invoiceForm(config) {
         historyLoading: false,
         historyProductName: '',
         historyRows: [],
+        productSearchTimer: null,
+        productSearchAbort: null,
 
         init() {
             if (this.purchaseOrderId && (!config.scannedItems || config.scannedItems.length === 0)) {
@@ -771,14 +774,59 @@ function invoiceForm(config) {
             const diff = Math.round((end - start) / (1000 * 60 * 60 * 24));
             this.paymentTermDays = Math.max(0, diff);
         },
+        mergeProducts(newItems) {
+            if (!Array.isArray(newItems) || newItems.length === 0) return;
+            const existingIds = new Set(this.products.map(p => String(p.id)));
+            newItems.forEach(p => {
+                if (!existingIds.has(String(p.id))) {
+                    this.products.push(p);
+                    existingIds.add(String(p.id));
+                }
+            });
+        },
+        async fetchProductsRemote(query) {
+            if (this.productSearchAbort) {
+                this.productSearchAbort.abort();
+            }
+            this.productSearchAbort = new AbortController();
+            const url = `${config.searchProductsUrl}?q=${encodeURIComponent(query || '')}`;
+            const res = await fetch(url, {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                signal: this.productSearchAbort.signal
+            });
+            if (!res.ok) return [];
+            const data = await res.json();
+            const items = Array.isArray(data.items) ? data.items : [];
+            this.mergeProducts(items);
+            return items;
+        },
+        async hydrateProductsByIds(ids) {
+            const missing = [...new Set((ids || []).map(id => String(id || '')).filter(Boolean))]
+                .filter(id => !this.products.some(p => String(p.id) === id));
+            if (missing.length === 0) return;
+            const url = `${config.searchProductsUrl}?ids=${encodeURIComponent(missing.join(','))}`;
+            const res = await fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+            if (!res.ok) return;
+            const data = await res.json();
+            this.mergeProducts(data.items || []);
+        },
+        onProductSearchInput(index) {
+            const item = this.items[index];
+            item.dropdownOpen = true;
+            const q = (item.search || '').trim();
+            clearTimeout(this.productSearchTimer);
+            this.productSearchTimer = setTimeout(() => {
+                this.fetchProductsRemote(q).catch(() => {});
+            }, 180);
+        },
         filterProducts(query) {
             const q = (query || '').toLowerCase().trim();
-            if (!q) return this.products.slice(0, 30);
+            if (!q) return this.products.slice(0, 25);
             return this.products.filter(p =>
                 p.name.toLowerCase().includes(q) ||
                 p.code.toLowerCase().includes(q) ||
                 p.barcode.toLowerCase().includes(q)
-            ).slice(0, 30);
+            ).slice(0, 25);
         },
         selectProduct(index, product) {
             const item = this.items[index];
@@ -793,9 +841,17 @@ function invoiceForm(config) {
                 if (batchEl) batchEl.focus();
             });
         },
-        selectFirstProduct(index) {
+        async selectFirstProduct(index) {
             const item = this.items[index];
-            const matches = this.filterProducts(item.search);
+            clearTimeout(this.productSearchTimer);
+            let matches = this.filterProducts(item.search);
+            if (matches.length === 0 && (item.search || '').trim() !== '') {
+                try {
+                    matches = await this.fetchProductsRemote(item.search.trim());
+                } catch (e) {
+                    matches = [];
+                }
+            }
             if (matches.length > 0) {
                 this.selectProduct(index, matches[0]);
             }
@@ -1015,6 +1071,7 @@ function invoiceForm(config) {
                 }
 
                 if (data.items && data.items.length > 0) {
+                    await this.hydrateProductsByIds(data.items.map(i => i.product_id));
                     const parsedRows = data.items.map(i => makeRow(i));
                     const isSingleEmpty = this.items.length === 1 && !this.items[0].batch_number;
                     this.items = isSingleEmpty ? parsedRows : [...this.items, ...parsedRows];

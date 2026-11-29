@@ -541,24 +541,31 @@
 
             <!-- Customer / Patient Selector Bar -->
             <div class="px-3 py-2 border-b border-slate-100 bg-slate-50 space-y-1.5 flex-shrink-0">
-                <div class="pos-select-box rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 flex-1 min-w-0">
-                        <svg class="w-4 h-4 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
-                        </svg>
-                        <select name="customer_id" id="selectCustomer" onchange="onCustomerChange()"
-                            class="pos-select-clean w-full text-xs font-semibold text-slate-800 bg-transparent focus:ring-0 p-0 cursor-pointer">
-                            <option value="">Pelanggan Umum (klik untuk pilih member)</option>
-                            @foreach($customers as $c)
-                                <option value="{{ $c->id }}" {{ (isset($selectedPrescription) && $selectedPrescription->patient_name === $c->name) ? 'selected' : '' }}>
-                                    {{ $c->name }} ({{ strtoupper($c->member_level ?? 'Reguler') }})
-                                </option>
-                            @endforeach
-                        </select>
+                @php
+                    $initCustId = $selectedCustomer?->id ?? '';
+                    $initCustLabel = $selectedCustomer ? ($selectedCustomer->name . ' (' . strtoupper($selectedCustomer->member_level ?? 'Reguler') . ')') : '';
+                @endphp
+                <div class="relative" id="customerPickerWrap">
+                    <input type="hidden" name="customer_id" id="selectCustomer" value="{{ $initCustId }}">
+                    <div class="pos-select-box rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-1 min-w-0">
+                            <svg class="w-4 h-4 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                            </svg>
+                            <input type="text" id="customerSearchInput" value="{{ $initCustLabel }}"
+                                placeholder="Pelanggan Umum (ketik nama/HP member...)"
+                                autocomplete="off"
+                                class="pos-select-clean w-full text-xs font-semibold text-slate-800 bg-transparent focus:ring-0 p-0">
+                        </div>
+                        <button type="button" id="btnClearCustomer" onclick="clearSelectedCustomer()"
+                            class="{{ $initCustId ? '' : 'hidden' }} text-slate-400 hover:text-slate-700 text-xs font-bold px-1 cursor-pointer" title="Reset ke Pelanggan Umum">
+                            &times;
+                        </button>
+                        <span class="pos-kbd-chip text-[10px] font-mono px-1.5 py-0.5 rounded font-bold">
+                            F4
+                        </span>
                     </div>
-                    <span class="pos-kbd-chip text-[10px] font-mono px-1.5 py-0.5 rounded font-bold">
-                        F4
-                    </span>
+                    <div id="customerDropdown" class="hidden absolute left-0 right-0 z-50 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto text-xs"></div>
                 </div>
 
                 <!-- Prescription Dropdown -->
@@ -803,6 +810,7 @@
     const CSRF_TOKEN = '{{ csrf_token() }}';
     const QRIS_STATIC_PAYLOAD = @json($qrisStatic ?? '');
     const SEARCH_PRODUCTS_URL = '{{ route('sales.pos.products') }}';
+    const SEARCH_CUSTOMERS_URL = '{{ route('sales.pos.customers') }}';
     const HOLD_URL = '{{ route('sales.hold') }}';
     const VALIDATE_VOUCHER_URL = '{{ route('sales.voucher.validate') }}';
     const CHECKOUT_URL = '{{ route('sales.checkout') }}';
@@ -1702,6 +1710,98 @@
         // Reserved for customer price level adjustment if needed
     }
 
+    const customerIdInput = document.getElementById('selectCustomer');
+    const customerSearchInput = document.getElementById('customerSearchInput');
+    const customerDropdown = document.getElementById('customerDropdown');
+    const btnClearCustomer = document.getElementById('btnClearCustomer');
+    let customerSearchTimer = null;
+    let customerSearchAbort = null;
+
+    function clearSelectedCustomer() {
+        if (customerIdInput) customerIdInput.value = '';
+        if (customerSearchInput) customerSearchInput.value = '';
+        if (btnClearCustomer) btnClearCustomer.classList.add('hidden');
+        if (customerDropdown) customerDropdown.classList.add('hidden');
+        onCustomerChange();
+    }
+
+    function selectCustomerItem(id, label) {
+        if (customerIdInput) customerIdInput.value = String(id);
+        if (customerSearchInput) customerSearchInput.value = label;
+        if (btnClearCustomer) btnClearCustomer.classList.remove('hidden');
+        if (customerDropdown) customerDropdown.classList.add('hidden');
+        onCustomerChange();
+    }
+
+    async function fetchCustomersRemote(query) {
+        if (!customerDropdown) return;
+        if (customerSearchAbort) customerSearchAbort.abort();
+        customerSearchAbort = new AbortController();
+
+        const res = await fetch(`${SEARCH_CUSTOMERS_URL}?q=${encodeURIComponent(query || '')}`, {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            signal: customerSearchAbort.signal
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+
+        let html = `
+            <button type="button" id="btnChooseGeneralCustomer"
+                class="w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-100 text-slate-600 font-semibold cursor-pointer">
+                Pelanggan Umum (Non-Member)
+            </button>
+        `;
+
+        if (items.length === 0) {
+            html += `<div class="px-3 py-2 text-slate-400 italic">Member tidak ditemukan.</div>`;
+        } else {
+            html += items.map(c => {
+                const label = `${c.name} (${c.member_level})`;
+                const phoneText = c.phone ? ` &bull; ${escapeHtml(c.phone)}` : '';
+                return `
+                    <button type="button" data-cust-id="${c.id}" data-cust-label="${escapeHtml(label)}"
+                        class="pos-cust-opt w-full text-left px-3 py-2 hover:bg-emerald-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2 cursor-pointer">
+                        <span class="font-semibold text-slate-800">${escapeHtml(c.name)}${phoneText}</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">${escapeHtml(c.member_level)}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        customerDropdown.innerHTML = html;
+        const btnGeneral = document.getElementById('btnChooseGeneralCustomer');
+        if (btnGeneral) {
+            btnGeneral.addEventListener('click', clearSelectedCustomer);
+        }
+        customerDropdown.querySelectorAll('.pos-cust-opt').forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectCustomerItem(btn.dataset.custId, btn.dataset.custLabel);
+            });
+        });
+        customerDropdown.classList.remove('hidden');
+    }
+
+    if (customerSearchInput) {
+        customerSearchInput.addEventListener('focus', function() {
+            fetchCustomersRemote(customerIdInput?.value ? '' : customerSearchInput.value.trim()).catch(() => {});
+        });
+        customerSearchInput.addEventListener('input', function() {
+            if (customerIdInput) customerIdInput.value = '';
+            if (btnClearCustomer) btnClearCustomer.classList.toggle('hidden', customerSearchInput.value.trim() === '');
+            clearTimeout(customerSearchTimer);
+            customerSearchTimer = setTimeout(() => {
+                fetchCustomersRemote(customerSearchInput.value.trim()).catch(() => {});
+            }, 180);
+        });
+        document.addEventListener('click', function(e) {
+            const wrap = document.getElementById('customerPickerWrap');
+            if (wrap && !wrap.contains(e.target) && customerDropdown) {
+                customerDropdown.classList.add('hidden');
+            }
+        });
+    }
+
     // Keyboard Shortcuts
     window.addEventListener('keydown', function(e) {
         const receiptOpen = !document.getElementById('modalReceiptSuccess').classList.contains('hidden');
@@ -1738,8 +1838,11 @@
             posSearchInput.select();
         } else if (e.key === 'F4') {
             e.preventDefault();
-            const cust = document.getElementById('selectCustomer');
-            if (cust) cust.focus();
+            const cust = document.getElementById('customerSearchInput');
+            if (cust) {
+                cust.focus();
+                cust.select();
+            }
         } else if (e.key === 'F6') {
             e.preventDefault();
             holdCurrentCartQuick();
