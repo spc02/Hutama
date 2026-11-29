@@ -788,6 +788,30 @@ class ReportingController extends Controller
 
     public function cashFlow(Request $request): View
     {
+        $data = $this->buildCashFlowData($request);
+
+        return view('modules.reporting.cash_flow', $data);
+    }
+
+    public function exportCashFlowExcel(Request $request): Response
+    {
+        $data = $this->buildCashFlowData($request, true);
+        $branch = $data['activeBranch'];
+        $branchSlug = Str::slug($branch instanceof Branch ? $branch->name : 'apotek');
+        $filename = "Laporan-Arus-Kas-{$branchSlug}-{$data['startDate']}-sd-{$data['endDate']}.xls";
+
+        return response()
+            ->view('modules.reporting.cash_flow_excel', $data)
+            ->header('Content-Type', 'application/vnd.ms-excel; charset=utf-8')
+            ->header('Content-Disposition', "attachment; filename=\"{$filename}\"")
+            ->header('Cache-Control', 'max-age=0');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildCashFlowData(Request $request, bool $forExport = false): array
+    {
         $branchId = TenantContext::getBranchId();
         $activeBranch = Branch::find($branchId);
 
@@ -875,11 +899,15 @@ class ReportingController extends Controller
         // 7. Gabungan rincian aliran kas operasional (maks. 60 terbaru)
         $entries = collect();
 
+        $rowLimit = $forExport ? 500 : 60;
+        $salesLimit = $forExport ? 300 : 30;
+        $otherLimit = $forExport ? 200 : 25;
+
         (clone $salesBase)
             ->where('payment_method', '!=', 'credit')
             ->with('cashier:id,name')
             ->latest('sale_date')
-            ->limit(30)
+            ->limit($salesLimit)
             ->get(['id', 'invoice_number', 'sale_date', 'payment_method', 'grand_total', 'user_id'])
             ->each(function (Sale $s) use ($entries): void {
                 $isCash = $s->payment_method === 'cash';
@@ -919,7 +947,7 @@ class ReportingController extends Controller
         if ($expenseQuery) {
             (clone $expenseQuery)
                 ->latest('id')
-                ->limit(25)
+                ->limit($otherLimit)
                 ->get()
                 ->each(function (JournalEntryLine $line) use ($entries): void {
                     $entry = $line->entry;
@@ -1004,9 +1032,9 @@ class ReportingController extends Controller
                 ]);
             });
 
-        $cashEntries = $entries->sortByDesc('sort_key')->take(60)->values();
+        $cashEntries = $entries->sortByDesc('sort_key')->take($rowLimit)->values();
 
-        return view('modules.reporting.cash_flow', compact(
+        return compact(
             'activeBranch',
             'startDate',
             'endDate',
@@ -1024,6 +1052,6 @@ class ReportingController extends Controller
             'cashReturnTotal',
             'shifts',
             'cashEntries'
-        ));
+        );
     }
 }

@@ -229,6 +229,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/daily', [ReportingController::class, 'daily'])->middleware('perm:reports.sales')->name('reports.daily');
     Route::get('/reports/daily/export', [ReportingController::class, 'exportDailyExcel'])->middleware('perm:reports.sales')->name('reports.daily.export');
     Route::get('/reports/cash-flow', [ReportingController::class, 'cashFlow'])->middleware('perm:reports.sales')->name('reports.cash_flow');
+    Route::get('/reports/cash-flow/export', [ReportingController::class, 'exportCashFlowExcel'])->middleware('perm:reports.sales')->name('reports.cash_flow.export');
     Route::get('/reports/sales', [ReportingController::class, 'sales'])->middleware('perm:reports.sales')->name('reports.sales');
     Route::get('/reports/sales/export', [ReportingController::class, 'exportSalesExcel'])->middleware('perm:reports.sales')->name('reports.sales.export');
     Route::get('/reports/kpi', [ReportingController::class, 'kpi'])->middleware('perm:reports.kpi')->name('reports.kpi');

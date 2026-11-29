@@ -33,6 +33,10 @@
             <button type="submit" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
                 Tampilkan
             </button>
+            <a href="{{ route('reports.cash_flow.export', ['start_date' => $startDate, 'end_date' => $endDate]) }}"
+                class="px-3 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold">
+                Export Excel
+            </a>
         </form>
     </div>
 
