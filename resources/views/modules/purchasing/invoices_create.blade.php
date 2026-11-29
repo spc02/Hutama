@@ -55,13 +55,29 @@
     })->values();
 
     $defaultExpired = date('Y-m-d', strtotime('+2 years'));
+
+    $oldItems = old('items');
+    $initialItemsPayload = is_array($oldItems) && count($oldItems) > 0
+        ? collect($oldItems)->values()->map(fn ($item) => [
+            'product_id' => (string) ($item['product_id'] ?? ''),
+            'unit_id' => (string) ($item['unit_id'] ?? ''),
+            'conversion_factor' => (float) ($item['conversion_factor'] ?? 1),
+            'batch_number' => (string) ($item['batch_number'] ?? ''),
+            'expired_date' => (string) ($item['expired_date'] ?? $defaultExpired),
+            'quantity' => (float) ($item['quantity'] ?? 1),
+            'buy_price' => (float) ($item['buy_price'] ?? 0),
+            'discount_percentage' => (float) ($item['discount_percentage'] ?? 0),
+            'tax_percentage' => (float) ($item['tax_percentage'] ?? 0),
+            'notes' => (string) ($item['notes'] ?? ''),
+        ])->all()
+        : $scannedItems;
 @endphp
 
 <div x-data="invoiceForm({
         products: {{ Js::from($productsPayload) }},
         allUnits: {{ Js::from($allUnits->map(fn($u) => ['id' => (string)$u->id, 'name' => $u->name])->values()) }},
         pendingPOs: {{ Js::from($pendingPosPayload) }},
-        scannedItems: {{ Js::from($scannedItems) }},
+        scannedItems: {{ Js::from($initialItemsPayload) }},
         initialSupplierId: '{{ old('supplier_id', $scannedSupplierId ?? '') }}',
         initialSalesName: '{{ old('sales_name', '') }}',
         initialSupplierInvoiceNumber: '{{ old('supplier_invoice_number', $scannedInvoiceNumber ?? '') }}',
@@ -113,7 +129,9 @@
         </div>
     </div>
 
-    <form method="POST" action="{{ route('purchasing.invoices.store') }}" class="space-y-5 text-xs">
+    <form method="POST" action="{{ route('purchasing.invoices.store') }}"
+        @keydown.enter="if ($event.target.tagName === 'INPUT' && $event.target.type !== 'submit') { $event.preventDefault(); }"
+        class="space-y-5 text-xs">
         @csrf
 
         <!-- Step 1: Informasi Faktur & Supplier -->
@@ -225,7 +243,18 @@
 
                 <!-- Tempo Pembayaran -->
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1.5">Tempo Pembayaran</label>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="font-semibold text-slate-700">Tempo Pembayaran</label>
+                        <div x-show="paymentType !== 'tunai'" class="flex items-center gap-1">
+                            @foreach([7, 14, 30, 45] as $days)
+                                <button type="button" @click="paymentTermDays = {{ $days }}; recalcDueDate()"
+                                    class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border transition cursor-pointer"
+                                    :class="Number(paymentTermDays) === {{ $days }} ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'">
+                                    {{ $days }}h
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
                     <div class="flex items-center">
                         <input type="number" min="0" name="payment_term_days" x-model.number="paymentTermDays"
                             @input="recalcDueDate()" :readonly="paymentType === 'tunai'"
@@ -246,9 +275,21 @@
                 <div>
                     <div class="flex items-center justify-between mb-1.5">
                         <label class="font-semibold text-slate-700">PPN Default (%)</label>
-                        <button type="button" @click="applyDefaultPpnToAll()" class="text-[11px] text-blue-600 hover:underline font-semibold cursor-pointer">
-                            Terapkan semua
-                        </button>
+                        <div class="flex items-center gap-1">
+                            <button type="button" @click="defaultPpnPercent = 0; applyDefaultPpnToAll()"
+                                class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border transition cursor-pointer"
+                                :class="Number(defaultPpnPercent) === 0 ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'">
+                                0%
+                            </button>
+                            <button type="button" @click="defaultPpnPercent = 11; applyDefaultPpnToAll()"
+                                class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border transition cursor-pointer"
+                                :class="Number(defaultPpnPercent) === 11 ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'">
+                                11%
+                            </button>
+                            <button type="button" @click="applyDefaultPpnToAll()" class="text-[11px] text-blue-600 hover:underline font-semibold ml-1 cursor-pointer">
+                                Terapkan
+                            </button>
+                        </div>
                     </div>
                     <div class="flex items-center">
                         <input type="number" step="0.01" min="0" max="100" name="default_ppn_percent" x-model.number="defaultPpnPercent"
@@ -290,44 +331,45 @@
             </div>
 
             <div class="overflow-x-auto pb-48 -mb-48">
-                <table class="w-full text-left text-xs border-collapse min-w-[1320px]">
+                <table class="w-full text-left text-xs border-collapse">
                     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] uppercase tracking-wide">
                         <tr>
-                            <th class="py-2.5 px-2 text-center w-9">No</th>
-                            <th class="py-2.5 px-2 min-w-[250px]">Produk <span class="text-rose-500">*</span></th>
-                            <th class="py-2.5 px-2 w-32">Expired Date <span class="text-rose-500">*</span></th>
-                            <th class="py-2.5 px-2 w-28">No. Batch <span class="text-rose-500">*</span></th>
+                            <th class="py-2.5 px-2 text-center w-8">No</th>
+                            <th class="py-2.5 px-2 min-w-[230px]">Produk &amp; Catatan <span class="text-rose-500">*</span></th>
+                            <th class="py-2.5 px-2 w-28">Expired Date <span class="text-rose-500">*</span></th>
+                            <th class="py-2.5 px-2 w-24">No. Batch <span class="text-rose-500">*</span></th>
                             <th class="py-2.5 px-2 w-16 text-right">Qty <span class="text-rose-500">*</span></th>
-                            <th class="py-2.5 px-2 w-36 min-w-[144px]">Satuan</th>
-                            <th class="py-2.5 px-2 w-32 min-w-[128px] text-right">Harga Beli <span class="text-rose-500">*</span></th>
+                            <th class="py-2.5 px-2 w-32">Satuan</th>
+                            <th class="py-2.5 px-2 w-28 text-right">Harga Beli <span class="text-rose-500">*</span></th>
+                            <th class="py-2.5 px-2 w-14 text-right">Disc %</th>
+                            <th class="py-2.5 px-2 w-14 text-right">PPN %</th>
                             <th class="py-2.5 px-2 w-24 text-right whitespace-nowrap">HPP / Sat</th>
-                            <th class="py-2.5 px-2 w-16 text-right">Diskon %</th>
-                            <th class="py-2.5 px-2 w-16 text-right">Pajak %</th>
-                            <th class="py-2.5 px-2 w-24 text-right whitespace-nowrap">HPP Perolehan</th>
                             <th class="py-2.5 px-2 w-24 text-right whitespace-nowrap">Sub Total</th>
-                            <th class="py-2.5 px-2 w-24">Keterangan</th>
-                            <th class="py-2.5 px-1.5 text-center w-10">Aksi</th>
+                            <th class="py-2.5 px-1.5 text-center w-9"></th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200">
                         <template x-for="(item, index) in items" :key="item.uid">
                             <tr class="hover:bg-slate-50/80 align-top" :class="!item.product_id ? 'bg-amber-50/60' : ''">
-                                <td class="py-2.5 px-2.5 text-center font-mono text-slate-500 pt-3" x-text="index + 1"></td>
+                                <td class="py-2.5 px-2 text-center font-mono text-slate-500 pt-3" x-text="index + 1"></td>
 
-                                <td class="py-2.5 px-2.5 relative">
+                                <td class="py-2.5 px-2 relative">
                                     <input type="hidden" :name="'items[' + index + '][product_id]'" :value="item.product_id" required>
                                     <div class="relative" @click.away="item.dropdownOpen = false">
-                                        <input type="text" x-model="item.search"
+                                        <input type="text"
+                                            :id="'inv-prod-search-' + item.uid"
+                                            x-model="item.search"
                                             @focus="item.dropdownOpen = true"
                                             @input="item.dropdownOpen = true"
-                                            placeholder="Cari nama, SKU, barcode..."
+                                            @keydown.enter.prevent="selectFirstProduct(index)"
+                                            placeholder="Ketik nama / SKU / scan barcode + Enter..."
                                             class="w-full px-2.5 py-1.5 bg-white border rounded-md text-xs font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                                             :class="!item.product_id ? 'border-amber-400' : 'border-slate-300'">
                                         <div x-show="!item.product_id" x-cloak class="mt-0.5 text-[10px] font-semibold text-amber-700">
-                                            Belum cocok di master — pilih produk yang sesuai
+                                            Pilih produk dari daftar
                                         </div>
                                         <div x-show="item.dropdownOpen" x-cloak
-                                            class="absolute left-0 z-50 mt-1 w-72 bg-white border border-slate-200 rounded-lg shadow-xl ring-1 ring-black/5 max-h-56 overflow-y-auto">
+                                            class="absolute left-0 z-50 mt-1 w-80 bg-white border border-slate-200 rounded-lg shadow-xl ring-1 ring-black/5 max-h-56 overflow-y-auto">
                                             <template x-for="p in filterProducts(item.search)" :key="p.id">
                                                 <button type="button" @click="selectProduct(index, p)"
                                                     class="w-full text-left px-3 py-2 hover:bg-emerald-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2">
@@ -344,34 +386,39 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <button type="button" @click="openHistory(item.product_id)"
-                                        :disabled="!item.product_id"
-                                        class="mt-1 text-[11px] font-semibold text-blue-600 hover:underline disabled:text-slate-300 disabled:no-underline cursor-pointer">
-                                        Riwayat beli
-                                    </button>
+                                    <div class="mt-1 flex items-center gap-2">
+                                        <button type="button" @click="openHistory(item.product_id)"
+                                            :disabled="!item.product_id"
+                                            class="text-[11px] font-semibold text-blue-600 hover:underline disabled:text-slate-300 disabled:no-underline cursor-pointer whitespace-nowrap">
+                                            Riwayat
+                                        </button>
+                                        <input type="text" :name="'items[' + index + '][notes]'" x-model="item.notes"
+                                            placeholder="Catatan baris (opsional)"
+                                            class="w-full px-1.5 py-0.5 bg-slate-50/70 border border-slate-200 rounded text-[11px] text-slate-600 focus:bg-white focus:border-slate-300">
+                                    </div>
                                 </td>
 
-                                <td class="py-2.5 px-2.5">
+                                <td class="py-2.5 px-2">
                                     <input type="date" :name="'items[' + index + '][expired_date]'" x-model="item.expired_date" required
-                                        class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-mono">
+                                        class="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-mono">
                                 </td>
 
-                                <td class="py-2.5 px-2.5">
-                                    <input type="text" :name="'items[' + index + '][batch_number]'" x-model="item.batch_number" required
+                                <td class="py-2.5 px-2">
+                                    <input type="text" :id="'inv-batch-' + item.uid" :name="'items[' + index + '][batch_number]'" x-model="item.batch_number" required
                                         placeholder="No. Batch"
                                         class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-md font-mono uppercase text-xs">
                                 </td>
 
-                                <td class="py-2.5 px-2.5">
+                                <td class="py-2.5 px-2">
                                     <input type="number" step="0.01" min="0.01" :name="'items[' + index + '][quantity]'"
                                         x-model.number="item.quantity" required
-                                        class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-md font-mono text-xs text-right">
+                                        class="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-md font-mono text-xs text-right">
                                 </td>
 
                                 <td class="py-2 px-2">
                                     <select :name="'items[' + index + '][unit_id]'" x-model="item.unit_id"
                                         @change="onUnitChange(index)"
-                                        class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-md text-xs">
+                                        class="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs">
                                         <template x-for="u in getUnitsForProduct(item.product_id)" :key="u.id">
                                             <option :value="u.id" x-text="u.name + (u.factor > 1 ? ' (x' + u.factor + ')' : '')"></option>
                                         </template>
@@ -406,13 +453,8 @@
                                         <input type="text" inputmode="numeric" required
                                             :value="formatRupiahInput(item.buy_price)"
                                             @input="item.buy_price = parseRupiahInput($event.target.value); $event.target.value = formatRupiahInput(item.buy_price)"
-                                            class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-r-md font-mono text-xs text-right">
+                                            class="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-r-md font-mono text-xs text-right">
                                     </div>
-                                </td>
-
-                                <td class="py-2 px-2 text-right font-mono text-slate-600 pt-2.5 whitespace-nowrap">
-                                    <div>Rp <span x-text="formatRupiah(lineHppBase(item))"></span></div>
-                                    <div class="text-[10px] text-slate-400" x-text="'/ ' + getBaseUnitName(item.product_id)"></div>
                                 </td>
 
                                 <td class="py-2 px-2">
@@ -426,11 +468,12 @@
                                     <input type="number" step="0.01" min="0" max="100"
                                         :name="'items[' + index + '][tax_percentage]'"
                                         x-model.number="item.tax_percentage"
+                                        @keydown.enter.prevent="if (index === items.length - 1) addItem()"
                                         class="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-md font-mono text-xs text-right">
                                 </td>
 
-                                <td class="py-2 px-2 text-right font-mono font-semibold text-emerald-600 pt-2.5 whitespace-nowrap">
-                                    <div>Rp <span x-text="formatRupiah(lineHppAcquisition(item))"></span></div>
+                                <td class="py-2 px-2 text-right font-mono pt-2 whitespace-nowrap">
+                                    <div class="font-semibold text-emerald-600">Rp <span x-text="formatRupiah(lineHppAcquisition(item))"></span></div>
                                     <div class="text-[10px] text-slate-400" x-text="'/ ' + getBaseUnitName(item.product_id)"></div>
                                 </td>
 
@@ -438,13 +481,7 @@
                                     Rp <span x-text="formatRupiah(lineSubtotal(item))"></span>
                                 </td>
 
-                                <td class="py-2.5 px-2.5">
-                                    <input type="text" :name="'items[' + index + '][notes]'" x-model="item.notes"
-                                        placeholder="Ket."
-                                        class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-md text-xs">
-                                </td>
-
-                                <td class="py-2.5 px-2 text-center pt-2.5">
+                                <td class="py-2.5 px-1.5 text-center pt-2.5">
                                     <button type="button" @click="removeItem(index)"
                                         class="px-2 py-1 rounded text-rose-600 hover:bg-rose-50 font-bold cursor-pointer" title="Hapus baris">&times;</button>
                                 </td>
@@ -755,6 +792,17 @@ function invoiceForm(config) {
             item.conversion_factor = 1;
             item.buy_price = product.buy_price;
             item.dropdownOpen = false;
+            this.$nextTick(() => {
+                const batchEl = document.getElementById('inv-batch-' + item.uid);
+                if (batchEl) batchEl.focus();
+            });
+        },
+        selectFirstProduct(index) {
+            const item = this.items[index];
+            const matches = this.filterProducts(item.search);
+            if (matches.length > 0) {
+                this.selectProduct(index, matches[0]);
+            }
         },
         getBaseUnitId(productId) {
             const p = this.products.find(x => x.id === String(productId));
@@ -800,7 +848,20 @@ function invoiceForm(config) {
             item.conversion_factor = newFactor;
         },
         addItem() {
-            this.items.push(makeRow({ tax_percentage: this.defaultPpnPercent }));
+            const row = makeRow({
+                product_id: '',
+                search: '',
+                buy_price: 0,
+                tax_percentage: this.defaultPpnPercent,
+            });
+            this.items.push(row);
+            this.$nextTick(() => {
+                const inputEl = document.getElementById('inv-prod-search-' + row.uid);
+                if (inputEl) {
+                    inputEl.focus();
+                    row.dropdownOpen = true;
+                }
+            });
         },
         removeItem(index) {
             if (this.items.length > 1) {
