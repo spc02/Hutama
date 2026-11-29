@@ -335,7 +335,7 @@
                     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] uppercase tracking-wide">
                         <tr>
                             <th class="py-2.5 px-2 text-center w-8">No</th>
-                            <th class="py-2.5 px-2 min-w-[230px]">Produk &amp; Catatan <span class="text-rose-500">*</span></th>
+                            <th class="py-2.5 px-2 min-w-[230px]">Produk <span class="text-rose-500">*</span></th>
                             <th class="py-2.5 px-2 w-28">Expired Date <span class="text-rose-500">*</span></th>
                             <th class="py-2.5 px-2 w-24">No. Batch <span class="text-rose-500">*</span></th>
                             <th class="py-2.5 px-2 w-16 text-right">Qty <span class="text-rose-500">*</span></th>
@@ -386,16 +386,7 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <div class="mt-1 flex items-center gap-2">
-                                        <button type="button" @click="openHistory(item.product_id)"
-                                            :disabled="!item.product_id"
-                                            class="text-[11px] font-semibold text-blue-600 hover:underline disabled:text-slate-300 disabled:no-underline cursor-pointer whitespace-nowrap">
-                                            Riwayat
-                                        </button>
-                                        <input type="text" :name="'items[' + index + '][notes]'" x-model="item.notes"
-                                            placeholder="Catatan baris (opsional)"
-                                            class="w-full px-1.5 py-0.5 bg-slate-50/70 border border-slate-200 rounded text-[11px] text-slate-600 focus:bg-white focus:border-slate-300">
-                                    </div>
+                                    <input type="hidden" :name="'items[' + index + '][notes]'" :value="item.notes">
                                 </td>
 
                                 <td class="py-2.5 px-2">
