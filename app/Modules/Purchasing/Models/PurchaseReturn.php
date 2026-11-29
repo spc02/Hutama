@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseReturn extends Model
 {
-    use HasFactory, BelongsToTenant, BelongsToBranch, Auditable;
+    use Auditable, BelongsToBranch, BelongsToTenant, HasFactory;
 
     protected $fillable = [
         'tenant_id',
@@ -25,6 +25,9 @@ class PurchaseReturn extends Model
         'user_id',
         'return_date',
         'total_return_amount',
+        'compensation_type',
+        'replacement_received',
+        'exchange_notes',
         'deduct_ap',
         'reason',
         'status',

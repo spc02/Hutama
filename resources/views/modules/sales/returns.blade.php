@@ -30,8 +30,8 @@
                         <th class="py-2.5 px-3">Petugas Kasir</th>
                         <th class="py-2.5 px-3">Item Obat yang Diretur</th>
                         <th class="py-2.5 px-3">Alasan Retur</th>
-                        <th class="py-2.5 px-3 text-right">Total Refund</th>
-                        <th class="py-2.5 px-3">Metode</th>
+                        <th class="py-2.5 px-3 text-right">Nilai Retur</th>
+                        <th class="py-2.5 px-3">Bentuk Kompensasi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -61,9 +61,18 @@
                                 Rp {{ number_format($r->total_amount, 0, ',', '.') }}
                             </td>
                             <td class="py-2 px-3">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold {{ $r->refund_method === 'cash' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-blue-50 text-blue-800 border border-blue-200' }}">
-                                    {{ strtoupper($r->refund_method) }}
-                                </span>
+                                @if(($r->compensation_type ?? 'money') === 'goods')
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                        TUKAR BARANG
+                                    </span>
+                                    @if($r->exchange_notes)
+                                        <div class="text-[10px] text-slate-500 mt-0.5 italic">{{ $r->exchange_notes }}</div>
+                                    @endif
+                                @else
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold {{ $r->refund_method === 'cash' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-blue-50 text-blue-800 border border-blue-200' }}">
+                                        UANG ({{ strtoupper($r->refund_method) }})
+                                    </span>
+                                @endif
                             </td>
                         </tr>
                     @empty

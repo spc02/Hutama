@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SaleReturn extends Model
 {
-    use HasFactory, BelongsToTenant, BelongsToBranch, Auditable;
+    use Auditable, BelongsToBranch, BelongsToTenant, HasFactory;
 
     protected $fillable = [
         'tenant_id',
@@ -22,6 +22,8 @@ class SaleReturn extends Model
         'return_number',
         'return_date',
         'total_amount',
+        'compensation_type',
+        'exchange_notes',
         'refund_method',
         'user_id',
         'reason',

@@ -424,6 +424,10 @@ class SalesService
                 ];
             }
 
+            $compensationType = $data['compensation_type'] ?? 'money';
+            $exchangeNotes = $data['exchange_notes'] ?? null;
+            $refundMethod = $compensationType === 'goods' ? 'exchange' : ($data['refund_method'] ?? 'cash');
+
             $previousRefundTotal = (float) SaleReturn::where('sale_id', $sale->id)->sum('total_amount');
             $maxRefundable = $sale->payment_method === 'credit'
                 ? (float) $sale->amount_paid
@@ -439,7 +443,9 @@ class SalesService
                 'return_number' => $returnNumber,
                 'return_date' => now(),
                 'total_amount' => $totalRefund,
-                'refund_method' => $data['refund_method'] ?? 'cash',
+                'compensation_type' => $compensationType,
+                'exchange_notes' => $exchangeNotes,
+                'refund_method' => $refundMethod,
                 'user_id' => $userId,
                 'reason' => $data['reason'] ?? 'Retur obat dari pasien',
                 'status' => 'approved',
@@ -449,7 +455,7 @@ class SalesService
                 $saleReturn->items()->create($pItem);
             }
 
-            // Update Cashier Shift if active
+            // Update Cashier Shift if active and compensated with money cash
             $shift = CashierShift::where('tenant_id', $tenantId)
                 ->where('branch_id', $branchId)
                 ->where('user_id', $userId)
@@ -457,32 +463,43 @@ class SalesService
                 ->latest()
                 ->first();
 
-            if ($shift && ($data['refund_method'] ?? 'cash') === 'cash') {
+            if ($shift && $compensationType === 'money' && $refundMethod === 'cash') {
                 $shift->increment('cash_out', $totalRefund);
                 $shift->decrement('expected_cash', $totalRefund);
             }
 
             // Accounting Double-Entry for Sale Return
-            $cashAccount = ($data['refund_method'] ?? 'cash') === 'cash' ? '1-1001' : '1-1002';
-            $journalLines = [
-                ['account_code' => '4-1001', 'debit' => $totalRefund, 'credit' => 0, 'memo' => "Retur Penjualan {$saleReturn->return_number}"],
-                ['account_code' => $cashAccount, 'debit' => 0, 'credit' => $totalRefund, 'memo' => "Pengembalian Kas {$saleReturn->return_number}"],
-            ];
+            if ($compensationType === 'goods') {
+                // Return compensated with replacement goods / swap: Sales revenue & cash stay intact
+                $journalLines = [];
+                if ($totalCostRestored > 0) {
+                    $journalLines[] = ['account_code' => '1-1004', 'debit' => $totalCostRestored, 'credit' => 0, 'memo' => "Stok Obat Masuk Retur {$saleReturn->return_number}"];
+                    $journalLines[] = ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalCostRestored, 'memo' => "Stok Obat Pengganti Retur {$saleReturn->return_number}"];
+                }
+            } else {
+                $cashAccount = $refundMethod === 'cash' ? '1-1001' : '1-1002';
+                $journalLines = [
+                    ['account_code' => '4-1001', 'debit' => $totalRefund, 'credit' => 0, 'memo' => "Retur Penjualan {$saleReturn->return_number}"],
+                    ['account_code' => $cashAccount, 'debit' => 0, 'credit' => $totalRefund, 'memo' => "Pengembalian Kas {$saleReturn->return_number}"],
+                ];
 
-            if ($totalCostRestored > 0) {
-                $journalLines[] = ['account_code' => '1-1004', 'debit' => $totalCostRestored, 'credit' => 0, 'memo' => "Pengembalian Persediaan {$saleReturn->return_number}"];
-                $journalLines[] = ['account_code' => '5-1001', 'debit' => 0, 'credit' => $totalCostRestored, 'memo' => "Penyesuaian HPP {$saleReturn->return_number}"];
+                if ($totalCostRestored > 0) {
+                    $journalLines[] = ['account_code' => '1-1004', 'debit' => $totalCostRestored, 'credit' => 0, 'memo' => "Pengembalian Persediaan {$saleReturn->return_number}"];
+                    $journalLines[] = ['account_code' => '5-1001', 'debit' => 0, 'credit' => $totalCostRestored, 'memo' => "Penyesuaian HPP {$saleReturn->return_number}"];
+                }
             }
 
-            $this->accountingService->postJournal(
-                description: "Retur Penjualan Pasien [{$saleReturn->return_number}]",
-                lines: $journalLines,
-                referenceType: 'SaleReturn',
-                referenceId: $saleReturn->id,
-                entryDate: now()->toDateString(),
-                tenantId: $tenantId,
-                branchId: $branchId
-            );
+            if (! empty($journalLines)) {
+                $this->accountingService->postJournal(
+                    description: "Retur Penjualan Pasien [{$saleReturn->return_number}]".($compensationType === 'goods' ? ' (Tukar Barang)' : ''),
+                    lines: $journalLines,
+                    referenceType: 'SaleReturn',
+                    referenceId: $saleReturn->id,
+                    entryDate: now()->toDateString(),
+                    tenantId: $tenantId,
+                    branchId: $branchId
+                );
+            }
 
             return $saleReturn;
         });

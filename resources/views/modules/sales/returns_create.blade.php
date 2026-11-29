@@ -14,7 +14,7 @@
 
     <form action="{{ route('sales.returns.store') }}" method="POST" class="bg-white rounded-lg border border-slate-200 p-5 space-y-4 shadow-xs">
         @csrf
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div>
                 <label class="block font-semibold text-slate-700 mb-1">Pilih Transaksi Faktur Asli <span class="text-rose-500">*</span></label>
                 <select id="selectSaleInvoice" name="sale_id" required onchange="loadSaleItems(this)"
@@ -36,12 +36,27 @@
             </div>
 
             <div>
+                <label class="block font-semibold text-slate-700 mb-1">Bentuk Pengembalian / Kompensasi <span class="text-rose-500">*</span></label>
+                <select id="compensationTypeSelect" name="compensation_type" required onchange="toggleRefundMethod(this.value)"
+                    class="w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:ring-1 focus:ring-slate-900 focus:outline-none">
+                    <option value="money">Pengembalian Uang (Refund Kas / Transfer)</option>
+                    <option value="goods">Tukar Barang / Obat Pengganti (Tanpa Potong Kas)</option>
+                </select>
+            </div>
+
+            <div id="refundMethodContainer">
                 <label class="block font-semibold text-slate-700 mb-1">Metode Pengembalian Dana <span class="text-rose-500">*</span></label>
-                <select name="refund_method" required class="w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:ring-1 focus:ring-slate-900 focus:outline-none">
+                <select name="refund_method" class="w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:ring-1 focus:ring-slate-900 focus:outline-none">
                     <option value="cash">Tunai (Potong Kas Kasir Shift Ini)</option>
                     <option value="transfer">Transfer Bank</option>
                 </select>
             </div>
+        </div>
+
+        <div id="exchangeNotesContainer" class="hidden">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Obat Pengganti / Tukar Barang</label>
+            <input type="text" name="exchange_notes" placeholder="Contoh: Ditukar dengan Paracetamol Drop 1 botol / barang sejenis batch baru"
+                class="w-full px-3 py-2 rounded-md border border-slate-300 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none">
         </div>
 
         <div>
@@ -89,6 +104,18 @@
 </div>
 
 <script>
+    function toggleRefundMethod(type) {
+        const refundContainer = document.getElementById('refundMethodContainer');
+        const exchangeContainer = document.getElementById('exchangeNotesContainer');
+        if (type === 'goods') {
+            refundContainer.classList.add('hidden');
+            exchangeContainer.classList.remove('hidden');
+        } else {
+            refundContainer.classList.remove('hidden');
+            exchangeContainer.classList.add('hidden');
+        }
+    }
+
     function loadSaleItems(select) {
         const tbody = document.getElementById('saleItemsListBody');
         const btnSubmit = document.getElementById('btnSubmitSaleReturn');

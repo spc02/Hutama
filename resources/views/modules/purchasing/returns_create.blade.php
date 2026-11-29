@@ -44,6 +44,22 @@
                 <input type="date" name="return_date" value="{{ date('Y-m-d') }}" required
                     class="w-full px-3 py-2 rounded-md border border-slate-300 font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none">
             </div>
+
+            <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Bentuk Kompensasi dari PBF <span class="text-rose-500">*</span></label>
+                    <select id="pbfCompensationType" name="compensation_type" required onchange="togglePbfCompensation(this.value)"
+                        class="w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:ring-1 focus:ring-slate-900 focus:outline-none">
+                        <option value="money">Potong Hutang / Pengembalian Uang Faktur</option>
+                        <option value="goods">Tukar Barang Fisik / Obat Pengganti (Hutang Tetap)</option>
+                    </select>
+                </div>
+                <div id="pbfExchangeNotesContainer" class="hidden">
+                    <label class="block font-semibold text-slate-700 mb-1">Catatan Obat Pengganti PBF</label>
+                    <input type="text" name="exchange_notes" placeholder="Contoh: Diganti produk sejenis batch baru langsung / CN barang"
+                        class="w-full px-3 py-2 rounded-md border border-slate-300 focus:ring-1 focus:ring-slate-900 focus:outline-none">
+                </div>
+            </div>
         </div>
 
         <!-- Tabel Item -->
@@ -93,6 +109,15 @@
 </div>
 
 <script>
+    function togglePbfCompensation(type) {
+        const notesContainer = document.getElementById('pbfExchangeNotesContainer');
+        if (type === 'goods') {
+            notesContainer.classList.remove('hidden');
+        } else {
+            notesContainer.classList.add('hidden');
+        }
+    }
+
     function loadPurchaseItems(select) {
         const tbody = document.getElementById('purchaseItemsListBody');
         const btnSubmit = document.getElementById('btnSubmitPurchaseReturn');

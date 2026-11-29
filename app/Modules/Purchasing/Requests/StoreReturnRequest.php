@@ -17,6 +17,8 @@ class StoreReturnRequest extends FormRequest
         return [
             'purchase_invoice_id' => ['required', 'exists:purchase_invoices,id'],
             'return_date' => ['required', 'date'],
+            'compensation_type' => ['nullable', 'in:money,goods'],
+            'exchange_notes' => ['nullable', 'string', 'max:255'],
             'reason' => ['required', 'string', 'max:255'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,id'],

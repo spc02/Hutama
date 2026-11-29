@@ -140,6 +140,10 @@ class ReturnController extends Controller
                     ];
                 }
 
+                $compensationType = $validated['compensation_type'] ?? 'money';
+                $exchangeNotes = $validated['exchange_notes'] ?? null;
+                $deductAp = $compensationType === 'money';
+
                 $purchaseReturn = PurchaseReturn::create([
                     'tenant_id' => $tenantId,
                     'branch_id' => $branchId,
@@ -149,7 +153,10 @@ class ReturnController extends Controller
                     'user_id' => $userId,
                     'return_date' => $validated['return_date'],
                     'total_return_amount' => $totalAmount,
-                    'deduct_ap' => true,
+                    'compensation_type' => $compensationType,
+                    'replacement_received' => $compensationType === 'goods',
+                    'exchange_notes' => $exchangeNotes,
+                    'deduct_ap' => $deductAp,
                     'reason' => $validated['reason'],
                     'status' => 'completed',
                 ]);
@@ -158,26 +165,43 @@ class ReturnController extends Controller
                     $purchaseReturn->items()->create($pItem);
                 }
 
-                $newBalance = max(0, $invoice->balance_due - $totalAmount);
-                $newGrandTotal = max(0, $invoice->grand_total - $totalAmount);
-                $invoice->update([
-                    'grand_total' => $newGrandTotal,
-                    'balance_due' => $newBalance,
-                    'payment_status' => $newBalance <= 0 ? 'paid' : 'partial',
-                ]);
+                if ($compensationType === 'money') {
+                    // Retur uang / potong hutang faktur
+                    $newBalance = max(0, $invoice->balance_due - $totalAmount);
+                    $newGrandTotal = max(0, $invoice->grand_total - $totalAmount);
+                    $invoice->update([
+                        'grand_total' => $newGrandTotal,
+                        'balance_due' => $newBalance,
+                        'payment_status' => $newBalance <= 0 ? 'paid' : 'partial',
+                    ]);
 
-                $this->accountingService->postJournal(
-                    description: "Retur Pembelian Supplier {$invoice->supplier->name} [{$returnNumber}]",
-                    lines: [
-                        ['account_code' => '2-1001', 'debit' => $totalAmount, 'credit' => 0, 'memo' => 'Pengurangan Hutang Usaha Supplier'],
-                        ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalAmount, 'memo' => 'Pengurangan Persediaan Obat Retur'],
-                    ],
-                    referenceType: 'PurchaseReturn',
-                    referenceId: $purchaseReturn->id,
-                    entryDate: $validated['return_date'],
-                    tenantId: $tenantId,
-                    branchId: $branchId
-                );
+                    $this->accountingService->postJournal(
+                        description: "Retur Pembelian Supplier {$invoice->supplier->name} [{$returnNumber}] (Potong Hutang)",
+                        lines: [
+                            ['account_code' => '2-1001', 'debit' => $totalAmount, 'credit' => 0, 'memo' => 'Pengurangan Hutang Usaha Supplier'],
+                            ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalAmount, 'memo' => 'Pengurangan Persediaan Obat Retur'],
+                        ],
+                        referenceType: 'PurchaseReturn',
+                        referenceId: $purchaseReturn->id,
+                        entryDate: $validated['return_date'],
+                        tenantId: $tenantId,
+                        branchId: $branchId
+                    );
+                } else {
+                    // Retur ganti barang / tukar fisik baru dari PBF: Hutang tidak berkurang
+                    $this->accountingService->postJournal(
+                        description: "Retur Pembelian Supplier {$invoice->supplier->name} [{$returnNumber}] (Ganti Barang)",
+                        lines: [
+                            ['account_code' => '1-1004', 'debit' => $totalAmount, 'credit' => 0, 'memo' => 'Penerimaan Obat Pengganti PBF'],
+                            ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalAmount, 'memo' => 'Pengeluaran Obat Rusak/Retur ke PBF'],
+                        ],
+                        referenceType: 'PurchaseReturn',
+                        referenceId: $purchaseReturn->id,
+                        entryDate: $validated['return_date'],
+                        tenantId: $tenantId,
+                        branchId: $branchId
+                    );
+                }
             });
 
             return redirect()->route('purchasing.returns')->with('success', 'Retur pembelian berhasil diproses dan hutang dagang supplier telah disesuaikan.');
