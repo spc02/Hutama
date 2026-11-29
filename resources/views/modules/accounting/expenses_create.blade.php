@@ -37,15 +37,6 @@
                 </select>
             </div>
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">Sumber / Channel Pembelian (Opsional)</label>
-                <select name="channel" class="w-full px-3 py-2 rounded border border-slate-300 bg-white">
-                    <option value="">Operasional Apotek (Umum)</option>
-                    <option value="Shopee" {{ old('channel') === 'Shopee' ? 'selected' : '' }}>Shopee (Belanja Online)</option>
-                    <option value="Tokopedia" {{ old('channel') === 'Tokopedia' ? 'selected' : '' }}>Tokopedia (Belanja Online)</option>
-                    <option value="Online Shop" {{ old('channel') === 'Online Shop' ? 'selected' : '' }}>Online Shop Lainnya</option>
-                </select>
-            </div>
-            <div>
                 <label class="block font-semibold text-slate-700 mb-1">Nominal Biaya (Rp) *</label>
                 <input type="number" name="amount" value="{{ old('amount') }}" min="1" required class="w-full px-3 py-2 rounded border border-slate-300 font-mono font-bold">
             </div>

@@ -35,12 +35,6 @@
             >
                 Buat PO Terpilih (<span x-text="selectedIds.length"></span>)
             </button>
-            <form method="POST" action="{{ route('purchasing.defecta.auto_generate') }}" class="inline">
-                @csrf
-                <button type="submit" class="px-3 py-1.5 border border-indigo-200 bg-indigo-50 text-indigo-700 rounded text-xs font-semibold hover:bg-indigo-100 transition cursor-pointer">
-                    + Generate Defecta Otomatis (Stok Menipis)
-                </button>
-            </form>
             <a href="{{ route('purchasing.defecta.create') }}" class="inline-block px-3 py-1.5 bg-slate-900 text-white rounded text-xs font-semibold hover:bg-slate-800 transition">
                 + Ajukan Defecta Manual
             </a>

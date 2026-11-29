@@ -190,7 +190,11 @@ class AccountingController extends Controller
     // --- CATATAN BIAYA OPERASIONAL (EXPENSES) ---
     public function expenses(Request $request): View
     {
-        $expenseAccounts = ChartOfAccount::where('category', 'expense')->orderBy('code')->get();
+        $expenseAccounts = ChartOfAccount::where('category', 'expense')
+            ->where('code', '!=', '5-1001')
+            ->where('code', 'not like', '5-%')
+            ->orderBy('code')
+            ->get();
         $expenseAccountIds = $expenseAccounts->pluck('id')->all();
 
         $month = trim((string) $request->input('month', ''));
@@ -251,7 +255,11 @@ class AccountingController extends Controller
 
     public function createExpense(): View
     {
-        $expenseAccounts = ChartOfAccount::where('category', 'expense')->orderBy('code')->get();
+        $expenseAccounts = ChartOfAccount::where('category', 'expense')
+            ->where('code', '!=', '5-1001')
+            ->where('code', 'not like', '5-%')
+            ->orderBy('code')
+            ->get();
 
         return view('modules.accounting.expenses_create', compact('expenseAccounts'));
     }

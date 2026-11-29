@@ -71,6 +71,7 @@ class AccessControlService
                 'prescriptions.manage' => 'Resep Dokter, Validasi & Etiket',
             ],
             'Keuangan & Akuntansi' => [
+                'accounting.expenses' => 'Catat Pengeluaran Operasional & Belanja Online',
                 'accounting.view' => 'Akuntansi Lengkap (COA, Jurnal, Neraca Saldo, Arus Kas, Biaya, Aktiva Tetap)',
             ],
             'Laporan & Audit' => [
@@ -195,7 +196,7 @@ class AccessControlService
         if ($role->slug === 'apoteker') {
             $allowed = [
                 'dashboard.view', 'dashboard.charts',
-                'sales.pos', 'sales.view', 'sales.receivables', 'sales.missed', 'sales.returns', 'sales.shifts', 'marketing.vouchers',
+                'sales.pos', 'sales.view', 'sales.receivables', 'sales.missed', 'sales.returns', 'sales.shifts', 'marketing.vouchers', 'accounting.expenses',
                 'inventory.price_check', 'products.view', 'products.manage', 'inventory.stock',
                 'purchasing.defecta', 'purchasing.orders', 'purchasing.invoices', 'purchasing.payables', 'purchasing.returns',
                 'prescriptions.manage',
@@ -219,7 +220,7 @@ class AccessControlService
         // Default: kasir (1 orang per shift merangkap stok & penerimaan PBF harian)
         $kasirAllowed = [
             'dashboard.view',
-            'sales.pos', 'sales.view', 'sales.receivables', 'sales.missed', 'sales.returns', 'sales.shifts', 'marketing.vouchers',
+            'sales.pos', 'sales.view', 'sales.receivables', 'sales.missed', 'sales.returns', 'sales.shifts', 'marketing.vouchers', 'accounting.expenses',
             'inventory.price_check', 'products.view', 'products.manage', 'inventory.stock',
             'purchasing.defecta', 'purchasing.orders', 'purchasing.invoices', 'purchasing.returns',
             'prescriptions.manage',
@@ -319,6 +320,11 @@ class AccessControlService
         foreach (static::getEffectiveProfiles($user) as $profile) {
             if (! empty($profile->permissions[$permissionKey])) {
                 return true;
+            }
+            if ($permissionKey === 'accounting.expenses' && ! array_key_exists('accounting.expenses', $profile->permissions ?? [])) {
+                if (! empty($profile->permissions['accounting.view']) || ! empty($profile->permissions['sales.pos'])) {
+                    return true;
+                }
             }
         }
 

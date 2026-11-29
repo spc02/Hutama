@@ -59,8 +59,12 @@ class ReportingController extends Controller
         $qrisSales = (float) $salesList->where('payment_method', 'qris')->sum('grand_total');
         $otherSales = max(0.0, $totalSales - $cashSales - $qrisSales);
 
-        // 2. Pengeluaran Operasional & Belanja Online (Expenses)
-        $expenseAccountIds = ChartOfAccount::where('category', 'expense')->pluck('id')->all();
+        // 2. Pengeluaran Operasional (Hanya akun beban operasional 6-xxxx, tidak termasuk HPP 5-1001)
+        $expenseAccountIds = ChartOfAccount::where('category', 'expense')
+            ->where('code', '!=', '5-1001')
+            ->where('code', 'not like', '5-%')
+            ->pluck('id')
+            ->all();
         $expenseQuery = JournalEntryLine::with(['entry', 'account'])
             ->whereIn('chart_of_account_id', $expenseAccountIds)
             ->where('debit', '>', 0)
@@ -80,13 +84,20 @@ class ReportingController extends Controller
 
         $expenseLines = $expenseQuery->latest('id')->get();
         $totalExpenses = (float) $expenseLines->sum('debit');
-        $totalShopeeExpenses = (float) $expenseLines->filter(function ($line) {
-            $text = strtolower(($line->memo ?? '').' '.($line->entry->description ?? ''));
 
-            return str_contains($text, 'shopee');
-        })->sum('debit');
+        // 3. Pembelian Produk (Purchase Invoices: PBF vs Marketplace/Shopee)
+        $isMarketplaceSupplier = static function (?string $supplierName): bool {
+            $lower = strtolower((string) $supplierName);
 
-        // 3. Pembelian Barang (Purchase Invoices / PBF / Online)
+            return str_contains($lower, 'shopee')
+                || str_contains($lower, 'tokopedia')
+                || str_contains($lower, 'lazada')
+                || str_contains($lower, 'bukalapak')
+                || str_contains($lower, 'blibli')
+                || str_contains($lower, 'marketplace')
+                || str_contains($lower, 'online');
+        };
+
         $purchaseQuery = PurchaseInvoice::with(['supplier'])
             ->where('branch_id', $branchId)
             ->whereBetween('invoice_date', [$startDate, $endDate]);
@@ -103,6 +114,9 @@ class ReportingController extends Controller
 
         $purchaseList = $purchaseQuery->latest('invoice_date')->get();
         $totalPurchases = (float) $purchaseList->sum('grand_total');
+        $totalMarketplacePurchases = (float) $purchaseList->filter(fn ($inv) => $isMarketplaceSupplier($inv->supplier?->name))->sum('grand_total');
+        $totalPbfPurchases = max(0.0, $totalPurchases - $totalMarketplacePurchases);
+        $totalShopeeExpenses = $totalMarketplacePurchases;
         $totalCashPurchases = (float) $purchaseList->where('payment_type', 'cash')->sum('grand_total');
 
         $netCashFlow = $totalSales - $totalExpenses - $totalCashPurchases;
@@ -117,6 +131,7 @@ class ReportingController extends Controller
                     'sales_total' => 0.0,
                     'expense_total' => 0.0,
                     'shopee_total' => 0.0,
+                    'pbf_total' => 0.0,
                     'purchase_total' => 0.0,
                     'cash_purchase_total' => 0.0,
                     'net_total' => 0.0,
@@ -135,13 +150,7 @@ class ReportingController extends Controller
             $entry = $line->entry;
             $d = $entry instanceof JournalEntry ? $entry->entry_date->toDateString() : $startDate;
             $ensureDate($d);
-            $amt = (float) $line->debit;
-            $dailyMap[$d]['expense_total'] += $amt;
-            $desc = $entry instanceof JournalEntry ? (string) $entry->description : '';
-            $text = strtolower(($line->memo ?? '').' '.$desc);
-            if (str_contains($text, 'shopee')) {
-                $dailyMap[$d]['shopee_total'] += $amt;
-            }
+            $dailyMap[$d]['expense_total'] += (float) $line->debit;
         }
 
         foreach ($purchaseList as $inv) {
@@ -149,6 +158,11 @@ class ReportingController extends Controller
             $ensureDate($d);
             $amt = (float) $inv->grand_total;
             $dailyMap[$d]['purchase_total'] += $amt;
+            if ($isMarketplaceSupplier($inv->supplier?->name)) {
+                $dailyMap[$d]['shopee_total'] += $amt;
+            } else {
+                $dailyMap[$d]['pbf_total'] += $amt;
+            }
             if ($inv->payment_type === 'cash') {
                 $dailyMap[$d]['cash_purchase_total'] += $amt;
             }
@@ -179,6 +193,8 @@ class ReportingController extends Controller
             'totalShopeeExpenses',
             'purchaseList',
             'totalPurchases',
+            'totalMarketplacePurchases',
+            'totalPbfPurchases',
             'totalCashPurchases',
             'netCashFlow',
             'dailyRows'
@@ -224,11 +240,27 @@ class ReportingController extends Controller
             ->keyBy('payment_method');
 
         $salesList = (clone $baseQuery)
-            ->with(['customer', 'cashier'])
+            ->with(['customer', 'cashier', 'items.product.baseUnit'])
             ->latest('sale_date')
             ->get();
 
-        $topProducts = SaleItem::select('product_id', DB::raw('SUM(quantity) as total_qty'), DB::raw('SUM(subtotal) as total_revenue'))
+        $hppBySale = $salesList->isNotEmpty()
+            ? SaleItem::whereIn('sale_id', $salesList->pluck('id'))
+                ->select('sale_id', DB::raw('SUM(quantity * cost_price) as total_hpp'))
+                ->groupBy('sale_id')
+                ->pluck('total_hpp', 'sale_id')
+            : collect();
+
+        $totalHpp = (float) $hppBySale->sum();
+        $totalMargin = $totalSales - $totalHpp;
+        $marginPercent = $totalSales > 0 ? round(($totalMargin / $totalSales) * 100, 1) : 0.0;
+
+        $topProducts = SaleItem::select(
+            'product_id',
+            DB::raw('SUM(quantity) as total_qty'),
+            DB::raw('SUM(subtotal) as total_revenue'),
+            DB::raw('SUM(quantity * cost_price) as total_hpp')
+        )
             ->whereHas('sale', function ($sq) use ($branchId, $startDate, $endDate) {
                 $sq->where('branch_id', $branchId)
                     ->where('status', 'completed')
@@ -245,6 +277,10 @@ class ReportingController extends Controller
             'startDate',
             'endDate',
             'totalSales',
+            'totalHpp',
+            'totalMargin',
+            'marginPercent',
+            'hppBySale',
             'totalTransactions',
             'paymentBreakdown',
             'salesList',

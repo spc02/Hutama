@@ -30,7 +30,7 @@
     </div>
 
     <!-- Form Utama -->
-    <form action="{{ route('purchasing.returns.store') }}" method="POST" class="bg-white rounded-lg border border-slate-200 p-5 space-y-4 shadow-xs">
+    <form action="{{ route('purchasing.returns.store') }}" method="POST" id="purchaseReturnForm" class="bg-white rounded-lg border border-slate-200 p-5 space-y-4 shadow-xs">
         @csrf
 
         <!-- STEP 1 -->
@@ -62,15 +62,6 @@
                     <label class="block font-semibold text-slate-700 mb-1">Tanggal Retur <span class="text-rose-500">*</span></label>
                     <input type="date" name="return_date" value="{{ date('Y-m-d') }}" required
                         class="w-full px-3 py-2 rounded-md border border-slate-300 font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none">
-                </div>
-
-                <div class="sm:col-span-3">
-                    <label class="block font-semibold text-slate-700 mb-1">Bentuk Kompensasi dari PBF <span class="text-rose-500">*</span></label>
-                    <select id="pbfCompensationType" name="compensation_type" required onchange="onPbfCompensationChange(this.value)"
-                        class="w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:ring-1 focus:ring-slate-900 focus:outline-none">
-                        <option value="money">Potong Hutang / Pengembalian Uang Faktur</option>
-                        <option value="goods">Tukar Barang Fisik / Obat Pengganti Masuk Gudang (Hitung Selisih)</option>
-                    </select>
                 </div>
             </div>
 
@@ -106,6 +97,27 @@
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Alasan Pengembalian ke PBF <span class="text-rose-500">*</span></label>
                 <input type="text" name="reason" id="pbfReturnReason" placeholder="Contoh: Kemasan obat basah/bocor saat diterima / ED kurang dari 6 bulan" required
                     class="w-full px-3 py-2 rounded-md border border-slate-300 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none">
+            </div>
+
+            <!-- Pilihan Bentuk Kompensasi (Jelas & Terlihat sebelum Simpan) -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-semibold text-slate-700">Pilih Bentuk Pengembalian / Kompensasi dari PBF <span class="text-rose-500">*</span></label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <label class="flex items-start gap-2.5 p-3 rounded-lg border border-slate-300 bg-slate-50 cursor-pointer hover:border-slate-900">
+                        <input type="radio" name="compensation_type" value="money" checked onchange="onPbfCompensationChange('money')" class="mt-0.5 cursor-pointer">
+                        <div>
+                            <div class="font-bold text-slate-900">Potong Hutang / Pengembalian Uang</div>
+                            <div class="text-[11px] text-slate-500">Saldo hutang faktur PBF otomatis dikurangi senilai barang yang diretur.</div>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-2.5 p-3 rounded-lg border border-emerald-300 bg-emerald-50 cursor-pointer hover:border-emerald-700">
+                        <input type="radio" name="compensation_type" value="goods" onchange="onPbfCompensationChange('goods')" class="mt-0.5 cursor-pointer">
+                        <div>
+                            <div class="font-bold text-emerald-900">Tukar Barang / Obat Pengganti (Lanjut Step 2)</div>
+                            <div class="text-[11px] text-emerald-700">Pilih barang pengganti dari PBF, stok otomatis masuk gudang &amp; hitung selisih harga.</div>
+                        </div>
+                    </label>
+                </div>
             </div>
 
             <div class="pt-3 border-t border-slate-200 flex justify-end space-x-2">
@@ -207,6 +219,20 @@
         }
         recalcPbfReturnTotal();
     }
+
+    document.getElementById('purchaseReturnForm').addEventListener('submit', function (e) {
+        const selectedType = document.querySelector('input[name="compensation_type"]:checked')?.value || 'money';
+        const step2Hidden = document.getElementById('pbfStep2Panel').classList.contains('hidden');
+        if (selectedType === 'goods' && step2Hidden) {
+            e.preventDefault();
+            goToPbfStep2();
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const selectedType = document.querySelector('input[name="compensation_type"]:checked')?.value || 'money';
+        onPbfCompensationChange(selectedType);
+    });
 
     function loadPurchaseItems(select) {
         const tbody = document.getElementById('purchaseItemsListBody');

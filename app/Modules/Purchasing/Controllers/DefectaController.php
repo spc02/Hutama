@@ -18,6 +18,7 @@ use App\Modules\Sales\Models\SaleItem;
 use App\Modules\User\Services\AccessControlService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Throwable;
@@ -30,7 +31,12 @@ class DefectaController extends Controller
 
     public function index(): View
     {
+        $tenantId = TenantContext::getTenantId();
         $branchId = TenantContext::getBranchId();
+        if (Cache::add("defecta_auto_sync_{$branchId}", true, now()->addSeconds(30))) {
+            $this->syncLowStockDefectas((int) $tenantId, (int) $branchId, auth()->id());
+        }
+
         $defestas = PurchaseDefecta::with(['product.baseUnit', 'preferredSupplier'])
             ->where('branch_id', $branchId)
             ->latest()
@@ -174,7 +180,19 @@ class DefectaController extends Controller
     {
         $tenantId = TenantContext::getTenantId();
         $branchId = TenantContext::getBranchId();
-        $userId = auth()->id();
+        $createdCount = $this->syncLowStockDefectas((int) $tenantId, (int) $branchId, auth()->id());
+
+        if ($createdCount === 0) {
+            return redirect()->route('purchasing.defecta')
+                ->with('success', 'Semua stok obat aman di atas batas minimum atau sudah masuk ke Defecta / PO aktif.');
+        }
+
+        return redirect()->route('purchasing.defecta')
+            ->with('success', "{$createdCount} item dengan stok menipis berhasil ditambahkan ke Buku Defecta beserta rekomendasi PBF termurah.");
+    }
+
+    private function syncLowStockDefectas(int $tenantId, int $branchId, ?int $userId): int
+    {
         $today = now()->toDateString();
         $nearExpiryCutoff = now()->addDays(30)->toDateString();
 
@@ -293,13 +311,7 @@ class DefectaController extends Controller
             }
         });
 
-        if ($createdCount === 0) {
-            return redirect()->route('purchasing.defecta')
-                ->with('success', 'Semua stok obat aman di atas batas minimum atau sudah masuk ke Defecta / PO aktif.');
-        }
-
-        return redirect()->route('purchasing.defecta')
-            ->with('success', "{$createdCount} item dengan stok menipis berhasil ditambahkan ke Buku Defecta beserta rekomendasi PBF termurah.");
+        return $createdCount;
     }
 
     public function toOrder(ConvertDefectaToOrderRequest $request): RedirectResponse

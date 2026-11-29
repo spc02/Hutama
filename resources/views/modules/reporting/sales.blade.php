@@ -1,172 +1,191 @@
 @extends('layouts.app')
 
-@section('title', 'Laporan Rekap Penjualan')
+@section('title', 'Laporan Penjualan')
 
 @section('content')
 @php
     $branchName = $branch?->name ?? 'Apotek Hutama';
     $cashTotal = (float) ($paymentBreakdown->get('cash')?->total_amount ?? 0);
     $qrisTotal = (float) ($paymentBreakdown->get('qris')?->total_amount ?? 0);
-    $otherTotal = $totalSales - $cashTotal - $qrisTotal;
+    $otherTotal = max(0.0, $totalSales - $cashTotal - $qrisTotal);
 
     $periodeText = $startDate === $endDate
         ? \Carbon\Carbon::parse($startDate)->format('d/m/Y')
         : \Carbon\Carbon::parse($startDate)->format('d/m/Y') . ' s/d ' . \Carbon\Carbon::parse($endDate)->format('d/m/Y');
 
-    $waLines = [
-        "*LAPORAN PENJUALAN HARIAN*",
-        "Cabang: *{$branchName}*",
-        "Tanggal: {$periodeText}",
-        "------------------------",
-        "Total Transaksi: {$totalTransactions} transaksi",
-        "Tunai (Cash): Rp " . number_format($cashTotal, 0, ',', '.'),
-        "QRIS: Rp " . number_format($qrisTotal, 0, ',', '.'),
-        "Transfer / Debit: Rp " . number_format(max(0, $otherTotal), 0, ',', '.'),
-        "------------------------",
-        "*TOTAL OMZET: Rp " . number_format($totalSales, 0, ',', '.') . "*",
-        "",
-        "_Terlampir file Excel rekap penjualan._",
-    ];
-    $waUrl = 'https://wa.me/?text=' . rawurlencode(implode("\n", $waLines));
     $excelUrl = route('reports.sales.export', ['start_date' => $startDate, 'end_date' => $endDate]);
 @endphp
 
-<div class="space-y-4">
+<div x-data="{ tab: 'transactions' }" class="space-y-4">
+    <!-- Header Simpel -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-            <h1 class="text-lg font-bold text-slate-900">Laporan Rekapitulasi Penjualan</h1>
+            <h1 class="text-lg font-bold text-slate-900">Laporan Penjualan &amp; Margin</h1>
             <p class="text-xs text-slate-500">
-                Cabang: <span class="font-semibold text-slate-700">{{ $branchName }}</span> &bull;
-                Ringkasan transaksi harian, export Excel, dan kirim langsung ke WhatsApp Owner.
+                Cabang: <span class="font-semibold text-slate-700">{{ $branchName }}</span> &bull; Periode: <span class="font-semibold text-slate-700">{{ $periodeText }}</span>
             </p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ $excelUrl }}" class="px-3 py-1.5 rounded bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold shadow-xs transition">
+        <div class="flex items-center gap-2">
+            <a href="{{ $excelUrl }}" class="px-3.5 py-2 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold">
                 Export Excel (.xls)
             </a>
-            <a href="{{ $waUrl }}" target="_blank" rel="noopener" onclick="window.location.href='{{ $excelUrl }}';" class="px-3 py-1.5 rounded bg-green-600 text-white hover:bg-green-700 text-xs font-semibold shadow-xs transition">
-                Download Excel &amp; Kirim WA
-            </a>
-            <button onclick="window.print()" class="px-3 py-1.5 rounded border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 text-xs font-semibold shadow-xs">
+            <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-md border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 text-xs font-semibold cursor-pointer">
                 Cetak
             </button>
         </div>
     </div>
 
-    <!-- Date Range Filter -->
-    <div class="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs">
-        <form method="GET" action="{{ route('reports.sales') }}" class="flex flex-wrap items-center gap-3 text-xs">
-            <div class="flex items-center space-x-2">
-                <span class="font-semibold text-slate-700">Periode:</span>
-                <input type="date" name="start_date" value="{{ $startDate }}" class="px-2.5 py-1.5 rounded border border-slate-300">
-                <span>s/d</span>
-                <input type="date" name="end_date" value="{{ $endDate }}" class="px-2.5 py-1.5 rounded border border-slate-300">
-            </div>
-            <button type="submit" class="px-3 py-1.5 rounded bg-slate-900 text-white font-semibold hover:bg-slate-800">Terapkan Filter</button>
-            <a href="{{ route('reports.sales', ['start_date' => date('Y-m-d'), 'end_date' => date('Y-m-d')]) }}" class="px-3 py-1.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium">
+    <!-- Filter Ringkas -->
+    <div class="bg-white p-3.5 rounded-lg border border-slate-200">
+        <form method="GET" action="{{ route('reports.sales') }}" class="flex flex-wrap items-center gap-2.5 text-xs">
+            <a href="{{ route('reports.sales', ['start_date' => date('Y-m-d'), 'end_date' => date('Y-m-d')]) }}"
+                class="px-3 py-1.5 rounded-md border font-semibold {{ $startDate === date('Y-m-d') && $endDate === date('Y-m-d') ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50' }}">
                 Hari Ini
             </a>
-            <a href="{{ route('reports.sales', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => date('Y-m-d')]) }}" class="px-3 py-1.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium">
+            <a href="{{ route('reports.sales', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => date('Y-m-d')]) }}"
+                class="px-3 py-1.5 rounded-md border font-semibold {{ $startDate === now()->startOfMonth()->toDateString() && $endDate === date('Y-m-d') && $startDate !== $endDate ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50' }}">
                 Bulan Ini
             </a>
+            <span class="text-slate-300">|</span>
+            <input type="date" name="start_date" value="{{ $startDate }}" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white">
+            <span class="text-slate-400">s/d</span>
+            <input type="date" name="end_date" value="{{ $endDate }}" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white">
+            <button type="submit" class="px-3.5 py-1.5 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 cursor-pointer">
+                Tampilkan
+            </button>
         </form>
     </div>
 
-    <!-- KPI Summary Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white p-4 rounded-lg border border-slate-200 shadow-xs">
-            <div class="text-[11px] font-semibold text-slate-500">Total Omzet ({{ $periodeText }})</div>
-            <div class="text-xl font-extrabold text-slate-900 font-mono mt-1">
-                Rp {{ number_format($totalSales, 0, ',', '.') }}
-            </div>
-            <div class="text-[11px] text-slate-400 mt-1">{{ $totalTransactions }} transaksi selesai</div>
+    <!-- 4 Kartu Ringkasan: Omzet, HPP, Margin, Metode Bayar -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white p-4 rounded-lg border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">Total Omzet Penjualan</div>
+            <div class="text-xl font-extrabold text-slate-900 font-mono mt-1">Rp {{ number_format($totalSales, 0, ',', '.') }}</div>
+            <div class="text-[11px] text-slate-500 mt-1">{{ $totalTransactions }} transaksi selesai</div>
         </div>
-        <div class="bg-white p-4 rounded-lg border border-slate-200 shadow-xs">
-            <div class="text-[11px] font-semibold text-slate-500">Pembayaran Tunai (Cash)</div>
-            <div class="text-xl font-extrabold text-emerald-700 font-mono mt-1">
-                Rp {{ number_format($cashTotal, 0, ',', '.') }}
-            </div>
+        <div class="bg-white p-4 rounded-lg border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">Total HPP (Modal Terjual)</div>
+            <div class="text-xl font-extrabold text-rose-700 font-mono mt-1">Rp {{ number_format($totalHpp, 0, ',', '.') }}</div>
+            <div class="text-[11px] text-slate-500 mt-1">Harga pokok obat terjual</div>
         </div>
-        <div class="bg-white p-4 rounded-lg border border-slate-200 shadow-xs">
-            <div class="text-[11px] font-semibold text-slate-500">Pembayaran QRIS</div>
-            <div class="text-xl font-extrabold text-blue-700 font-mono mt-1">
-                Rp {{ number_format($qrisTotal, 0, ',', '.') }}
-            </div>
+        <div class="bg-white p-4 rounded-lg border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">Laba Kotor (Margin)</div>
+            <div class="text-xl font-extrabold text-emerald-700 font-mono mt-1">Rp {{ number_format($totalMargin, 0, ',', '.') }}</div>
+            <div class="text-[11px] font-bold text-emerald-700 mt-1">Margin: {{ number_format($marginPercent, 1, ',', '.') }}%</div>
         </div>
-        <div class="bg-white p-4 rounded-lg border border-slate-200 shadow-xs">
-            <div class="text-[11px] font-semibold text-slate-500">Transfer / Debit</div>
-            <div class="text-xl font-extrabold text-purple-700 font-mono mt-1">
-                Rp {{ number_format(max(0, $otherTotal), 0, ',', '.') }}
+        <div class="bg-white p-4 rounded-lg border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">Rincian Pembayaran</div>
+            <div class="mt-1.5 space-y-0.5 text-[11px] font-mono text-slate-700">
+                <div class="flex justify-between"><span>Tunai:</span><span class="font-bold">Rp {{ number_format($cashTotal, 0, ',', '.') }}</span></div>
+                <div class="flex justify-between"><span>QRIS:</span><span class="font-bold">Rp {{ number_format($qrisTotal, 0, ',', '.') }}</span></div>
+                <div class="flex justify-between"><span>Lainnya:</span><span class="font-bold">Rp {{ number_format($otherTotal, 0, ',', '.') }}</span></div>
             </div>
         </div>
     </div>
 
-    <!-- Top Selling Products Table -->
-    <div class="bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
-        <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/50 font-bold text-xs text-slate-800">
-            10 Produk Terlaris (Top Movement)
+    <!-- Tab Transaksi & Produk Terlaris -->
+    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center gap-2 text-xs">
+            <button type="button" @click="tab = 'transactions'"
+                :class="tab === 'transactions' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
+                class="px-3 py-1.5 rounded-md font-semibold cursor-pointer">
+                Rincian Transaksi ({{ $salesList->count() }})
+            </button>
+            <button type="button" @click="tab = 'products'"
+                :class="tab === 'products' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
+                class="px-3 py-1.5 rounded-md font-semibold cursor-pointer">
+                10 Produk Terlaris ({{ $topProducts->count() }})
+            </button>
         </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-100/75 border-b border-slate-200 text-slate-600 font-semibold">
-                    <tr>
-                        <th class="py-2.5 px-3">Nama Produk Obat</th>
-                        <th class="py-2.5 px-3 text-center">Kuantitas Terjual</th>
-                        <th class="py-2.5 px-3 text-right">Total Pendapatan (Omset)</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-slate-700">
-                    @forelse($topProducts as $tp)
-                        <tr class="hover:bg-slate-50/75 transition-colors">
-                            <td class="py-2.5 px-3 font-bold text-slate-900">{{ $tp->product?->name ?? 'Produk' }}</td>
-                            <td class="py-2.5 px-3 text-center font-mono font-bold">{{ $tp->total_qty }} {{ $tp->product?->baseUnit?->code ?? '' }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">Rp {{ number_format($tp->total_revenue, 0, ',', '.') }}</td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="3" class="py-8 text-center text-slate-400 text-xs">Belum ada data penjualan pada periode ini.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
 
-    <!-- Sales Transactions Table -->
-    <div class="bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
-        <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/50 font-bold text-xs text-slate-800">
-            Rincian Transaksi Penjualan ({{ $salesList->count() }})
-        </div>
-        <div class="overflow-x-auto">
+        <!-- TAB 1: RINCIAN TRANSAKSI -->
+        <div x-show="tab === 'transactions'" class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-100/75 border-b border-slate-200 text-slate-600 font-semibold">
+                <thead class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold">
                     <tr>
-                        <th class="py-2.5 px-3">No. Struk</th>
-                        <th class="py-2.5 px-3">Tanggal &amp; Jam</th>
-                        <th class="py-2.5 px-3">Kasir</th>
-                        <th class="py-2.5 px-3">Pelanggan</th>
-                        <th class="py-2.5 px-3 text-center">Metode</th>
-                        <th class="py-2.5 px-3 text-right">Total</th>
+                        <th class="py-2.5 px-4">No. Struk</th>
+                        <th class="py-2.5 px-4">Tanggal</th>
+                        <th class="py-2.5 px-4">Barang Terjual</th>
+                        <th class="py-2.5 px-4">Kasir</th>
+                        <th class="py-2.5 px-4 text-center">Metode</th>
+                        <th class="py-2.5 px-4 text-right">Omzet</th>
+                        <th class="py-2.5 px-4 text-right">HPP</th>
+                        <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                     @forelse($salesList as $sale)
-                        <tr class="hover:bg-slate-50/75 transition-colors">
-                            <td class="py-2.5 px-3 font-mono font-bold text-slate-900">
+                        @php
+                            $omzet = (float) $sale->grand_total;
+                            $hpp = (float) ($hppBySale[$sale->id] ?? 0);
+                            $margin = $omzet - $hpp;
+                            $pct = $omzet > 0 ? ($margin / $omzet) * 100 : 0;
+                        @endphp
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 px-4 font-mono font-bold text-slate-900">
                                 <a href="{{ route('sales.receipt', $sale->id) }}" target="_blank" class="hover:underline">{{ $sale->invoice_number }}</a>
                             </td>
-                            <td class="py-2.5 px-3 font-mono text-slate-500">{{ \Carbon\Carbon::parse($sale->sale_date)->format('d/m/Y H:i') }}</td>
-                            <td class="py-2.5 px-3">{{ $sale->cashier?->name ?? '-' }}</td>
-                            <td class="py-2.5 px-3">{{ $sale->customer?->name ?? 'Umum / Pasien' }}</td>
-                            <td class="py-2.5 px-3 text-center">
+                            <td class="py-2.5 px-4 font-mono text-slate-500">{{ \Carbon\Carbon::parse($sale->sale_date)->format('d/m/Y H:i') }}</td>
+                            <td class="py-2.5 px-4">
+                                <div class="space-y-0.5 text-[11px]">
+                                    @foreach($sale->items as $it)
+                                        <div>
+                                            <span class="font-semibold text-slate-800">{{ $it->product?->name ?? 'Produk' }}</span>
+                                            <span class="font-mono text-slate-500">&times; {{ (float) $it->quantity }} {{ $it->product?->baseUnit?->code ?? '' }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </td>
+                            <td class="py-2.5 px-4">{{ $sale->cashier?->name ?? '-' }}</td>
+                            <td class="py-2.5 px-4 text-center">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-slate-100 text-slate-700">{{ $sale->payment_method }}</span>
                             </td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">Rp {{ number_format($sale->grand_total, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($omzet, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($hpp, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
+                                Rp {{ number_format($margin, 0, ',', '.') }}
+                                <span class="text-[10px] text-slate-400 font-normal">({{ number_format($pct, 1, ',', '.') }}%)</span>
+                            </td>
                         </tr>
                     @empty
-                        <tr>
-                            <td colspan="6" class="py-8 text-center text-slate-400 text-xs">Tidak ada transaksi pada periode ini.</td>
+                        <tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada transaksi pada periode ini.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TAB 2: 10 PRODUK TERLARIS -->
+        <div x-show="tab === 'products'" x-cloak class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold">
+                    <tr>
+                        <th class="py-2.5 px-4">Nama Produk Obat</th>
+                        <th class="py-2.5 px-4 text-center">Terjual</th>
+                        <th class="py-2.5 px-4 text-right">Omzet</th>
+                        <th class="py-2.5 px-4 text-right">HPP</th>
+                        <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    @forelse($topProducts as $tp)
+                        @php
+                            $pOmzet = (float) $tp->total_revenue;
+                            $pHpp = (float) ($tp->total_hpp ?? 0);
+                            $pMargin = $pOmzet - $pHpp;
+                            $pPct = $pOmzet > 0 ? ($pMargin / $pOmzet) * 100 : 0;
+                        @endphp
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 px-4 font-bold text-slate-900">{{ $tp->product?->name ?? 'Produk' }}</td>
+                            <td class="py-2.5 px-4 text-center font-mono font-bold">{{ (float) $tp->total_qty }} {{ $tp->product?->baseUnit?->code ?? '' }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($pOmzet, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($pHpp, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
+                                Rp {{ number_format($pMargin, 0, ',', '.') }}
+                                <span class="text-[10px] text-slate-400 font-normal">({{ number_format($pPct, 1, ',', '.') }}%)</span>
+                            </td>
                         </tr>
+                    @empty
+                        <tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada data penjualan pada periode ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>

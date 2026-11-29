@@ -162,6 +162,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/prescriptions/{prescription}/etiket', [PrescriptionController::class, 'etiket'])->name('prescriptions.etiket');
     });
 
+    Route::middleware('perm:accounting.expenses')->group(function () {
+        Route::get('/accounting/expenses', [AccountingController::class, 'expenses'])->name('accounting.expenses');
+        Route::get('/accounting/expenses/create', [AccountingController::class, 'createExpense'])->name('accounting.expenses.create');
+        Route::post('/accounting/expenses', [AccountingController::class, 'storeExpense'])->name('accounting.expenses.store');
+    });
+
     // 6. Accounting (Owner / Keuangan Only)
     Route::middleware('perm:accounting.view')->group(function () {
         Route::get('/accounting/coa', [AccountingController::class, 'coa'])->name('accounting.coa');
@@ -173,9 +179,6 @@ Route::middleware('auth')->group(function () {
         Route::get('/accounting/ledger', [AccountingController::class, 'ledger'])->name('accounting.ledger');
         Route::get('/accounting/trial-balance', [AccountingController::class, 'trialBalance'])->name('accounting.trial_balance');
         Route::get('/accounting/cash-flow', [AccountingController::class, 'cashFlow'])->name('accounting.cash_flow');
-        Route::get('/accounting/expenses', [AccountingController::class, 'expenses'])->name('accounting.expenses');
-        Route::get('/accounting/expenses/create', [AccountingController::class, 'createExpense'])->name('accounting.expenses.create');
-        Route::post('/accounting/expenses', [AccountingController::class, 'storeExpense'])->name('accounting.expenses.store');
         Route::get('/accounting/fixed-assets', [AccountingController::class, 'fixedAssets'])->name('accounting.fixed_assets');
         Route::get('/accounting/fixed-assets/create', [AccountingController::class, 'createFixedAsset'])->name('accounting.fixed_assets.create');
         Route::post('/accounting/fixed-assets', [AccountingController::class, 'storeFixedAsset'])->name('accounting.fixed_assets.store');

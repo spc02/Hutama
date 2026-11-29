@@ -357,10 +357,10 @@ class SalesController extends Controller
             ->groupBy('product_id')
             ->pluck('total_stock', 'product_id');
 
-        $catalogProducts = Product::with(['baseUnit'])
+        $catalogProducts = Product::with(['baseUnit:id,code,name'])
             ->where('is_active', true)
             ->orderBy('name')
-            ->get()
+            ->get(['id', 'code', 'name', 'sell_price', 'base_unit_id'])
             ->map(fn ($p) => [
                 'id' => $p->id,
                 'name' => $p->name,

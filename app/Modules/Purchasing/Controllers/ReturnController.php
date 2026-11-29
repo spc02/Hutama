@@ -59,7 +59,10 @@ class ReturnController extends Controller
             }
         }
 
-        $products = Product::with('baseUnit')->where('is_active', true)->orderBy('name')->get();
+        $products = Product::with('baseUnit:id,code,name')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'buy_price', 'base_unit_id']);
 
         return view('modules.purchasing.returns_create', compact('invoices', 'products'));
     }

@@ -24,7 +24,7 @@
 
         <!-- STEP 1 -->
         <div id="step1Panel" class="space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Pilih Transaksi Faktur Asli <span class="text-rose-500">*</span></label>
                     <select id="selectSaleInvoice" name="sale_id" required onchange="loadSaleItems(this)"
@@ -42,15 +42,6 @@
                                 {{ $s->invoice_number }} - {{ $s->customer?->name ?? 'Umum' }} (Rp {{ number_format($s->grand_total, 0, ',', '.') }})
                             </option>
                         @endforeach
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Bentuk Pengembalian / Kompensasi <span class="text-rose-500">*</span></label>
-                    <select id="compensationTypeSelect" name="compensation_type" required onchange="onCompensationChange(this.value)"
-                        class="w-full px-3 py-2 rounded-md border border-slate-300 bg-white focus:ring-1 focus:ring-slate-900 focus:outline-none">
-                        <option value="money">Pengembalian Uang (Refund Kas / Transfer)</option>
-                        <option value="goods">Tukar Barang / Obat Pengganti (Hitung Harga)</option>
                     </select>
                 </div>
 
@@ -93,6 +84,27 @@
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Alasan Retur <span class="text-rose-500">*</span></label>
                 <input type="text" name="reason" id="saleReturnReason" placeholder="Contoh: Pasien salah beli / kemasan tersegel rusak / ganti obat lain" required
                     class="w-full px-3 py-2 rounded-md border border-slate-300 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none">
+            </div>
+
+            <!-- Pilihan Bentuk Kompensasi (Jelas & Terlihat sebelum Simpan) -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-semibold text-slate-700">Pilih Bentuk Pengembalian / Kompensasi ke Pasien <span class="text-rose-500">*</span></label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <label class="flex items-start gap-2.5 p-3 rounded-lg border border-slate-300 bg-slate-50 cursor-pointer hover:border-slate-900">
+                        <input type="radio" name="compensation_type" value="money" checked onchange="onCompensationChange('money')" class="mt-0.5 cursor-pointer">
+                        <div>
+                            <div class="font-bold text-slate-900">Pengembalian Uang (Refund Kas / Transfer)</div>
+                            <div class="text-[11px] text-slate-500">Uang dikembalikan ke pasien dan stok obat yang diretur masuk kembali.</div>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-2.5 p-3 rounded-lg border border-emerald-300 bg-emerald-50 cursor-pointer hover:border-emerald-700">
+                        <input type="radio" name="compensation_type" value="goods" onchange="onCompensationChange('goods')" class="mt-0.5 cursor-pointer">
+                        <div>
+                            <div class="font-bold text-emerald-900">Tukar Barang / Obat Pengganti (Lanjut Step 2)</div>
+                            <div class="text-[11px] text-emerald-700">Pilih obat pengganti dari katalog, stok otomatis terpotong &amp; hitung selisih harga.</div>
+                        </div>
+                    </label>
+                </div>
             </div>
 
             <div class="pt-3 border-t border-slate-200 flex justify-end space-x-2">
@@ -205,6 +217,20 @@
         }
         recalcReturnTotal();
     }
+
+    document.getElementById('saleReturnForm').addEventListener('submit', function (e) {
+        const selectedType = document.querySelector('input[name="compensation_type"]:checked')?.value || 'money';
+        const step2Hidden = document.getElementById('step2Panel').classList.contains('hidden');
+        if (selectedType === 'goods' && step2Hidden) {
+            e.preventDefault();
+            goToStep2();
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const selectedType = document.querySelector('input[name="compensation_type"]:checked')?.value || 'money';
+        onCompensationChange(selectedType);
+    });
 
     function loadSaleItems(select) {
         const tbody = document.getElementById('saleItemsListBody');

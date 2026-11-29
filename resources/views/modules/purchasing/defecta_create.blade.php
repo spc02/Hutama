@@ -104,84 +104,87 @@
                 </button>
             </div>
 
-            <div class="divide-y divide-slate-200">
-                <!-- Header Kolom (Desktop) -->
-                <div class="hidden md:grid md:grid-cols-12 gap-3 px-4 py-2 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <div class="col-span-1 text-center">#</div>
-                    <div class="col-span-4">Produk Obat <span class="text-rose-500">*</span></div>
-                    <div class="col-span-2 text-right">Qty Diajukan <span class="text-rose-500">*</span></div>
-                    <div class="col-span-2">Rekomendasi PBF</div>
-                    <div class="col-span-2">Catatan Baris</div>
-                    <div class="col-span-1 text-center">Aksi</div>
-                </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+                        <tr>
+                            <th class="py-2.5 px-3 text-center w-10">#</th>
+                            <th class="py-2.5 px-3" style="min-width: 280px;">Produk Obat <span class="text-rose-500">*</span></th>
+                            <th class="py-2.5 px-3 text-right w-28">Qty Diajukan <span class="text-rose-500">*</span></th>
+                            <th class="py-2.5 px-3" style="min-width: 200px;">Rekomendasi PBF</th>
+                            <th class="py-2.5 px-3" style="min-width: 150px;">Catatan Baris</th>
+                            <th class="py-2.5 px-2 text-center w-12">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        <template x-for="(item, index) in items" :key="item.uid">
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2.5 px-3 text-center font-mono text-slate-400 font-semibold" x-text="index + 1"></td>
 
-                <!-- Baris Item -->
-                <template x-for="(item, index) in items" :key="item.uid">
-                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 px-4 py-3 items-center hover:bg-slate-50/70 transition-colors">
-                        <div class="md:col-span-1 text-center font-mono text-slate-400 font-semibold" x-text="index + 1"></div>
-
-                        <!-- Produk (Dropdown tidak terpotong) -->
-                        <div class="md:col-span-4 relative" @click.away="item.dropdownOpen = false">
-                            <input type="hidden" :name="'items[' + index + '][product_id]'" :value="item.product_id" required>
-                            <input type="text" x-model="item.search"
-                                @focus="item.dropdownOpen = true"
-                                @input="item.dropdownOpen = true"
-                                placeholder="Ketik nama atau kode obat..."
-                                required
-                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-xs focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
-                            <div x-show="item.dropdownOpen" x-cloak
-                                class="absolute left-0 right-0 z-50 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl ring-1 ring-black/5 max-h-60 overflow-y-auto">
-                                <template x-for="p in filterProducts(item.search)" :key="p.id">
-                                    <button type="button" @click="selectProduct(index, p)"
-                                        class="w-full text-left px-3 py-2 hover:bg-emerald-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2">
-                                        <div>
-                                            <div class="font-semibold text-slate-800" x-text="p.name"></div>
-                                            <div class="text-[11px] text-slate-500 font-mono" x-text="p.code"></div>
+                                <!-- Produk -->
+                                <td class="py-2.5 px-3 relative" @click.away="item.dropdownOpen = false">
+                                    <input type="hidden" :name="'items[' + index + '][product_id]'" :value="item.product_id" required>
+                                    <input type="text" x-model="item.search"
+                                        @focus="item.dropdownOpen = true"
+                                        @input="item.dropdownOpen = true"
+                                        placeholder="Ketik nama atau kode obat..."
+                                        required
+                                        class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-md text-xs">
+                                    <div x-show="item.dropdownOpen" x-cloak
+                                        class="absolute left-3 right-3 z-50 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                                        <template x-for="p in filterProducts(item.search)" :key="p.id">
+                                            <button type="button" @click="selectProduct(index, p)"
+                                                class="w-full text-left px-3 py-2 hover:bg-emerald-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                                                <div>
+                                                    <div class="font-semibold text-slate-800" x-text="p.name"></div>
+                                                    <div class="text-[11px] text-slate-500 font-mono" x-text="p.code"></div>
+                                                </div>
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold"
+                                                    :class="p.stock <= p.min_stock ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-700'"
+                                                    x-text="'Stok: ' + p.stock + ' ' + p.unit"></span>
+                                            </button>
+                                        </template>
+                                        <div x-show="filterProducts(item.search).length === 0" class="px-3 py-3 text-slate-400 italic text-center">
+                                            Obat tidak ditemukan.
                                         </div>
-                                        <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold"
-                                            :class="p.stock <= p.min_stock ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-700'"
-                                            x-text="'Stok: ' + p.stock + ' ' + p.unit"></span>
-                                    </button>
-                                </template>
-                                <div x-show="filterProducts(item.search).length === 0" class="px-3 py-3 text-slate-400 italic text-center">
-                                    Obat tidak ditemukan.
-                                </div>
-                            </div>
-                        </div>
+                                    </div>
+                                </td>
 
-                        <!-- Qty -->
-                        <div class="md:col-span-2">
-                            <input type="number" step="1" min="1" :name="'items[' + index + '][requested_qty]'"
-                                x-model.number="item.requested_qty" required
-                                class="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-right focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
-                        </div>
+                                <!-- Qty -->
+                                <td class="py-2.5 px-3">
+                                    <input type="number" step="1" min="1" :name="'items[' + index + '][requested_qty]'"
+                                        x-model.number="item.requested_qty" required
+                                        class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono text-right">
+                                </td>
 
-                        <!-- Supplier -->
-                        <div class="md:col-span-2">
-                            <select :name="'items[' + index + '][preferred_supplier_id]'" x-model="item.preferred_supplier_id"
-                                class="w-full px-3 py-2 border border-slate-300 rounded-md bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
-                                <option value="">-- Bebas / Otomatis --</option>
-                                @foreach($suppliers as $s)
-                                    <option value="{{ $s->id }}">{{ $s->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
+                                <!-- Supplier -->
+                                <td class="py-2.5 px-3">
+                                    <select :name="'items[' + index + '][preferred_supplier_id]'" x-model="item.preferred_supplier_id"
+                                        class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md bg-white">
+                                        <option value="">-- Bebas / Otomatis --</option>
+                                        @foreach($suppliers as $s)
+                                            <option value="{{ $s->id }}">{{ $s->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </td>
 
-                        <!-- Catatan -->
-                        <div class="md:col-span-2">
-                            <input type="text" :name="'items[' + index + '][notes]'" x-model="item.notes"
-                                placeholder="Opsional"
-                                class="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
-                        </div>
+                                <!-- Catatan -->
+                                <td class="py-2.5 px-3">
+                                    <input type="text" :name="'items[' + index + '][notes]'" x-model="item.notes"
+                                        placeholder="Opsional"
+                                        class="w-full px-2.5 py-1.5 border border-slate-300 rounded-md">
+                                </td>
 
-                        <!-- Aksi -->
-                        <div class="md:col-span-1 text-center">
-                            <button type="button" @click="removeRow(index)"
-                                class="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 hover:text-rose-800 font-bold transition cursor-pointer"
-                                title="Hapus baris">&times;</button>
-                        </div>
-                    </div>
-                </template>
+                                <!-- Aksi -->
+                                <td class="py-2.5 px-2 text-center">
+                                    <button type="button" @click="removeRow(index)"
+                                        class="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 hover:text-rose-800 font-bold transition cursor-pointer"
+                                        title="Hapus baris">&times;</button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
             </div>
         </div>
 

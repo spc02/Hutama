@@ -307,16 +307,16 @@
     <Cell ss:StyleID="CardSales"><Data ss:Type="String">TOTAL PENJUALAN ({{ $totalTransactions }} Trx)</Data></Cell>
     <Cell ss:StyleID="CardSalesRp"><Data ss:Type="Number">{{ $totalSales }}</Data></Cell>
     <Cell><Data ss:Type="String"></Data></Cell>
-    <Cell ss:StyleID="CardExpense"><Data ss:Type="String">TOTAL PENGELUARAN &amp; ONLINE</Data></Cell>
+    <Cell ss:StyleID="CardExpense"><Data ss:Type="String">BIAYA OPERASIONAL</Data></Cell>
     <Cell ss:StyleID="CardExpenseRp"><Data ss:Type="Number">{{ $totalExpenses }}</Data></Cell>
-    <Cell ss:StyleID="CardPurchase"><Data ss:Type="String">PEMBELIAN FAKTUR (PBF)</Data></Cell>
+    <Cell ss:StyleID="CardPurchase"><Data ss:Type="String">PEMBELIAN PRODUK (PBF &amp; SHOPEE)</Data></Cell>
     <Cell ss:StyleID="CardPurchaseRp"><Data ss:Type="Number">{{ $totalPurchases }}</Data></Cell>
    </Row>
    <Row ss:Height="22">
     <Cell ss:StyleID="CardSales"><Data ss:Type="String"> - Tunai: Rp {{ number_format($cashSales, 0, ',', '.') }} | QRIS: Rp {{ number_format($qrisSales, 0, ',', '.') }}</Data></Cell>
     <Cell ss:StyleID="CardSales"><Data ss:Type="String"></Data></Cell>
     <Cell><Data ss:Type="String"></Data></Cell>
-    <Cell ss:StyleID="CardExpense"><Data ss:Type="String"> - Khusus Shopee: Rp {{ number_format($totalShopeeExpenses, 0, ',', '.') }}</Data></Cell>
+    <Cell ss:StyleID="CardExpense"><Data ss:Type="String"> - Beli Shopee/Online: Rp {{ number_format($totalMarketplacePurchases ?? 0, 0, ',', '.') }}</Data></Cell>
     <Cell ss:StyleID="CardExpense"><Data ss:Type="String"></Data></Cell>
     <Cell ss:StyleID="CardNet"><Data ss:Type="String">ESTIMASI KAS BERSIH</Data></Cell>
     <Cell ss:StyleID="CardNetRp"><Data ss:Type="Number">{{ $netCashFlow }}</Data></Cell>
@@ -331,8 +331,8 @@
     <Cell ss:StyleID="ThDark"><Data ss:Type="String">Tanggal</Data></Cell>
     <Cell ss:StyleID="ThDark"><Data ss:Type="String">Jml Trx</Data></Cell>
     <Cell ss:StyleID="ThGreen"><Data ss:Type="String">Penjualan (+)</Data></Cell>
-    <Cell ss:StyleID="ThRed"><Data ss:Type="String">Pengeluaran (-)</Data></Cell>
-    <Cell ss:StyleID="ThRed"><Data ss:Type="String">Belanja Shopee</Data></Cell>
+    <Cell ss:StyleID="ThRed"><Data ss:Type="String">Biaya Operasional (-)</Data></Cell>
+    <Cell ss:StyleID="ThRed"><Data ss:Type="String">Beli Shopee / Online</Data></Cell>
     <Cell ss:StyleID="ThBlue"><Data ss:Type="String">Beli Faktur PBF</Data></Cell>
     <Cell ss:StyleID="ThDark"><Data ss:Type="String">Selisih Kas Bersih</Data></Cell>
    </Row>
@@ -360,7 +360,7 @@
     <Cell ss:StyleID="TdSalesRp"><Data ss:Type="Number">{{ $row['sales_total'] }}</Data></Cell>
     <Cell ss:StyleID="TdExpenseRp"><Data ss:Type="Number">{{ $row['expense_total'] }}</Data></Cell>
     <Cell ss:StyleID="TdShopeeRp"><Data ss:Type="Number">{{ $row['shopee_total'] }}</Data></Cell>
-    <Cell ss:StyleID="TdPurchaseRp"><Data ss:Type="Number">{{ $row['purchase_total'] }}</Data></Cell>
+    <Cell ss:StyleID="TdPurchaseRp"><Data ss:Type="Number">{{ $row['pbf_total'] ?? $row['purchase_total'] }}</Data></Cell>
     <Cell ss:StyleID="TdNetRp"><Data ss:Type="Number">{{ $row['net_total'] }}</Data></Cell>
    </Row>
    @empty

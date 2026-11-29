@@ -35,8 +35,10 @@ class OrderController extends Controller
 
     public function create(): View
     {
-        $products = Product::with('baseUnit')->orderBy('name')->get();
-        $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
+        $products = Product::with('baseUnit:id,code,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'buy_price', 'base_unit_id']);
+        $suppliers = Supplier::where('is_active', true)->orderBy('name')->get(['id', 'name']);
 
         return view('modules.purchasing.orders_create', compact('products', 'suppliers'));
     }

@@ -56,6 +56,82 @@
         html.dark input::placeholder, html.dark textarea::placeholder { color: #64748b !important; }
         html.dark thead, html.dark thead tr { background-color: #0f172a !important; }
         html.dark tbody tr:hover { background-color: rgba(51, 65, 85, 0.45) !important; }
+
+        /* Global Searchable Select */
+        .ss-wrap { position: relative; width: 100%; }
+        .ss-native-hidden {
+            position: absolute !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+            width: 1px !important;
+            height: 1px !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        .ss-trigger {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.45rem 0.65rem;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.375rem;
+            font-size: 0.75rem;
+            line-height: 1.25rem;
+            color: #0f172a;
+            text-align: left;
+            cursor: pointer;
+            transition: border-color 0.12s ease;
+        }
+        .ss-trigger:hover { border-color: #94a3b8; }
+        .ss-trigger:focus { outline: none; border-color: #0f172a; box-shadow: 0 0 0 1px #0f172a; }
+        .ss-trigger-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+        .ss-trigger-placeholder { color: #64748b; }
+        .ss-dropdown {
+            position: fixed;
+            z-index: 9999;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.5rem;
+            box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.22);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .ss-search-box {
+            padding: 0.45rem;
+            border-bottom: 1px solid #e2e8f0;
+            background: #f8fafc;
+        }
+        .ss-search-input {
+            width: 100%;
+            padding: 0.4rem 0.6rem;
+            font-size: 0.75rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.375rem;
+            background: #ffffff;
+            color: #0f172a;
+        }
+        .ss-search-input:focus { outline: none; border-color: #059669; }
+        .ss-list { max-height: 240px; overflow-y: auto; padding: 0.25rem; }
+        .ss-item {
+            padding: 0.45rem 0.6rem;
+            font-size: 0.75rem;
+            color: #1e293b;
+            border-radius: 0.3rem;
+            cursor: pointer;
+            line-height: 1.3;
+        }
+        .ss-item:hover, .ss-item.is-highlighted { background: #ecfdf5; color: #065f46; }
+        .ss-item.is-selected { background: #0f172a; color: #ffffff; font-weight: 600; }
+        .ss-empty { padding: 0.75rem; text-align: center; font-size: 0.75rem; color: #64748b; }
+        html.dark .ss-trigger { background: #0f172a !important; border-color: #475569 !important; color: #f1f5f9 !important; }
+        html.dark .ss-dropdown { background: #1e293b !important; border-color: #475569 !important; }
+        html.dark .ss-search-box { background: #0f172a !important; border-color: #334155 !important; }
+        html.dark .ss-item { color: #e2e8f0; }
+        html.dark .ss-item:hover, html.dark .ss-item.is-highlighted { background: #064e3b; color: #ecfdf5; }
     </style>
 </head>
 <body class="h-screen w-screen overflow-hidden text-slate-800 antialiased font-sans select-none"
@@ -161,12 +237,10 @@
             { title: 'Catatan Biaya Operasional', url: '{{ route('accounting.expenses') }}', group: 'Keuangan', hotkey: '' },
             { title: 'Aktiva Tetap & Penyusutan', url: '{{ route('accounting.fixed_assets') }}', group: 'Keuangan', hotkey: '' },
             { title: 'Laporan Harian & Bulanan', url: '{{ route('reports.daily') }}', group: 'Laporan', hotkey: '' },
-            { title: 'Laporan Rekap Penjualan', url: '{{ route('reports.sales') }}', group: 'Laporan', hotkey: '' },
-            { title: 'Laporan Regulasi BPOM / SIPNAP', url: '{{ route('reports.regulatory') }}', group: 'Laporan', hotkey: '' },
-            { title: 'Jatuh Tempo 30/60/90 Hari', url: '{{ route('reports.ageing') }}', group: 'Laporan', hotkey: '' },
-            { title: 'Laporan Persediaan & Nilai Stok', url: '{{ route('reports.inventory') }}', group: 'Laporan', hotkey: '' },
+            { title: 'Laporan Penjualan', url: '{{ route('reports.sales') }}', group: 'Laporan', hotkey: '' },
+            { title: 'Laporan Jatuh Tempo 30/60/90 Hari', url: '{{ route('reports.ageing') }}', group: 'Laporan', hotkey: '' },
+            { title: 'Laporan Nilai Stok Persediaan', url: '{{ route('reports.inventory') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Laba Rugi & Neraca', url: '{{ route('reports.financial') }}', group: 'Laporan', hotkey: '' },
-            { title: 'Laporan Pendapatan & Unit Cost', url: '{{ route('reports.revenue') }}', group: 'Laporan', hotkey: '' },
             { title: 'Target Bulanan & Lomba Cabang', url: '{{ route('targets.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Kustomisasi Struk, QRIS & WA', url: '{{ route('settings.customization') }}', group: 'Master Data', hotkey: '' },
             { title: 'Setting API AI (Groq, Gemini, OpenAI)', url: '{{ route('settings.customization') }}#ai-pool', group: 'Sistem', hotkey: '' },
@@ -419,7 +493,7 @@
                         $aclCurUser = auth()->user();
                         $aclMenuPref = $aclSvc::getMenuMode($aclCurUser);
                     @endphp
-                    @if($aclSvc::can($aclCurUser, 'accounting.view') && $aclMenuPref === 'full')
+                    @if($aclSvc::can($aclCurUser, 'accounting.view') || $aclSvc::can($aclCurUser, 'accounting.expenses'))
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('accounting')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -427,11 +501,21 @@
                                 <span class="p-1 rounded-md bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500/20">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                 </span>
-                                <span class="font-semibold text-xs">Keuangan & Buku Besar</span>
+                                <span class="font-semibold text-xs">Keuangan &amp; Pengeluaran</span>
                             </div>
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.accounting ? 'rotate-180 text-emerald-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.accounting" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
+                            @if($aclSvc::can($aclCurUser, 'accounting.expenses'))
+                            <a href="{{ route('accounting.expenses') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.expenses*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengeluaran Operasional
+                            </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'accounting.view'))
+                            <a href="{{ route('accounting.cash_flow') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.cash_flow') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Laporan Arus Kas
+                            </a>
+                            @if($aclMenuPref === 'full')
                             <a href="{{ route('accounting.coa') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.coa*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Bagan Akun (COA)
                             </a>
@@ -444,15 +528,11 @@
                             <a href="{{ route('accounting.trial_balance') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.trial_balance') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Neraca Saldo
                             </a>
-                            <a href="{{ route('accounting.cash_flow') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.cash_flow') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Laporan Arus Kas
-                            </a>
-                            <a href="{{ route('accounting.expenses') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.expenses*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Catatan Biaya Operasional
-                            </a>
                             <a href="{{ route('accounting.fixed_assets') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.fixed_assets*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Aktiva Tetap &amp; Penyusutan
                             </a>
+                            @endif
+                            @endif
                         </div>
                     </div>
                     @endif
@@ -517,8 +597,8 @@
                     </div>
                     @endif
 
-                    <!-- 6. Dropdown Accordion: Laporan & Audit -->
-                    @if($aclSvc::can($aclCurUser, 'reports.sales') || $aclSvc::can($aclCurUser, 'reports.kpi') || $aclSvc::can($aclCurUser, 'reports.inventory') || $aclSvc::can($aclCurUser, 'reports.financial') || $aclSvc::can($aclCurUser, 'reports.regulatory') || $aclSvc::can($aclCurUser, 'audit.view'))
+                    <!-- 6. Dropdown Accordion: Laporan -->
+                    @if($aclSvc::can($aclCurUser, 'reports.sales') || $aclSvc::can($aclCurUser, 'reports.inventory') || $aclSvc::can($aclCurUser, 'reports.financial') || $aclSvc::can($aclCurUser, 'reports.regulatory'))
                     <div class="space-y-0.5 pb-4">
                         <button type="button" @click="toggleSubmenu('reports')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -526,7 +606,7 @@
                                 <span class="p-1 rounded-md bg-cyan-500/10 text-cyan-400 group-hover:bg-cyan-500/20">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
                                 </span>
-                                <span class="font-semibold text-xs">Laporan & Audit</span>
+                                <span class="font-semibold text-xs">Laporan</span>
                             </div>
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.reports ? 'rotate-180 text-cyan-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
@@ -536,12 +616,12 @@
                                 Laporan Harian &amp; Bulanan
                             </a>
                             <a href="{{ route('reports.sales') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.sales*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Rekap Penjualan
+                                Laporan Penjualan
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'reports.kpi') && $aclMenuPref === 'full')
-                            <a href="{{ route('reports.kpi') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.kpi*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Penilaian KPI (Owner)
+                            @if($aclSvc::can($aclCurUser, 'reports.regulatory'))
+                            <a href="{{ route('reports.ageing') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.ageing*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Jatuh Tempo Hutang &amp; Piutang
                             </a>
                             @endif
                             @if($aclSvc::can($aclCurUser, 'reports.inventory') && $aclMenuPref === 'full')
@@ -551,23 +631,7 @@
                             @endif
                             @if($aclSvc::can($aclCurUser, 'reports.financial') && $aclMenuPref === 'full')
                             <a href="{{ route('reports.financial') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.financial*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Laba Rugi & Neraca
-                            </a>
-                            <a href="{{ route('reports.revenue') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.revenue*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Laporan Pendapatan (Unit Cost)
-                            </a>
-                            @endif
-                            @if($aclSvc::can($aclCurUser, 'reports.regulatory'))
-                            <a href="{{ route('reports.regulatory') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.regulatory*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Regulasi BPOM / SIPNAP
-                            </a>
-                            <a href="{{ route('reports.ageing') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.ageing*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Jatuh Tempo 30/60/90 Hari
-                            </a>
-                            @endif
-                            @if($aclSvc::can($aclCurUser, 'audit.view') && $aclMenuPref === 'full')
-                            <a href="{{ route('audit.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('audit.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Audit Trail & Log
+                                Laba Rugi &amp; Neraca
                             </a>
                             @endif
                         </div>
@@ -667,6 +731,8 @@
                     <a href="{{ route('products.index') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Katalog Obat</a>
                     <a href="{{ route('inventory.batches') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Batch & Expired</a>
                     <a href="{{ route('purchasing.orders') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Surat Pesanan (PO)</a>
+                    <a href="{{ route('accounting.expenses') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Pengeluaran Operasional</a>
+                    <a href="{{ route('reports.daily') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Laporan Harian &amp; Bulanan</a>
                     <a href="{{ route('reports.sales') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Laporan Penjualan</a>
                 </nav>
             </div>
@@ -843,6 +909,285 @@
     @include('partials.layout.command-palette')
     @include('partials.layout.shortcut-modal')
     @include('partials.layout.tutorial-modal')
+
+    <script>
+        (function () {
+            let activeDropdown = null;
+            let activeCleanup = null;
+
+            function closeActiveDropdown() {
+                if (activeDropdown) {
+                    activeDropdown.remove();
+                    activeDropdown = null;
+                }
+                if (activeCleanup) {
+                    activeCleanup();
+                    activeCleanup = null;
+                }
+            }
+
+            function shouldEnhance(select) {
+                if (!select || select.dataset.ssEnhanced === '1') return false;
+                if (select.hasAttribute('data-no-search') || select.multiple) return false;
+                if (select.id === 'top_branch_id') return false;
+                return select.hasAttribute('data-searchable') || select.options.length > 8;
+            }
+
+            function enhanceSelect(select) {
+                if (!shouldEnhance(select)) return;
+                select.dataset.ssEnhanced = '1';
+
+                const wrap = document.createElement('div');
+                wrap.className = 'ss-wrap';
+
+                select.parentNode.insertBefore(wrap, select);
+                wrap.appendChild(select);
+                select.classList.add('ss-native-hidden');
+                select.tabIndex = -1;
+
+                const trigger = document.createElement('button');
+                trigger.type = 'button';
+                trigger.className = 'ss-trigger';
+
+                const textSpan = document.createElement('span');
+                textSpan.className = 'ss-trigger-text';
+
+                const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                chevron.setAttribute('viewBox', '0 0 20 20');
+                chevron.setAttribute('fill', 'currentColor');
+                chevron.setAttribute('style', 'width:14px;height:14px;flex-shrink:0;color:#64748b;');
+                chevron.innerHTML = '<path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />';
+
+                trigger.appendChild(textSpan);
+                trigger.appendChild(chevron);
+                wrap.appendChild(trigger);
+
+                let cachedOpts = null;
+                function getCachedOpts() {
+                    if (cachedOpts) return cachedOpts;
+                    const arr = [];
+                    const raw = select.options;
+                    for (let i = 0; i < raw.length; i++) {
+                        const o = raw[i];
+                        const txt = (o.textContent || '').trim();
+                        arr.push({ value: o.value, text: txt, lower: txt.toLowerCase(), disabled: o.disabled });
+                    }
+                    cachedOpts = arr;
+                    return arr;
+                }
+
+                function syncLabel() {
+                    const opt = select.options[select.selectedIndex];
+                    if (opt && opt.value !== '') {
+                        textSpan.textContent = opt.textContent.trim();
+                        textSpan.classList.remove('ss-trigger-placeholder');
+                    } else if (opt) {
+                        textSpan.textContent = opt.textContent.trim();
+                        textSpan.classList.add('ss-trigger-placeholder');
+                    } else {
+                        textSpan.textContent = '-- Pilih --';
+                        textSpan.classList.add('ss-trigger-placeholder');
+                    }
+                }
+
+                syncLabel();
+                select.addEventListener('change', syncLabel);
+
+                // Sync if Alpine/JS updates options or value asynchronously
+                const optObserver = new MutationObserver(() => {
+                    cachedOpts = null;
+                    requestAnimationFrame(syncLabel);
+                });
+                optObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['value'] });
+
+                trigger.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    if (activeDropdown && activeDropdown.dataset.ownerId === (select.dataset.ssId || '')) {
+                        closeActiveDropdown();
+                        return;
+                    }
+                    closeActiveDropdown();
+
+                    const uid = select.dataset.ssId || ('ss_' + Math.random().toString(36).slice(2));
+                    select.dataset.ssId = uid;
+
+                    const dropdown = document.createElement('div');
+                    dropdown.className = 'ss-dropdown';
+                    dropdown.dataset.ownerId = uid;
+
+                    const searchBox = document.createElement('div');
+                    searchBox.className = 'ss-search-box';
+
+                    const searchInput = document.createElement('input');
+                    searchInput.type = 'text';
+                    searchInput.className = 'ss-search-input';
+                    searchInput.placeholder = 'Ketik nama produk / kata kunci...';
+                    searchBox.appendChild(searchInput);
+
+                    const listEl = document.createElement('div');
+                    listEl.className = 'ss-list';
+
+                    dropdown.appendChild(searchBox);
+                    dropdown.appendChild(listEl);
+                    document.body.appendChild(dropdown);
+                    activeDropdown = dropdown;
+
+                    function positionDropdown() {
+                        const rect = trigger.getBoundingClientRect();
+                        const width = Math.max(rect.width, 280);
+                        const spaceBelow = window.innerHeight - rect.bottom;
+                        const maxH = 295;
+                        dropdown.style.width = Math.min(width, window.innerWidth - 16) + 'px';
+                        dropdown.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + 'px';
+                        if (spaceBelow < maxH && rect.top > maxH) {
+                            dropdown.style.top = 'auto';
+                            dropdown.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
+                        } else {
+                            dropdown.style.bottom = 'auto';
+                            dropdown.style.top = (rect.bottom + 4) + 'px';
+                        }
+                    }
+
+                    positionDropdown();
+
+                    let highlightIdx = -1;
+                    let renderedItems = [];
+
+                    function renderList(query) {
+                        const tokens = (query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+                        const opts = getCachedOpts();
+                        const matches = [];
+
+                        for (let i = 0; i < opts.length; i++) {
+                            const o = opts[i];
+                            let ok = true;
+                            for (let t = 0; t < tokens.length; t++) {
+                                if (!o.lower.includes(tokens[t])) { ok = false; break; }
+                            }
+                            if (ok) {
+                                matches.push({ value: o.value, text: o.text, selected: o.value === select.value, disabled: o.disabled });
+                                if (matches.length >= 60) break;
+                            }
+                        }
+
+                        listEl.innerHTML = '';
+                        renderedItems = [];
+                        highlightIdx = -1;
+
+                        if (matches.length === 0) {
+                            const empty = document.createElement('div');
+                            empty.className = 'ss-empty';
+                            empty.textContent = 'Tidak ditemukan hasil untuk "' + query + '"';
+                            listEl.appendChild(empty);
+                            return;
+                        }
+
+                        matches.forEach((m, idx) => {
+                            const item = document.createElement('div');
+                            item.className = 'ss-item' + (m.selected ? ' is-selected' : '');
+                            item.textContent = m.text;
+                            if (!m.disabled) {
+                                item.addEventListener('click', function () {
+                                    select.value = m.value;
+                                    select.dispatchEvent(new Event('input', { bubbles: true }));
+                                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                                    syncLabel();
+                                    closeActiveDropdown();
+                                    trigger.focus();
+                                });
+                            } else {
+                                item.style.opacity = '0.5';
+                                item.style.cursor = 'not-allowed';
+                            }
+                            listEl.appendChild(item);
+                            renderedItems.push({ el: item, data: m });
+                        });
+                    }
+
+                    renderList('');
+                    searchInput.focus();
+
+                    searchInput.addEventListener('input', function () {
+                        renderList(this.value);
+                    });
+
+                    searchInput.addEventListener('keydown', function (ev) {
+                        if (ev.key === 'Escape') {
+                            ev.preventDefault();
+                            closeActiveDropdown();
+                            trigger.focus();
+                        } else if (ev.key === 'ArrowDown') {
+                            ev.preventDefault();
+                            if (renderedItems.length > 0) {
+                                highlightIdx = Math.min(renderedItems.length - 1, highlightIdx + 1);
+                                renderedItems.forEach((r, i) => r.el.classList.toggle('is-highlighted', i === highlightIdx));
+                                renderedItems[highlightIdx].el.scrollIntoView({ block: 'nearest' });
+                            }
+                        } else if (ev.key === 'ArrowUp') {
+                            ev.preventDefault();
+                            if (renderedItems.length > 0) {
+                                highlightIdx = Math.max(0, highlightIdx - 1);
+                                renderedItems.forEach((r, i) => r.el.classList.toggle('is-highlighted', i === highlightIdx));
+                                renderedItems[highlightIdx].el.scrollIntoView({ block: 'nearest' });
+                            }
+                        } else if (ev.key === 'Enter') {
+                            ev.preventDefault();
+                            const target = highlightIdx >= 0 ? renderedItems[highlightIdx] : renderedItems[0];
+                            if (target && !target.data.disabled) {
+                                target.el.click();
+                            }
+                        }
+                    });
+
+                    const onDocClick = (ev) => {
+                        if (!dropdown.contains(ev.target) && !trigger.contains(ev.target)) {
+                            closeActiveDropdown();
+                        }
+                    };
+                    const onScrollOrResize = (ev) => {
+                        if (ev.type === 'scroll' && dropdown.contains(ev.target)) return;
+                        positionDropdown();
+                    };
+
+                    document.addEventListener('click', onDocClick);
+                    window.addEventListener('resize', onScrollOrResize);
+                    window.addEventListener('scroll', onScrollOrResize, true);
+
+                    activeCleanup = function () {
+                        document.removeEventListener('click', onDocClick);
+                        window.removeEventListener('resize', onScrollOrResize);
+                        window.removeEventListener('scroll', onScrollOrResize, true);
+                    };
+                });
+            }
+
+            function scanAndEnhance(root) {
+                if (!root || !root.querySelectorAll) return;
+                root.querySelectorAll('select').forEach(enhanceSelect);
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                scanAndEnhance(document);
+                const observer = new MutationObserver(function (mutations) {
+                    for (let i = 0; i < mutations.length; i++) {
+                        const m = mutations[i];
+                        if (m.type === 'childList') {
+                            if (m.target && m.target.tagName === 'SELECT') {
+                                enhanceSelect(m.target);
+                            }
+                            m.addedNodes.forEach(function (node) {
+                                if (node.nodeType === 1) {
+                                    if (node.tagName === 'SELECT') enhanceSelect(node);
+                                    else scanAndEnhance(node);
+                                }
+                            });
+                        }
+                    }
+                });
+                observer.observe(document.body, { childList: true, subtree: true });
+            });
+        })();
+    </script>
 
 </body>
 </html>
