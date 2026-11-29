@@ -148,52 +148,87 @@
         </div>
     @endif
 
-    <!-- Rincian Aliran Kas Masuk & Keluar -->
+    <!-- Rincian Aliran Kas Masuk & Keluar (Format Buku Kas: Tgl | Bukti | Keterangan | Debet | Kredit | Saldo) -->
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
         <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-            <h2 class="text-xs font-bold text-slate-900 uppercase tracking-wide">Rincian Aliran Kas Operasional (Maks. 60 Transaksi Terbaru)</h2>
-            <span class="text-[11px] text-slate-500">{{ $cashEntries->count() }} aktivitas</span>
+            <h2 class="text-xs font-bold text-slate-900 uppercase tracking-wide">Buku Kas Operasional (KM = Kas Masuk, KK = Kas Keluar)</h2>
+            <span class="text-[11px] text-slate-500">{{ $cashEntries->count() }} transaksi</span>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] uppercase">
                     <tr>
-                        <th class="px-4 py-2.5">Waktu</th>
-                        <th class="px-4 py-2.5">Jenis</th>
+                        <th class="px-4 py-2.5">Tgl</th>
+                        <th class="px-4 py-2.5">Bukti</th>
                         <th class="px-4 py-2.5">Keterangan</th>
-                        <th class="px-4 py-2.5">Petugas</th>
-                        <th class="px-4 py-2.5 text-right">Nominal</th>
+                        <th class="px-4 py-2.5 text-right">Debet (Masuk)</th>
+                        <th class="px-4 py-2.5 text-right">Kredit (Keluar)</th>
+                        <th class="px-4 py-2.5 text-right">Saldo</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
+                    <tr class="bg-slate-50/75 font-semibold text-slate-700">
+                        <td class="px-4 py-2.5 font-mono text-[11px]">KET</td>
+                        <td class="px-4 py-2.5 font-mono text-[11px]">-</td>
+                        <td class="px-4 py-2.5">SALDO PER {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }}</td>
+                        <td class="px-4 py-2.5 text-right font-mono">-</td>
+                        <td class="px-4 py-2.5 text-right font-mono">-</td>
+                        <td class="px-4 py-2.5 text-right font-mono font-bold text-slate-900">Rp {{ number_format($openingBalance, 0, ',', '.') }}</td>
+                    </tr>
                     @forelse($cashEntries as $row)
                         <tr class="hover:bg-slate-50">
                             <td class="px-4 py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">{{ $row['time'] }}</td>
                             <td class="px-4 py-2.5 whitespace-nowrap">
-                                @if($row['direction'] === 'in')
-                                    <span class="px-2 py-0.5 rounded font-bold text-[10px] {{ $row['is_cash'] ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800' }}">
-                                        {{ $row['badge'] }}
-                                    </span>
-                                @else
-                                    <span class="px-2 py-0.5 rounded font-bold text-[10px] bg-rose-100 text-rose-800">
-                                        {{ $row['badge'] }}
-                                    </span>
+                                <span class="px-2 py-0.5 rounded font-mono font-bold text-[10px] {{ $row['direction'] === 'in' ? ($row['is_cash'] ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800') : 'bg-rose-100 text-rose-800' }}">
+                                    {{ $row['bukti'] }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-2.5 text-slate-800 font-medium">
+                                {{ $row['description'] }}
+                                @if(($row['staff'] ?? '-') !== '-')
+                                    <span class="text-[11px] text-slate-400">({{ $row['staff'] }})</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-2.5 text-slate-800 font-medium">{{ $row['description'] }}</td>
-                            <td class="px-4 py-2.5 text-slate-600">{{ $row['staff'] }}</td>
-                            <td class="px-4 py-2.5 text-right font-mono font-bold whitespace-nowrap {{ $row['direction'] === 'in' ? ($row['is_cash'] ? 'text-emerald-600' : 'text-sky-600') : 'text-rose-600' }}">
-                                {{ $row['direction'] === 'in' ? '+' : '-' }} Rp {{ number_format($row['amount'], 0, ',', '.') }}
+                            <td class="px-4 py-2.5 text-right font-mono font-semibold text-emerald-600 whitespace-nowrap">
+                                {{ $row['debet'] > 0 ? 'Rp ' . number_format($row['debet'], 0, ',', '.') : '-' }}
+                            </td>
+                            <td class="px-4 py-2.5 text-right font-mono font-semibold text-rose-600 whitespace-nowrap">
+                                {{ $row['kredit'] > 0 ? 'Rp ' . number_format($row['kredit'], 0, ',', '.') : '-' }}
+                            </td>
+                            <td class="px-4 py-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                Rp {{ number_format($row['saldo'], 0, ',', '.') }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-4 py-8 text-center text-slate-400">
+                            <td colspan="6" class="px-4 py-8 text-center text-slate-400">
                                 Belum ada transaksi kas pada tanggal ini.
                             </td>
                         </tr>
                     @endforelse
                 </tbody>
+                <tfoot class="bg-slate-50 border-t-2 border-slate-200 text-xs font-semibold">
+                    <tr>
+                        <td colspan="3" class="px-4 py-2 text-right text-slate-600">Pendapatan (Total Masuk)</td>
+                        <td class="px-4 py-2 text-right font-mono text-emerald-700">Rp {{ number_format($totalInflow, 0, ',', '.') }}</td>
+                        <td class="px-4 py-2"></td>
+                        <td class="px-4 py-2"></td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="px-4 py-2 text-right text-slate-600">Pengeluaran (Total Keluar)</td>
+                        <td class="px-4 py-2"></td>
+                        <td class="px-4 py-2 text-right font-mono text-rose-700">Rp {{ number_format($totalOutflow, 0, ',', '.') }}</td>
+                        <td class="px-4 py-2"></td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="px-4 py-2 text-right text-slate-600">Non-Tunai (QRIS / Bank)</td>
+                        <td colspan="3" class="px-4 py-2 text-right font-mono text-sky-700">Rp {{ number_format($totalNonCashIn, 0, ',', '.') }}</td>
+                    </tr>
+                    <tr class="bg-slate-900 text-white">
+                        <td colspan="3" class="px-4 py-2.5 text-right uppercase">Saldo Akhir Kas Aktual</td>
+                        <td colspan="3" class="px-4 py-2.5 text-right font-mono font-bold text-emerald-400">Rp {{ number_format($endingBalance, 0, ',', '.') }}</td>
+                    </tr>
+                </tfoot>
             </table>
         </div>
     </div>

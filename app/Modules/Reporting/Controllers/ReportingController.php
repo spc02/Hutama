@@ -830,6 +830,42 @@ class ReportingController extends Controller
         $startAt = "{$startDate} 00:00:00";
         $endAt = "{$endDate} 23:59:59";
 
+        // 0. Hitung Saldo Awal sebelum $startDate
+        $priorCashSales = (float) Sale::where('branch_id', $branchId)
+            ->where('status', 'completed')
+            ->where('payment_method', '!=', 'credit')
+            ->where('sale_date', '<', $startAt)
+            ->sum('grand_total');
+        $priorReceivables = (float) SaleReceivablePayment::where('branch_id', $branchId)
+            ->where('payment_date', '<', $startDate)
+            ->sum('amount');
+        $priorCashPurchases = (float) PurchaseInvoice::where('branch_id', $branchId)
+            ->where('payment_type', 'tunai')
+            ->where('invoice_date', '<', $startDate)
+            ->sum('grand_total');
+        $priorSupplierPayments = (float) SupplierPayment::where('branch_id', $branchId)
+            ->where('payment_date', '<', $startDate)
+            ->sum('amount');
+        $priorCashReturns = (float) SaleReturn::where('branch_id', $branchId)
+            ->where('refund_method', 'cash')
+            ->where('return_date', '<', $startDate)
+            ->sum('total_amount');
+
+        $expenseAccountIds = ChartOfAccount::where('category', 'expense')
+            ->where('code', '!=', '5-1001')
+            ->where('code', 'not like', '5-%')
+            ->pluck('id')
+            ->all();
+
+        $priorExpenses = empty($expenseAccountIds)
+            ? 0.0
+            : (float) JournalEntryLine::whereIn('chart_of_account_id', $expenseAccountIds)
+                ->where('debit', '>', 0)
+                ->whereHas('entry', fn ($q) => $q->where('branch_id', $branchId)->where('entry_date', '<', $startDate))
+                ->sum('debit');
+
+        $openingBalance = ($priorCashSales + $priorReceivables) - ($priorExpenses + $priorCashPurchases + $priorSupplierPayments + $priorCashReturns);
+
         // 1. Uang Masuk: Penjualan Tunai & Non-Tunai
         $salesBase = Sale::where('branch_id', $branchId)
             ->where('status', 'completed')
@@ -846,12 +882,6 @@ class ReportingController extends Controller
         $nonCashReceivableTotal = (float) (clone $receivablesBase)->where('payment_method', '!=', 'cash')->sum('amount');
 
         // 3. Uang Keluar: Biaya Operasional (akun beban 6-xxxx cabang aktif)
-        $expenseAccountIds = ChartOfAccount::where('category', 'expense')
-            ->where('code', '!=', '5-1001')
-            ->where('code', 'not like', '5-%')
-            ->pluck('id')
-            ->all();
-
         $expenseQuery = empty($expenseAccountIds)
             ? null
             : JournalEntryLine::with(['entry.user', 'account'])
@@ -1032,12 +1062,29 @@ class ReportingController extends Controller
                 ]);
             });
 
-        $cashEntries = $entries->sortByDesc('sort_key')->take($rowLimit)->values();
+        $cashEntries = $entries->sortBy('sort_key')->take($rowLimit)->values();
+        $runningBalance = $openingBalance;
+        $cashEntries = $cashEntries->map(function (array $row) use (&$runningBalance): array {
+            $debet = $row['direction'] === 'in' ? (float) $row['amount'] : 0.0;
+            $kredit = $row['direction'] === 'out' ? (float) $row['amount'] : 0.0;
+            $runningBalance += ($debet - $kredit);
+            $row['bukti'] = $row['direction'] === 'in'
+                ? ($row['is_cash'] ? 'KM' : 'KM (Non-Tunai)')
+                : 'KK';
+            $row['debet'] = $debet;
+            $row['kredit'] = $kredit;
+            $row['saldo'] = $runningBalance;
+
+            return $row;
+        });
+        $endingBalance = $openingBalance + $netCashFlow;
 
         return compact(
             'activeBranch',
             'startDate',
             'endDate',
+            'openingBalance',
+            'endingBalance',
             'totalCashIn',
             'totalNonCashIn',
             'totalInflow',
