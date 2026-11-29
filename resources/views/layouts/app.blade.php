@@ -400,9 +400,6 @@
                             <a href="{{ route('shifts.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('shifts.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Shift Kasir & Tutup Buku
                             </a>
-                            <a href="{{ route('sales.cash_flow') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.cash_flow') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Arus Kas Kasir
-                            </a>
                             <a href="{{ route('sales.returns') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.returns*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Retur Penjualan Pasien
                             </a>
@@ -644,6 +641,9 @@
                             @if($aclSvc::can($aclCurUser, 'reports.sales'))
                             <a href="{{ route('reports.daily') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.daily*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Laporan Harian &amp; Bulanan
+                            </a>
+                            <a href="{{ route('reports.cash_flow') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.cash_flow*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Laporan Arus Kas
                             </a>
                             <a href="{{ route('reports.sales') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.sales*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Laporan Penjualan

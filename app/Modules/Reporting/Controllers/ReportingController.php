@@ -9,12 +9,16 @@ use App\Modules\Accounting\Models\ChartOfAccount;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\Supplier;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Product\Models\Product;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\SupplierPayment;
+use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleItem;
+use App\Modules\Sales\Models\SaleReceivablePayment;
 use App\Modules\Sales\Models\SaleReturn;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -779,6 +783,247 @@ class ReportingController extends Controller
             'receivables',
             'payableSummary',
             'payables'
+        ));
+    }
+
+    public function cashFlow(Request $request): View
+    {
+        $branchId = TenantContext::getBranchId();
+        $activeBranch = Branch::find($branchId);
+
+        $startDate = trim((string) $request->query('start_date', now()->toDateString()));
+        $endDate = trim((string) $request->query('end_date', now()->toDateString()));
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) {
+            $startDate = now()->toDateString();
+        }
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+            $endDate = now()->toDateString();
+        }
+        if ($endDate < $startDate) {
+            $endDate = $startDate;
+        }
+
+        $startAt = "{$startDate} 00:00:00";
+        $endAt = "{$endDate} 23:59:59";
+
+        // 1. Uang Masuk: Penjualan Tunai & Non-Tunai
+        $salesBase = Sale::where('branch_id', $branchId)
+            ->where('status', 'completed')
+            ->whereBetween('sale_date', [$startAt, $endAt]);
+
+        $cashSalesTotal = (float) (clone $salesBase)->where('payment_method', 'cash')->sum('grand_total');
+        $nonCashSalesTotal = (float) (clone $salesBase)->whereIn('payment_method', ['qris', 'debit', 'transfer'])->sum('grand_total');
+
+        // 2. Uang Masuk: Pelunasan Piutang Pelanggan
+        $receivablesBase = SaleReceivablePayment::where('branch_id', $branchId)
+            ->whereBetween('payment_date', [$startDate, $endDate]);
+
+        $cashReceivableTotal = (float) (clone $receivablesBase)->where('payment_method', 'cash')->sum('amount');
+        $nonCashReceivableTotal = (float) (clone $receivablesBase)->where('payment_method', '!=', 'cash')->sum('amount');
+
+        // 3. Uang Keluar: Biaya Operasional (akun beban 6-xxxx cabang aktif)
+        $expenseAccountIds = ChartOfAccount::where('category', 'expense')
+            ->where('code', '!=', '5-1001')
+            ->where('code', 'not like', '5-%')
+            ->pluck('id')
+            ->all();
+
+        $expenseQuery = empty($expenseAccountIds)
+            ? null
+            : JournalEntryLine::with(['entry.user', 'account'])
+                ->whereIn('chart_of_account_id', $expenseAccountIds)
+                ->where('debit', '>', 0)
+                ->whereHas('entry', function ($q) use ($branchId, $startDate, $endDate): void {
+                    $q->where('branch_id', $branchId)
+                        ->whereBetween('entry_date', [$startDate, $endDate]);
+                });
+
+        $expenseTotal = $expenseQuery ? (float) (clone $expenseQuery)->sum('debit') : 0.0;
+
+        // 4. Uang Keluar: Pembelian PBF Tunai & Pembayaran Hutang PBF
+        $cashPurchaseBase = PurchaseInvoice::where('branch_id', $branchId)
+            ->where('payment_type', 'tunai')
+            ->whereBetween('invoice_date', [$startDate, $endDate]);
+        $cashPurchaseTotal = (float) (clone $cashPurchaseBase)->sum('grand_total');
+
+        $supplierPayBase = SupplierPayment::where('branch_id', $branchId)
+            ->whereBetween('payment_date', [$startDate, $endDate]);
+        $supplierPayTotal = (float) (clone $supplierPayBase)->sum('amount');
+
+        $pbfOutTotal = $cashPurchaseTotal + $supplierPayTotal;
+
+        // 5. Uang Keluar: Retur Penjualan Tunai
+        $cashReturnQuery = SaleReturn::where('branch_id', $branchId)
+            ->where('refund_method', 'cash')
+            ->whereBetween('return_date', [$startDate, $endDate]);
+        $cashReturnTotal = (float) (clone $cashReturnQuery)->sum('total_amount');
+
+        $totalCashIn = $cashSalesTotal + $cashReceivableTotal;
+        $totalNonCashIn = $nonCashSalesTotal + $nonCashReceivableTotal;
+        $totalInflow = $totalCashIn + $totalNonCashIn;
+        $totalOutflow = $expenseTotal + $pbfOutTotal + $cashReturnTotal;
+        $netCashFlow = $totalInflow - $totalOutflow;
+
+        // 6. Rekap Shift Kasir di periode ini
+        $shifts = CashierShift::with('cashier:id,name')
+            ->where('branch_id', $branchId)
+            ->whereBetween('started_at', [$startAt, $endAt])
+            ->latest('started_at')
+            ->limit(20)
+            ->get();
+
+        // 7. Gabungan rincian aliran kas operasional (maks. 60 terbaru)
+        $entries = collect();
+
+        (clone $salesBase)
+            ->where('payment_method', '!=', 'credit')
+            ->with('cashier:id,name')
+            ->latest('sale_date')
+            ->limit(30)
+            ->get(['id', 'invoice_number', 'sale_date', 'payment_method', 'grand_total', 'user_id'])
+            ->each(function (Sale $s) use ($entries): void {
+                $isCash = $s->payment_method === 'cash';
+                $entries->push([
+                    'time' => $s->sale_date->format('d/m H:i'),
+                    'sort_key' => $s->sale_date->timestamp,
+                    'direction' => 'in',
+                    'is_cash' => $isCash,
+                    'badge' => $isCash ? 'MASUK • Tunai' : 'MASUK • '.strtoupper((string) $s->payment_method),
+                    'description' => 'Penjualan '.$s->invoice_number,
+                    'staff' => $s->cashier->name ?? '-',
+                    'amount' => (float) $s->grand_total,
+                ]);
+            });
+
+        (clone $receivablesBase)
+            ->with(['sale:id,invoice_number', 'user:id,name'])
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->each(function (SaleReceivablePayment $p) use ($entries): void {
+                $isCash = $p->payment_method === 'cash';
+                $sale = $p->sale;
+                $inv = $sale instanceof Sale ? $sale->invoice_number : '-';
+                $entries->push([
+                    'time' => $p->created_at ? $p->created_at->format('d/m H:i') : '-',
+                    'sort_key' => $p->created_at ? $p->created_at->timestamp : 0,
+                    'direction' => 'in',
+                    'is_cash' => $isCash,
+                    'badge' => $isCash ? 'MASUK • Piutang Tunai' : 'MASUK • Piutang '.strtoupper((string) $p->payment_method),
+                    'description' => 'Pelunasan Piutang '.$inv,
+                    'staff' => $p->user->name ?? '-',
+                    'amount' => (float) $p->amount,
+                ]);
+            });
+
+        if ($expenseQuery) {
+            (clone $expenseQuery)
+                ->latest('id')
+                ->limit(25)
+                ->get()
+                ->each(function (JournalEntryLine $line) use ($entries): void {
+                    $entry = $line->entry;
+                    $account = $line->account;
+                    $accName = $account instanceof ChartOfAccount ? $account->name : 'Biaya Operasional';
+                    $entryDesc = $entry instanceof JournalEntry ? $entry->description : $accName;
+                    $desc = trim((string) ($line->memo ?: $entryDesc));
+                    $entryUser = $entry instanceof JournalEntry ? $entry->user : null;
+                    $staffName = $entryUser instanceof User ? $entryUser->name : '-';
+                    $entries->push([
+                        'time' => ($entry instanceof JournalEntry && $entry->created_at) ? $entry->created_at->format('d/m H:i') : '-',
+                        'sort_key' => ($entry instanceof JournalEntry && $entry->created_at) ? $entry->created_at->timestamp : 0,
+                        'direction' => 'out',
+                        'is_cash' => true,
+                        'badge' => 'KELUAR • Biaya',
+                        'description' => $accName.' — '.$desc,
+                        'staff' => $staffName,
+                        'amount' => (float) $line->debit,
+                    ]);
+                });
+        }
+
+        (clone $cashPurchaseBase)
+            ->with(['supplier:id,name', 'user:id,name'])
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->each(function (PurchaseInvoice $inv) use ($entries): void {
+                $sup = $inv->supplier;
+                $supName = $sup instanceof Supplier ? $sup->name : 'PBF';
+                $u = $inv->user;
+                $staffName = $u instanceof User ? $u->name : '-';
+                $entries->push([
+                    'time' => $inv->created_at ? $inv->created_at->format('d/m H:i') : '-',
+                    'sort_key' => $inv->created_at ? $inv->created_at->timestamp : 0,
+                    'direction' => 'out',
+                    'is_cash' => true,
+                    'badge' => 'KELUAR • Belanja Tunai',
+                    'description' => 'Faktur Tunai '.$inv->supplier_invoice_number.' ('.$supName.')',
+                    'staff' => $staffName,
+                    'amount' => (float) $inv->grand_total,
+                ]);
+            });
+
+        (clone $supplierPayBase)
+            ->with(['supplier:id,name', 'user:id,name'])
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->each(function (SupplierPayment $sp) use ($entries): void {
+                $sup = $sp->supplier;
+                $supName = $sup instanceof Supplier ? $sup->name : 'PBF';
+                $u = $sp->user;
+                $staffName = $u instanceof User ? $u->name : '-';
+                $entries->push([
+                    'time' => $sp->created_at ? $sp->created_at->format('d/m H:i') : '-',
+                    'sort_key' => $sp->created_at ? $sp->created_at->timestamp : 0,
+                    'direction' => 'out',
+                    'is_cash' => $sp->payment_method === 'cash',
+                    'badge' => 'KELUAR • Bayar PBF',
+                    'description' => 'Pelunasan Hutang '.$sp->payment_number.' ('.$supName.')',
+                    'staff' => $staffName,
+                    'amount' => (float) $sp->amount,
+                ]);
+            });
+
+        (clone $cashReturnQuery)
+            ->with(['cashier:id,name'])
+            ->latest('id')
+            ->limit(15)
+            ->get()
+            ->each(function (SaleReturn $ret) use ($entries): void {
+                $entries->push([
+                    'time' => $ret->created_at ? $ret->created_at->format('d/m H:i') : '-',
+                    'sort_key' => $ret->created_at ? $ret->created_at->timestamp : 0,
+                    'direction' => 'out',
+                    'is_cash' => true,
+                    'badge' => 'KELUAR • Retur Tunai',
+                    'description' => 'Retur '.$ret->return_number.' ('.$ret->reason.')',
+                    'staff' => $ret->cashier->name ?? '-',
+                    'amount' => (float) $ret->total_amount,
+                ]);
+            });
+
+        $cashEntries = $entries->sortByDesc('sort_key')->take(60)->values();
+
+        return view('modules.reporting.cash_flow', compact(
+            'activeBranch',
+            'startDate',
+            'endDate',
+            'totalCashIn',
+            'totalNonCashIn',
+            'totalInflow',
+            'totalOutflow',
+            'netCashFlow',
+            'cashSalesTotal',
+            'cashReceivableTotal',
+            'nonCashSalesTotal',
+            'nonCashReceivableTotal',
+            'expenseTotal',
+            'pbfOutTotal',
+            'cashReturnTotal',
+            'shifts',
+            'cashEntries'
         ));
     }
 }

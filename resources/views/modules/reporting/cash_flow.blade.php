@@ -1,29 +1,29 @@
 @extends('layouts.app')
 
-@section('title', 'Arus Kas Kasir')
+@section('title', 'Laporan Arus Kas Operasional')
 
 @section('content')
 <div class="space-y-4">
     <!-- Header & Quick Date Filter -->
     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
-            <h1 class="text-lg font-bold text-slate-900">Arus Kas Kasir</h1>
+            <h1 class="text-lg font-bold text-slate-900">Laporan Arus Kas Operasional</h1>
             <p class="text-xs text-slate-500">
-                Ringkasan uang masuk, uang non-tunai, dan kas keluar harian di
+                Ringkasan seluruh uang masuk &amp; uang keluar (penjualan, piutang, biaya operasional, dan pembayaran PBF) di
                 <strong class="text-slate-700">{{ $activeBranch?->name ?? 'Cabang Aktif' }}</strong>.
             </p>
         </div>
 
-        <form method="GET" action="{{ route('sales.cash_flow') }}" class="flex flex-wrap items-center gap-2 text-xs">
-            <a href="{{ route('sales.cash_flow', ['start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}"
+        <form method="GET" action="{{ route('reports.cash_flow') }}" class="flex flex-wrap items-center gap-2 text-xs">
+            <a href="{{ route('reports.cash_flow', ['start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}"
                 class="px-2.5 py-1.5 rounded border {{ $startDate === now()->toDateString() && $endDate === now()->toDateString() ? 'bg-slate-900 text-white border-slate-900 font-semibold' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50' }}">
                 Hari Ini
             </a>
-            <a href="{{ route('sales.cash_flow', ['start_date' => now()->subDay()->toDateString(), 'end_date' => now()->subDay()->toDateString()]) }}"
+            <a href="{{ route('reports.cash_flow', ['start_date' => now()->subDay()->toDateString(), 'end_date' => now()->subDay()->toDateString()]) }}"
                 class="px-2.5 py-1.5 rounded border {{ $startDate === now()->subDay()->toDateString() && $endDate === now()->subDay()->toDateString() ? 'bg-slate-900 text-white border-slate-900 font-semibold' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50' }}">
                 Kemarin
             </a>
-            <a href="{{ route('sales.cash_flow', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => now()->toDateString()]) }}"
+            <a href="{{ route('reports.cash_flow', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => now()->toDateString()]) }}"
                 class="px-2.5 py-1.5 rounded border {{ $startDate === now()->startOfMonth()->toDateString() && $endDate === now()->toDateString() ? 'bg-slate-900 text-white border-slate-900 font-semibold' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50' }}">
                 Bulan Ini
             </a>
@@ -39,32 +39,29 @@
     <!-- 4 Kartu Ringkasan Utama -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-            <div class="text-[11px] font-semibold uppercase text-slate-500">Uang Tunai Masuk (Laci)</div>
+            <div class="text-[11px] font-semibold uppercase text-slate-500">Total Uang Masuk</div>
             <div class="text-xl font-bold font-mono text-emerald-600 mt-1">
-                + Rp {{ number_format($totalCashIn, 0, ',', '.') }}
+                + Rp {{ number_format($totalInflow, 0, ',', '.') }}
             </div>
             <div class="text-[11px] text-slate-400 mt-1 font-mono">
-                Jual Tunai: Rp {{ number_format($cashSalesTotal, 0, ',', '.') }}
-                @if($cashReceivableTotal > 0)
-                    &bull; Piutang: Rp {{ number_format($cashReceivableTotal, 0, ',', '.') }}
-                @endif
+                Tunai: Rp {{ number_format($totalCashIn, 0, ',', '.') }} &bull; Non-Tunai: Rp {{ number_format($totalNonCashIn, 0, ',', '.') }}
             </div>
         </div>
 
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-            <div class="text-[11px] font-semibold uppercase text-slate-500">Non-Tunai (QRIS / Bank)</div>
-            <div class="text-xl font-bold font-mono text-sky-600 mt-1">
-                Rp {{ number_format($totalNonCashIn, 0, ',', '.') }}
+            <div class="text-[11px] font-semibold uppercase text-slate-500">Belanja &amp; Bayar Hutang PBF</div>
+            <div class="text-xl font-bold font-mono text-amber-700 mt-1">
+                - Rp {{ number_format($pbfOutTotal, 0, ',', '.') }}
             </div>
             <div class="text-[11px] text-slate-400 mt-1">
-                Masuk rekening, tidak di laci kasir
+                Faktur tunai &amp; pelunasan hutang supplier
             </div>
         </div>
 
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-            <div class="text-[11px] font-semibold uppercase text-slate-500">Kas Keluar (Biaya &amp; Retur)</div>
+            <div class="text-[11px] font-semibold uppercase text-slate-500">Biaya Operasional &amp; Retur</div>
             <div class="text-xl font-bold font-mono text-rose-600 mt-1">
-                - Rp {{ number_format($totalCashOut, 0, ',', '.') }}
+                - Rp {{ number_format($expenseTotal + $cashReturnTotal, 0, ',', '.') }}
             </div>
             <div class="text-[11px] text-slate-400 mt-1 font-mono">
                 Biaya: Rp {{ number_format($expenseTotal, 0, ',', '.') }}
@@ -75,12 +72,12 @@
         </div>
 
         <div class="bg-slate-900 rounded-xl border border-slate-800 p-4 text-white shadow-2xs">
-            <div class="text-[11px] font-semibold uppercase text-slate-300">Selisih Bersih Tunai (Masuk - Keluar)</div>
-            <div class="text-xl font-bold font-mono mt-1 {{ $netCashDrawer >= 0 ? 'text-emerald-400' : 'text-rose-400' }}">
-                Rp {{ number_format($netCashDrawer, 0, ',', '.') }}
+            <div class="text-[11px] font-semibold uppercase text-slate-300">Arus Kas Bersih (Masuk - Keluar)</div>
+            <div class="text-xl font-bold font-mono mt-1 {{ $netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400' }}">
+                {{ $netCashFlow >= 0 ? '+' : '-' }} Rp {{ number_format(abs($netCashFlow), 0, ',', '.') }}
             </div>
-            <div class="text-[11px] text-slate-400 mt-1">
-                Belum termasuk modal awal laci
+            <div class="text-[11px] text-slate-400 mt-1 font-mono">
+                Total Keluar: Rp {{ number_format($totalOutflow, 0, ',', '.') }}
             </div>
         </div>
     </div>
@@ -150,7 +147,7 @@
     <!-- Rincian Aliran Kas Masuk & Keluar -->
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
         <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-            <h2 class="text-xs font-bold text-slate-900 uppercase tracking-wide">Rincian Aliran Kas Terbaru (Maks. 50 Transaksi)</h2>
+            <h2 class="text-xs font-bold text-slate-900 uppercase tracking-wide">Rincian Aliran Kas Operasional (Maks. 60 Transaksi Terbaru)</h2>
             <span class="text-[11px] text-slate-500">{{ $cashEntries->count() }} aktivitas</span>
         </div>
         <div class="overflow-x-auto">

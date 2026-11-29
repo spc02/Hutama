@@ -148,7 +148,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/sales/returns', [SalesController::class, 'storeReturn'])->name('sales.returns.store');
     });
     Route::middleware('perm:sales.shifts')->group(function () {
-        Route::get('/sales/cash-flow', [SalesController::class, 'cashFlow'])->name('sales.cash_flow');
         Route::get('/shifts', [SalesController::class, 'shifts'])->name('shifts.index');
         Route::get('/shifts/open', [SalesController::class, 'showOpenShift'])->name('shifts.open.form');
         Route::post('/shifts/open', [SalesController::class, 'openShift'])->name('shifts.open');
@@ -229,6 +228,7 @@ Route::middleware('auth')->group(function () {
     // 8. Reports & Audit
     Route::get('/reports/daily', [ReportingController::class, 'daily'])->middleware('perm:reports.sales')->name('reports.daily');
     Route::get('/reports/daily/export', [ReportingController::class, 'exportDailyExcel'])->middleware('perm:reports.sales')->name('reports.daily.export');
+    Route::get('/reports/cash-flow', [ReportingController::class, 'cashFlow'])->middleware('perm:reports.sales')->name('reports.cash_flow');
     Route::get('/reports/sales', [ReportingController::class, 'sales'])->middleware('perm:reports.sales')->name('reports.sales');
     Route::get('/reports/sales/export', [ReportingController::class, 'exportSalesExcel'])->middleware('perm:reports.sales')->name('reports.sales.export');
     Route::get('/reports/kpi', [ReportingController::class, 'kpi'])->middleware('perm:reports.kpi')->name('reports.kpi');
