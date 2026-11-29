@@ -19,6 +19,20 @@
 <div x-data="{
         defaultSupplierId: '{{ $firstSupplierId }}',
         poItems: @js($poItemsInit),
+        supplierPriceMap: @js($supplierPriceMap ?? []),
+        getSupplierTier(productId, supplierId) {
+            const prodMap = this.supplierPriceMap[productId] || {};
+            return prodMap[supplierId]?.tier || '';
+        },
+        getSupplierPriceLabel(productId, supplierId) {
+            const prodMap = this.supplierPriceMap[productId] || {};
+            const info = prodMap[supplierId];
+            if (!info) return '';
+            const price = 'Rp ' + this.formatRupiah(info.price);
+            if (info.tier === 'cheapest') return 'Termurah • ' + price;
+            if (info.tier === 'expensive') return 'Termahal • ' + price;
+            return price;
+        },
         applyAllSupplier() {
             if (!this.defaultSupplierId) return;
             this.poItems.forEach(item => {
@@ -61,7 +75,11 @@
                 </div>
                 <select name="supplier_id" x-model="defaultSupplierId" class="w-full px-3 py-2 border border-slate-300 rounded-md bg-white">
                     @foreach($suppliers as $s)
-                        <option value="{{ $s->id }}">{{ $s->name }}</option>
+                        <option value="{{ $s->id }}"
+                            :data-price-tier="poItems.length === 1 ? getSupplierTier(poItems[0].product_id, '{{ $s->id }}') : ''"
+                            :data-price-label="poItems.length === 1 ? getSupplierPriceLabel(poItems[0].product_id, '{{ $s->id }}') : ''">
+                            {{ $s->name }}
+                        </option>
                     @endforeach
                 </select>
             </div>
@@ -102,7 +120,11 @@
                                     class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white text-xs">
                                     <option value="">-- Pilih PBF --</option>
                                     @foreach($suppliers as $s)
-                                        <option value="{{ $s->id }}">{{ $s->name }}</option>
+                                        <option value="{{ $s->id }}"
+                                            :data-price-tier="getSupplierTier(item.product_id, '{{ $s->id }}')"
+                                            :data-price-label="getSupplierPriceLabel(item.product_id, '{{ $s->id }}')">
+                                            {{ $s->name }}
+                                        </option>
                                     @endforeach
                                 </select>
                             </td>

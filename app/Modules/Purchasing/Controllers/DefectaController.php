@@ -77,8 +77,96 @@ class DefectaController extends Controller
         }
 
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
+        $supplierPriceMap = $this->buildSupplierPriceMap($defectas->pluck('product_id')->unique()->all());
 
-        return view('modules.purchasing.defecta_to_order', compact('defectas', 'suppliers'));
+        return view('modules.purchasing.defecta_to_order', compact('defectas', 'suppliers', 'supplierPriceMap'));
+    }
+
+    /**
+     * Build per-product supplier price tiers (cheapest, expensive, normal) from invoice and PO history.
+     *
+     * @param  array<int, int>  $productIds
+     * @return array<int, array<int, array{price: float, tier: string}>>
+     */
+    private function buildSupplierPriceMap(array $productIds): array
+    {
+        if (empty($productIds)) {
+            return [];
+        }
+
+        $invoiceItems = PurchaseInvoiceItem::with('invoice:id,supplier_id,invoice_date')
+            ->whereIn('product_id', $productIds)
+            ->whereHas('invoice')
+            ->get()
+            ->groupBy('product_id');
+
+        $orderItems = PurchaseOrderItem::with('order:id,supplier_id,order_date')
+            ->whereIn('product_id', $productIds)
+            ->whereHas('order')
+            ->get()
+            ->groupBy('product_id');
+
+        $result = [];
+
+        foreach ($productIds as $productId) {
+            $latestBySupplier = [];
+
+            foreach ($invoiceItems->get($productId, collect()) as $row) {
+                $supId = $row->invoice?->supplier_id;
+                if (! $supId) {
+                    continue;
+                }
+                $date = $row->invoice->invoice_date?->format('Y-m-d') ?? '';
+                if (! isset($latestBySupplier[$supId]) || $date >= $latestBySupplier[$supId]['date']) {
+                    $latestBySupplier[$supId] = [
+                        'price' => (float) $row->buy_price,
+                        'date' => $date,
+                    ];
+                }
+            }
+
+            foreach ($orderItems->get($productId, collect()) as $row) {
+                $supId = $row->order?->supplier_id;
+                if (! $supId || isset($latestBySupplier[$supId])) {
+                    continue;
+                }
+                $latestBySupplier[$supId] = [
+                    'price' => (float) $row->buy_price,
+                    'date' => $row->order->order_date?->format('Y-m-d') ?? '',
+                ];
+            }
+
+            if (empty($latestBySupplier)) {
+                $result[$productId] = [];
+
+                continue;
+            }
+
+            $prices = array_column($latestBySupplier, 'price');
+            $minPrice = min($prices);
+            $maxPrice = max($prices);
+            $hasSpread = count($prices) >= 2 && $maxPrice > $minPrice;
+
+            $mapped = [];
+            foreach ($latestBySupplier as $supId => $info) {
+                $tier = 'normal';
+                if ($hasSpread) {
+                    if ($info['price'] <= $minPrice) {
+                        $tier = 'cheapest';
+                    } elseif ($info['price'] >= $maxPrice) {
+                        $tier = 'expensive';
+                    }
+                }
+                $mapped[(int) $supId] = [
+                    'price' => $info['price'],
+                    'tier' => $tier,
+                ];
+            }
+
+            $result[(int) $productId] = $mapped;
+        }
+
+        return $result;
     }
 
     public function store(StoreDefectaRequest $request): RedirectResponse

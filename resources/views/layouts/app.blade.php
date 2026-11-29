@@ -970,7 +970,14 @@
                     for (let i = 0; i < raw.length; i++) {
                         const o = raw[i];
                         const txt = (o.textContent || '').trim();
-                        arr.push({ value: o.value, text: txt, lower: txt.toLowerCase(), disabled: o.disabled });
+                        arr.push({
+                            value: o.value,
+                            text: txt,
+                            lower: txt.toLowerCase(),
+                            disabled: o.disabled,
+                            priceTier: o.dataset.priceTier || '',
+                            priceLabel: o.dataset.priceLabel || ''
+                        });
                     }
                     cachedOpts = arr;
                     return arr;
@@ -998,7 +1005,7 @@
                     cachedOpts = null;
                     requestAnimationFrame(syncLabel);
                 });
-                optObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['value'] });
+                optObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'data-price-tier', 'data-price-label'] });
 
                 trigger.addEventListener('click', function (e) {
                     e.stopPropagation();
@@ -1065,7 +1072,14 @@
                                 if (!o.lower.includes(tokens[t])) { ok = false; break; }
                             }
                             if (ok) {
-                                matches.push({ value: o.value, text: o.text, selected: o.value === select.value, disabled: o.disabled });
+                                matches.push({
+                                    value: o.value,
+                                    text: o.text,
+                                    selected: o.value === select.value,
+                                    disabled: o.disabled,
+                                    priceTier: o.priceTier,
+                                    priceLabel: o.priceLabel
+                                });
                                 if (matches.length >= 60) break;
                             }
                         }
@@ -1085,7 +1099,47 @@
                         matches.forEach((m, idx) => {
                             const item = document.createElement('div');
                             item.className = 'ss-item' + (m.selected ? ' is-selected' : '');
-                            item.textContent = m.text;
+                            if (m.priceLabel) {
+                                item.style.display = 'flex';
+                                item.style.alignItems = 'center';
+                                item.style.justifyContent = 'space-between';
+                                item.style.gap = '0.5rem';
+
+                                const nameSpan = document.createElement('span');
+                                nameSpan.textContent = m.text;
+                                item.appendChild(nameSpan);
+
+                                const badge = document.createElement('span');
+                                badge.textContent = m.priceLabel;
+                                badge.style.fontSize = '10px';
+                                badge.style.fontWeight = '700';
+                                badge.style.padding = '2px 6px';
+                                badge.style.borderRadius = '9999px';
+                                badge.style.whiteSpace = 'nowrap';
+
+                                if (m.priceTier === 'cheapest') {
+                                    badge.style.background = '#ecfdf5';
+                                    badge.style.color = '#047857';
+                                    badge.style.border = '1px solid #a7f3d0';
+                                    if (!m.selected) {
+                                        item.style.background = '#f0fdf4';
+                                    }
+                                } else if (m.priceTier === 'expensive') {
+                                    badge.style.background = '#fff1f2';
+                                    badge.style.color = '#be123c';
+                                    badge.style.border = '1px solid #fecdd3';
+                                    if (!m.selected) {
+                                        item.style.background = '#fff1f2';
+                                    }
+                                } else {
+                                    badge.style.background = '#f1f5f9';
+                                    badge.style.color = '#475569';
+                                    badge.style.border = '1px solid #cbd5e1';
+                                }
+                                item.appendChild(badge);
+                            } else {
+                                item.textContent = m.text;
+                            }
                             if (!m.disabled) {
                                 item.addEventListener('click', function () {
                                     select.value = m.value;
