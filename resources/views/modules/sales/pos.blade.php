@@ -57,7 +57,7 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        min-height: 122px;
+        min-height: 96px;
         cursor: pointer;
         user-select: none;
         contain: layout style;
@@ -488,14 +488,6 @@
                         $stock = (float) ($prod->getAttribute('branch_stock') ?? 0);
                         $cardStateClass = $stock <= 0 ? 'is-empty-stock' : ($stock <= 10 ? 'is-low-stock' : '');
                         $stockBadgeClass = $stock <= 0 ? 'pos-stock-empty' : ($stock <= 10 ? 'pos-stock-low' : 'pos-stock-ok');
-                        $drugClass = strtolower((string) ($prod->drug_class ?? 'bebas'));
-                        $drugLabel = match ($drugClass) {
-                            'narkotika' => ['N', 'pos-drug-badge-rx'],
-                            'psikotropika' => ['P', 'pos-drug-badge-rx'],
-                            'keras', 'oot', 'prekursor' => ['K', 'pos-drug-badge-rx'],
-                            'bebas_terbatas' => ['T', 'pos-drug-badge-bt'],
-                            default => ['B', 'pos-drug-badge-otc'],
-                        };
                     @endphp
                     <div class="product-card pos-prod-card {{ $cardStateClass }}"
                         data-id="{{ $prod->id }}"
@@ -507,31 +499,15 @@
                         data-unit="{{ $prod->baseUnit->code ?? 'PCS' }}"
                         data-stock="{{ $stock }}"
                         onclick="addToCart({{ $prod->id }}, @js($prod->name), {{ $prod->sell_price }}, @js($prod->baseUnit->code ?? 'PCS'), {{ $stock }})">
-                        <div>
-                            <div class="flex items-center justify-between gap-1 mb-1.5">
-                                <span class="pos-code-chip px-1.5 py-0.5 rounded text-[9px] font-mono font-bold truncate">
-                                    {{ $prod->code }}
-                                </span>
-                                <div class="flex items-center gap-1 flex-shrink-0">
-                                    <span class="{{ $drugLabel[1] }} px-1.5 py-0.5 rounded-full text-[9px] font-extrabold" title="Golongan: {{ ucfirst(str_replace('_', ' ', $drugClass)) }}">
-                                        {{ $drugLabel[0] }}
-                                    </span>
-                                    <span class="pos-unit-chip px-1.5 py-0.5 rounded text-[9px] font-bold uppercase">
-                                        {{ $prod->baseUnit->code ?? 'PCS' }}
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="font-bold text-slate-800 text-xs leading-snug pos-prod-title">
-                                {{ $prod->name }}
-                            </div>
+                        <div class="font-bold text-slate-800 text-xs leading-snug pos-prod-title">
+                            {{ $prod->name }}
                         </div>
 
                         <div class="mt-2 pt-2 border-t border-slate-100 space-y-1">
-                            <div class="flex items-center justify-between gap-1">
+                            <div>
                                 <span class="pos-stock-label {{ $stockBadgeClass }} px-1.5 py-0.5 rounded-md text-[10px] font-bold">
                                     {{ $stock <= 0 ? 'Stok Habis' : 'Stok: '.number_format($stock, 0, ',', '.').' '.($prod->baseUnit->code ?? 'PCS') }}
                                 </span>
-                                <span class="pos-add-hint px-1.5 py-0.5 rounded text-[10px] font-bold">+ Pilih</span>
                             </div>
                             <div class="pos-price-text font-extrabold text-sm font-mono tracking-tight">
                                 Rp {{ number_format($prod->sell_price, 0, ',', '.') }}
@@ -987,7 +963,6 @@
                 ? 'Stok Habis'
                 : `Stok: ${Number(stockNum).toLocaleString('id-ID', { maximumFractionDigits: 0 })} ${escapeHtml(prod.unit_code || 'PCS')}`;
             const priceText = Number(prod.sell_price || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
-            const badge = getDrugBadgeMeta(prod.drug_class);
 
             return `
                 <div class="product-card pos-prod-card ${cardStateClass}"
@@ -999,30 +974,14 @@
                     data-price="${prod.sell_price}"
                     data-unit="${escapeHtml(prod.unit_code || 'PCS')}"
                     data-stock="${stockNum}">
-                    <div>
-                        <div class="flex items-center justify-between gap-1 mb-1.5">
-                            <span class="pos-code-chip px-1.5 py-0.5 rounded text-[9px] font-mono font-bold truncate">
-                                ${escapeHtml(prod.code)}
-                            </span>
-                            <div class="flex items-center gap-1 flex-shrink-0">
-                                <span class="${badge.cls} px-1.5 py-0.5 rounded-full text-[9px] font-extrabold" title="Golongan: ${badge.title}">
-                                    ${badge.code}
-                                </span>
-                                <span class="pos-unit-chip px-1.5 py-0.5 rounded text-[9px] font-bold uppercase">
-                                    ${escapeHtml(prod.unit_code || 'PCS')}
-                                </span>
-                            </div>
-                        </div>
-                        <div class="font-bold text-slate-800 text-xs leading-snug pos-prod-title">
-                            ${escapeHtml(prod.name)}
-                        </div>
+                    <div class="font-bold text-slate-800 text-xs leading-snug pos-prod-title">
+                        ${escapeHtml(prod.name)}
                     </div>
                     <div class="mt-2 pt-2 border-t border-slate-100 space-y-1">
-                        <div class="flex items-center justify-between gap-1">
+                        <div>
                             <span class="pos-stock-label ${stockBadgeClass} px-1.5 py-0.5 rounded-md text-[10px] font-bold">
                                 ${stockLabel}
                             </span>
-                            <span class="pos-add-hint px-1.5 py-0.5 rounded text-[10px] font-bold">+ Pilih</span>
                         </div>
                         <div class="pos-price-text font-extrabold text-sm font-mono tracking-tight">
                             Rp ${priceText}
