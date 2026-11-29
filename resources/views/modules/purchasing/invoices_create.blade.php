@@ -29,6 +29,7 @@
             'barcode' => (string) ($p->barcode ?? ''),
             'name' => $p->name,
             'buy_price' => (float) $p->buy_price,
+            'sell_price' => (float) $p->sell_price,
             'base_unit_id' => (string) $p->base_unit_id,
             'base_unit_name' => $p->baseUnit?->name ?? 'Pcs',
             'units' => $units,
@@ -466,6 +467,12 @@
                                 <td class="py-2 px-2 text-right font-mono pt-2 whitespace-nowrap">
                                     <div class="font-semibold text-emerald-600">Rp <span x-text="formatRupiah(lineHppAcquisition(item))"></span></div>
                                     <div class="text-[10px] text-slate-400" x-text="'/ ' + getBaseUnitName(item.product_id)"></div>
+                                    <template x-if="item.product_id && getSellPrice(item.product_id) > 0">
+                                        <div class="text-[10px] mt-0.5"
+                                            :class="lineHppAcquisition(item) >= getSellPrice(item.product_id) ? 'font-bold text-rose-600' : 'text-slate-500'">
+                                            Jual: Rp <span x-text="formatRupiah(getSellPrice(item.product_id))"></span><span x-show="lineHppAcquisition(item) >= getSellPrice(item.product_id)"> (Cek!)</span>
+                                        </div>
+                                    </template>
                                 </td>
 
                                 <td class="py-2 px-2 text-right font-mono font-bold text-slate-900 pt-2.5 whitespace-nowrap">
@@ -802,6 +809,10 @@ function invoiceForm(config) {
         getBaseUnitName(productId) {
             const p = this.products.find(x => x.id === String(productId));
             return p ? p.base_unit_name : 'Pcs';
+        },
+        getSellPrice(productId) {
+            const p = this.products.find(x => x.id === String(productId));
+            return p ? Number(p.sell_price || 0) : 0;
         },
         needsConversionCheck(item) {
             if (!item.product_id || !item.unit_id) return false;
