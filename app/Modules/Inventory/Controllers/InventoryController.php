@@ -85,7 +85,8 @@ class InventoryController extends Controller
     public function opname(): View
     {
         $branchId = TenantContext::getBranchId();
-        $opnames = StockOpname::with(['user', 'approver', 'items.product.baseUnit', 'items.batch'])
+        $opnames = StockOpname::with(['user', 'approver'])
+            ->withCount('items')
             ->where('branch_id', $branchId)
             ->latest()
             ->paginate(15);
@@ -123,10 +124,12 @@ class InventoryController extends Controller
             $batches = ProductBatch::where('tenant_id', $tenantId)
                 ->where('branch_id', $branchId)
                 ->where('current_stock', '>', 0)
-                ->get();
+                ->get(['id', 'product_id', 'current_stock']);
 
+            $now = now();
+            $rows = [];
             foreach ($batches as $batch) {
-                StockOpnameItem::create([
+                $rows[] = [
                     'stock_opname_id' => $opname->id,
                     'product_id' => $batch->product_id,
                     'product_batch_id' => $batch->id,
@@ -134,7 +137,13 @@ class InventoryController extends Controller
                     'physical_stock' => $batch->current_stock,
                     'difference' => 0,
                     'reason' => 'Initial snapshot',
-                ]);
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            foreach (array_chunk($rows, 500) as $chunk) {
+                StockOpnameItem::insert($chunk);
             }
 
             return $opname;
@@ -144,14 +153,45 @@ class InventoryController extends Controller
             ->with('success', 'Sesi Stock Opname berhasil dibuka. Silakan input hasil perhitungan fisik rak.');
     }
 
-    public function showOpname(StockOpname $opname): View
+    public function showOpname(Request $request, StockOpname $opname): View
     {
         $branchId = TenantContext::getBranchId();
         abort_if((int) $opname->branch_id !== (int) $branchId, 403, 'Sesi Stock Opname bukan milik cabang aktif.');
 
-        $opname->load(['user', 'approver', 'branch', 'items.product.baseUnit', 'items.batch']);
+        $opname->load(['user', 'approver', 'branch']);
 
-        return view('modules.inventory.opname_show', compact('opname'));
+        $search = trim((string) $request->query('q', ''));
+        $onlyDiff = $request->boolean('only_diff');
+
+        $itemsQuery = $opname->items()->with(['product.baseUnit', 'batch']);
+
+        if ($search !== '') {
+            $itemsQuery->where(function ($query) use ($search) {
+                $query->whereHas('product', function ($productQuery) use ($search) {
+                    $productQuery->where('name', 'like', "%{$search}%")
+                        ->orWhere('sku', 'like', "%{$search}%");
+                })->orWhereHas('batch', function ($batchQuery) use ($search) {
+                    $batchQuery->where('batch_number', 'like', "%{$search}%");
+                });
+            });
+        }
+
+        if ($onlyDiff) {
+            $itemsQuery->where('difference', '!=', 0);
+        }
+
+        $items = $itemsQuery->orderBy('id')->paginate(50)->withQueryString();
+        $totalItemsCount = $opname->items()->count();
+        $changedItemsCount = $opname->items()->where('difference', '!=', 0)->count();
+
+        return view('modules.inventory.opname_show', compact(
+            'opname',
+            'items',
+            'search',
+            'onlyDiff',
+            'totalItemsCount',
+            'changedItemsCount'
+        ));
     }
 
     public function reconcileOpname(ReconcileOpnameRequest $request, StockOpname $opname): RedirectResponse
@@ -165,10 +205,11 @@ class InventoryController extends Controller
         }
 
         $validated = $request->validated();
+        $action = (string) ($validated['action'] ?? 'approve');
         $userId = auth()->id();
 
-        DB::transaction(function () use ($validated, $opname, $userId) {
-            foreach ($validated['items'] as $inputItem) {
+        DB::transaction(function () use ($validated, $opname, $userId, $action) {
+            foreach ($validated['items'] ?? [] as $inputItem) {
                 $item = $opname->items()->lockForUpdate()->findOrFail($inputItem['id']);
                 $physical = (float) $inputItem['physical_stock'];
                 $diff = $physical - $item->system_stock;
@@ -182,14 +223,23 @@ class InventoryController extends Controller
                     'difference' => $diff,
                     'reason' => $reason,
                 ]);
+            }
 
-                if ($diff != 0 && $item->product_batch_id) {
+            if ($action === 'save_draft') {
+                return;
+            }
+
+            $diffItems = $opname->items()->where('difference', '!=', 0)->lockForUpdate()->get();
+
+            foreach ($diffItems as $item) {
+                if ($item->product_batch_id) {
                     $batch = ProductBatch::where('branch_id', $opname->branch_id)
                         ->lockForUpdate()
                         ->find($item->product_batch_id);
                     if ($batch) {
                         $beforeStock = $batch->current_stock;
-                        $afterStock = $physical;
+                        $afterStock = (float) $item->physical_stock;
+                        $diff = (float) $item->difference;
                         $batch->update(['current_stock' => $afterStock]);
 
                         StockMovement::create([
@@ -216,6 +266,10 @@ class InventoryController extends Controller
                 'approved_by' => $userId,
             ]);
         });
+
+        if ($action === 'save_draft') {
+            return back()->with('success', 'Draft halaman ini berhasil disimpan.');
+        }
 
         return redirect()->route('inventory.opname')->with('success', "Sesi Stock Opname {$opname->opname_number} berhasil direkonsiliasi dan disetujui.");
     }

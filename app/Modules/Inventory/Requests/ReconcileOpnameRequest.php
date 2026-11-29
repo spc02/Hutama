@@ -20,7 +20,8 @@ class ReconcileOpnameRequest extends FormRequest
         $opnameId = $opname instanceof StockOpname ? $opname->id : (int) $opname;
 
         return [
-            'items' => ['required', 'array'],
+            'action' => ['nullable', 'in:save_draft,approve'],
+            'items' => ['sometimes', 'array'],
             'items.*.id' => [
                 'required',
                 Rule::exists('stock_opname_items', 'id')->where('stock_opname_id', $opnameId),

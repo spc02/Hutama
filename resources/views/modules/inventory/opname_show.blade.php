@@ -5,12 +5,11 @@
 @section('content')
 @php
     $isDraft = $opname->status === 'draft';
-    $initialStocks = $opname->items->mapWithKeys(fn($item) => [$item->id => (float) $item->physical_stock]);
-    $systemStocks = $opname->items->mapWithKeys(fn($item) => [$item->id => (float) $item->system_stock]);
+    $initialStocks = $items->getCollection()->mapWithKeys(fn($item) => [$item->id => (float) $item->physical_stock]);
+    $systemStocks = $items->getCollection()->mapWithKeys(fn($item) => [$item->id => (float) $item->system_stock]);
 @endphp
 
 <div x-data="{
-        search: '',
         physicals: @js($initialStocks),
         systems: @js($systemStocks),
         diff(id) {
@@ -23,13 +22,6 @@
             const d = this.diff(id);
             if (d > 0) return '+' + d;
             return String(d);
-        },
-        get changedCount() {
-            return Object.keys(this.systems).filter(id => this.diff(id) !== 0).length;
-        },
-        matchesSearch(text) {
-            if (!this.search.trim()) return true;
-            return text.toLowerCase().includes(this.search.trim().toLowerCase());
         }
     }" class="space-y-4">
 
@@ -57,9 +49,21 @@
             </p>
         </div>
 
-        <div class="flex items-center gap-2">
-            <input type="text" x-model="search" placeholder="Cari produk / batch..." class="w-56 px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white">
-        </div>
+        <form method="GET" action="{{ route('inventory.opname.show', $opname) }}" class="flex flex-wrap items-center gap-2">
+            <input type="text" name="q" value="{{ $search }}" placeholder="Cari nama / SKU / batch..." class="w-56 px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+                <input type="checkbox" name="only_diff" value="1" @checked($onlyDiff) class="rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+                Hanya selisih
+            </label>
+            <button type="submit" class="px-3 py-1.5 bg-slate-900 text-white rounded-md text-xs font-medium hover:bg-slate-800 transition">
+                Cari
+            </button>
+            @if($search !== '' || $onlyDiff)
+                <a href="{{ route('inventory.opname.show', $opname) }}" class="px-2.5 py-1.5 border border-slate-300 text-slate-600 rounded-md text-xs hover:bg-slate-50 transition">
+                    Reset
+                </a>
+            @endif
+        </form>
     </div>
 
     @if($opname->notes)
@@ -88,15 +92,14 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-700">
-                        @forelse($opname->items as $idx => $item)
+                        @forelse($items as $idx => $item)
                             @php
-                                $searchString = ($item->product?->name ?? '') . ' ' . ($item->product?->sku ?? '') . ' ' . ($item->batch?->batch_number ?? '');
                                 $unitName = $item->product?->baseUnit?->symbol ?? $item->product?->baseUnit?->name ?? '';
                                 $hpp = $item->batch?->buy_price ?? 0;
                                 $defaultReason = $item->reason === 'Initial snapshot' ? '' : ($item->reason ?? '');
                             @endphp
-                            <tr x-show="matchesSearch(@js($searchString))" class="hover:bg-slate-50/75 transition-colors">
-                                <td class="py-2.5 px-3 text-center font-mono text-slate-500">{{ $idx + 1 }}</td>
+                            <tr class="hover:bg-slate-50/75 transition-colors">
+                                <td class="py-2.5 px-3 text-center font-mono text-slate-500">{{ ($items->firstItem() ?? 1) + $idx }}</td>
                                 <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">
                                     {{ $opname->branch?->name ?? '-' }}
                                 </td>
@@ -175,20 +178,30 @@
                     </tbody>
                 </table>
             </div>
+            @if($items->hasPages())
+                <div class="px-4 py-3 border-t border-slate-200 bg-slate-50/50">
+                    {{ $items->links() }}
+                </div>
+            @endif
         </div>
 
         <!-- Footer Action Bar -->
         <div class="bg-white rounded-lg border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div class="text-xs text-slate-600">
-                Total item: <span class="font-mono font-bold text-slate-900">{{ $opname->items->count() }}</span>
-                &bull; Item dengan selisih: <span class="font-mono font-bold text-amber-700" x-text="changedCount"></span>
+                Total item: <span class="font-mono font-bold text-slate-900">{{ number_format($totalItemsCount, 0, ',', '.') }}</span>
+                &bull; Item dengan selisih (tersimpan): <span class="font-mono font-bold text-amber-700">{{ number_format($changedItemsCount, 0, ',', '.') }}</span>
             </div>
-            <div class="flex items-center gap-2 justify-end">
+            <div class="flex flex-wrap items-center gap-2 justify-end">
                 <a href="{{ route('inventory.opname') }}" class="px-3 py-1.5 border border-slate-300 text-slate-700 rounded text-xs font-medium hover:bg-slate-50 transition">
                     Kembali
                 </a>
-                @if($isDraft && $opname->items->isNotEmpty())
-                    <button type="submit" class="px-4 py-1.5 bg-slate-900 text-white rounded text-xs font-semibold hover:bg-slate-800 transition">
+                @if($isDraft && $totalItemsCount > 0)
+                    @if($items->isNotEmpty())
+                        <button type="submit" name="action" value="save_draft" class="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold hover:bg-slate-50 transition">
+                            Simpan Draft Halaman Ini
+                        </button>
+                    @endif
+                    <button type="submit" name="action" value="approve" class="px-4 py-1.5 bg-slate-900 text-white rounded text-xs font-semibold hover:bg-slate-800 transition">
                         Simpan &amp; Rekonsiliasi Stok
                     </button>
                 @endif
