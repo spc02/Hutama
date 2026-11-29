@@ -467,12 +467,10 @@
                                 <td class="py-2 px-2 text-right font-mono pt-2 whitespace-nowrap">
                                     <div class="font-semibold text-emerald-600">Rp <span x-text="formatRupiah(lineHppAcquisition(item))"></span></div>
                                     <div class="text-[10px] text-slate-400" x-text="'/ ' + getBaseUnitName(item.product_id)"></div>
-                                    <template x-if="item.product_id && getSellPrice(item.product_id) > 0">
-                                        <div class="text-[10px] mt-0.5"
-                                            :class="lineHppAcquisition(item) >= getSellPrice(item.product_id) ? 'font-bold text-rose-600' : 'text-slate-500'">
-                                            Jual: Rp <span x-text="formatRupiah(getSellPrice(item.product_id))"></span><span x-show="lineHppAcquisition(item) >= getSellPrice(item.product_id)"> (Cek!)</span>
-                                        </div>
-                                    </template>
+                                    <div x-show="item.product_id" class="text-[10px] mt-0.5"
+                                        :class="lineHppAcquisition(item) >= getSellPrice(item.product_id) ? 'font-bold text-rose-600' : 'text-slate-500'">
+                                        Jual: Rp <span x-text="formatRupiah(getSellPrice(item.product_id))"></span><span x-show="lineHppAcquisition(item) >= getSellPrice(item.product_id)"> (Cek!)</span>
+                                    </div>
                                 </td>
 
                                 <td class="py-2 px-2 text-right font-mono font-bold text-slate-900 pt-2.5 whitespace-nowrap">

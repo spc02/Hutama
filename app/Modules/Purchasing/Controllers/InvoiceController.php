@@ -46,7 +46,7 @@ class InvoiceController extends Controller
     {
         $branchId = TenantContext::getBranchId();
         $activeBranch = Branch::find($branchId);
-        $products = Product::select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'buy_price'])
+        $products = Product::select(['id', 'base_unit_id', 'code', 'barcode', 'name', 'buy_price', 'sell_price'])
             ->with([
                 'baseUnit:id,name',
                 'unitConversions:id,product_id,from_unit_id,to_unit_id,conversion_factor',
