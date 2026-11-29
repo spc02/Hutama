@@ -364,9 +364,6 @@
                             <a href="{{ route('dashboard') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('dashboard') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Dashboard Operasional
                             </a>
-                            <a href="{{ route('dashboard.charts') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('dashboard.charts') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Dashboard Grafik
-                            </a>
                             <a href="{{ route('dashboard.ai') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('dashboard.ai') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Dashboard AI
                             </a>
