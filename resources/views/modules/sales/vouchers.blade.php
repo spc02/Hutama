@@ -15,7 +15,7 @@
     </div>
 
     <!-- Rekomendasi Promo Berdasarkan Tanggal Expired -->
-    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+    <div id="promo-ed" class="bg-white rounded-lg border border-slate-200 overflow-hidden scroll-mt-4">
         <div class="px-4 py-3 border-b border-slate-200 bg-amber-50/70 flex flex-wrap items-center justify-between gap-2">
             <div>
                 <h2 class="font-bold text-xs text-slate-900">Rekomendasi Promo Barang Mendekati Expired (&le; 6 Bulan)</h2>
@@ -160,7 +160,7 @@
     </div>
 
     <!-- Kirim Promo ke Pelanggan via WhatsApp -->
-    <div class="bg-white rounded-lg border border-slate-200 p-5 space-y-3">
+    <div id="broadcast-wa" class="bg-white rounded-lg border border-slate-200 p-5 space-y-3 scroll-mt-4">
         <div class="flex items-center justify-between">
             <h2 class="text-sm font-bold text-slate-900">Kirim Promo Voucher ke Pelanggan via WhatsApp</h2>
             <a href="{{ route('settings.customization') }}" class="text-xs text-blue-600 hover:underline">Ubah Template Default</a>

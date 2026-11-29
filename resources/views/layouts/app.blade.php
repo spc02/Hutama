@@ -189,6 +189,7 @@
         openSubmenu: {
             dashboard: {{ request()->routeIs('dashboard*') ? 'true' : 'false' }},
             sales: {{ request()->routeIs('sales.*', 'prescriptions.*', 'shifts.*') ? 'true' : 'false' }},
+            marketing: {{ request()->routeIs('marketing.*') ? 'true' : 'false' }},
             inventory: {{ request()->routeIs('products.*', 'inventory.*') ? 'true' : 'false' }},
             purchasing: {{ request()->routeIs('purchasing.*') ? 'true' : 'false' }},
             accounting: {{ request()->routeIs('accounting.*') ? 'true' : 'false' }},
@@ -197,7 +198,11 @@
             settings: {{ request()->routeIs('settings.*') ? 'true' : 'false' }}
         },
         toggleSubmenu(menu) {
-            this.openSubmenu[menu] = !this.openSubmenu[menu];
+            const nextState = !this.openSubmenu[menu];
+            Object.keys(this.openSubmenu).forEach(k => {
+                this.openSubmenu[k] = false;
+            });
+            this.openSubmenu[menu] = nextState;
         },
         toggleFullscreen() {
             if (!document.fullscreenElement) {
@@ -404,11 +409,41 @@
                             <a href="{{ route('sales.missed') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.missed*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Catatan Obat Kosong
                             </a>
-                            <a href="{{ route('marketing.vouchers') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Promo Voucher &amp; WA
+                        </div>
+                    </div>
+
+                    @php
+                        $aclSvc = \App\Modules\User\Services\AccessControlService::class;
+                        $aclCurUser = auth()->user();
+                        $aclMenuPref = $aclSvc::getMenuMode($aclCurUser);
+                    @endphp
+
+                    <!-- Dropdown Accordion: Marketing -->
+                    @if($aclSvc::can($aclCurUser, 'marketing.vouchers'))
+                    <div class="space-y-0.5">
+                        <button type="button" @click="toggleSubmenu('marketing')"
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="p-1 rounded-md bg-pink-500/10 text-pink-400 group-hover:bg-pink-500/20">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path></svg>
+                                </span>
+                                <span class="font-semibold text-xs">Marketing</span>
+                            </div>
+                            <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.marketing ? 'rotate-180 text-pink-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+                        <div x-show="openSubmenu.marketing" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
+                            <a href="{{ route('marketing.vouchers', ['section' => 'promo-ed']) }}#promo-ed" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers') && request()->query('section') === 'promo-ed' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Promo Otomatis (ED)
+                            </a>
+                            <a href="{{ route('marketing.vouchers', ['section' => 'broadcast-wa']) }}#broadcast-wa" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers') && request()->query('section') === 'broadcast-wa' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Broadcast WA
+                            </a>
+                            <a href="{{ route('marketing.vouchers') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers*') && !in_array(request()->query('section'), ['promo-ed', 'broadcast-wa'], true) ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Voucher
                             </a>
                         </div>
                     </div>
+                    @endif
 
                     <!-- 2. Dropdown Accordion: Produk & Persediaan -->
                     <div class="space-y-0.5">
@@ -485,11 +520,6 @@
                     </div>
 
                     <!-- 4. Dropdown Accordion: Keuangan & Akuntansi -->
-                    @php
-                        $aclSvc = \App\Modules\User\Services\AccessControlService::class;
-                        $aclCurUser = auth()->user();
-                        $aclMenuPref = $aclSvc::getMenuMode($aclCurUser);
-                    @endphp
                     @if($aclSvc::can($aclCurUser, 'accounting.view') || $aclSvc::can($aclCurUser, 'accounting.expenses'))
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('accounting')" 
