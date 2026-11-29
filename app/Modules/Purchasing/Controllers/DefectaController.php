@@ -29,7 +29,7 @@ class DefectaController extends Controller
         protected PurchaseOrderService $purchaseOrderService
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
         $tenantId = TenantContext::getTenantId();
         $branchId = TenantContext::getBranchId();
@@ -37,12 +37,19 @@ class DefectaController extends Controller
             $this->syncLowStockDefectas((int) $tenantId, (int) $branchId, auth()->id());
         }
 
+        $status = $request->query('status', 'pending');
+        if (! in_array($status, ['pending', 'ordered'], true)) {
+            $status = 'pending';
+        }
+
         $defestas = PurchaseDefecta::with(['product.baseUnit', 'preferredSupplier'])
             ->where('branch_id', $branchId)
+            ->where('status', $status)
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('modules.purchasing.defecta', compact('defestas'));
+        return view('modules.purchasing.defecta', compact('defestas', 'status'));
     }
 
     public function create(): View

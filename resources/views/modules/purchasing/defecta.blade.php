@@ -26,6 +26,16 @@
             <p class="text-xs text-slate-500">Catat kebutuhan obat lalu ubah langsung menjadi Surat Pesanan (PO) tanpa input ulang.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded border border-slate-200 bg-white p-0.5 text-xs font-semibold">
+                <a href="{{ route('purchasing.defecta', ['status' => 'pending']) }}"
+                    class="px-2.5 py-1 rounded {{ ($status ?? 'pending') === 'pending' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900' }}">
+                    Perlu PO
+                </a>
+                <a href="{{ route('purchasing.defecta', ['status' => 'ordered']) }}"
+                    class="px-2.5 py-1 rounded {{ ($status ?? 'pending') === 'ordered' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900' }}">
+                    Riwayat Sudah PO
+                </a>
+            </div>
             <button
                 type="button"
                 x-show="selectedIds.length > 0"
