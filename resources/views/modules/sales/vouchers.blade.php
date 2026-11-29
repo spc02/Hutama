@@ -1,19 +1,33 @@
 @extends('layouts.app')
 
-@section('title', 'Promo Voucher & WA Blast Pelanggan')
+@php
+    $pageHeading = match ($section ?? 'voucher') {
+        'promo-ed' => 'Promo Otomatis (Rekomendasi Expired)',
+        'broadcast-wa' => 'Broadcast Promo WhatsApp',
+        default => 'Daftar Voucher Promo',
+    };
+    $pageSubtitle = match ($section ?? 'voucher') {
+        'promo-ed' => 'Rekomendasi diskon otomatis untuk obat yang mendekati tanggal kadaluarsa agar cepat terjual.',
+        'broadcast-wa' => 'Kirim informasi kode voucher promo aktif langsung ke WhatsApp pelanggan member.',
+        default => 'Kelola kode voucher potongan harga yang dapat diklaim di Kasir POS.',
+    };
+@endphp
+
+@section('title', $pageHeading)
 
 @section('content')
 <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="text-lg font-bold text-slate-900">Promo Voucher & WA Broadcast Pelanggan</h1>
-            <p class="text-xs text-slate-500">Kelola kode voucher potongan kasir POS dan kirim info promo langsung ke WhatsApp member.</p>
+            <h1 class="text-lg font-bold text-slate-900">{{ $pageHeading }}</h1>
+            <p class="text-xs text-slate-500">{{ $pageSubtitle }}</p>
         </div>
         <a href="{{ route('marketing.vouchers.create') }}" class="px-4 py-2 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
             + Buat Voucher Promo
         </a>
     </div>
 
+    @if(($section ?? 'voucher') === 'promo-ed')
     <!-- Rekomendasi Promo Berdasarkan Tanggal Expired -->
     <div id="promo-ed" class="bg-white rounded-lg border border-slate-200 overflow-hidden scroll-mt-4">
         <div class="px-4 py-3 border-b border-slate-200 bg-amber-50/70 flex flex-wrap items-center justify-between gap-2">
@@ -96,7 +110,9 @@
             </table>
         </div>
     </div>
+    @endif
 
+    @if(($section ?? 'voucher') === 'voucher')
     <!-- Daftar Voucher -->
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 font-bold text-xs text-slate-800">
@@ -158,7 +174,9 @@
             </table>
         </div>
     </div>
+    @endif
 
+    @if(($section ?? 'voucher') === 'broadcast-wa')
     <!-- Kirim Promo ke Pelanggan via WhatsApp -->
     <div id="broadcast-wa" class="bg-white rounded-lg border border-slate-200 p-5 space-y-3 scroll-mt-4">
         <div class="flex items-center justify-between">
@@ -252,4 +270,5 @@
     }
     document.addEventListener('DOMContentLoaded', buildWaPromoLinks);
 </script>
+    @endif
 @endsection

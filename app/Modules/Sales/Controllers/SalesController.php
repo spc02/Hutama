@@ -652,77 +652,93 @@ class SalesController extends Controller
     }
 
     // --- PROMO, VOUCHER & WA BLAST ---
-    public function vouchers(): View
+    public function vouchers(Request $request): View
     {
+        $section = (string) $request->query('section', 'voucher');
+        if (! in_array($section, ['promo-ed', 'broadcast-wa', 'voucher'], true)) {
+            $section = 'voucher';
+        }
+
         $branchId = TenantContext::getBranchId();
-        $vouchers = Voucher::latest()->paginate(20);
-        $customers = Customer::where('is_active', true)->orderBy('name')->limit(100)->get();
+        $vouchers = $section === 'voucher'
+            ? Voucher::latest()->paginate(20)->withQueryString()
+            : ($section === 'broadcast-wa' ? Voucher::where('is_active', true)->latest()->get() : collect());
+
+        $customers = $section === 'broadcast-wa'
+            ? Customer::where('is_active', true)->orderBy('name')->limit(100)->get()
+            : collect();
+
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
-        $waTemplate = PharmacySetting::getValue(
-            $tenantId,
-            'wa_promo_template',
-            null,
-            'Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}.'
-        );
+        $waTemplate = $section === 'broadcast-wa'
+            ? PharmacySetting::getValue(
+                $tenantId,
+                'wa_promo_template',
+                null,
+                'Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}.'
+            )
+            : '';
 
-        $today = now()->startOfDay();
-        $expiryCutoff = now()->addDays(180)->endOfDay();
+        $expiryPromoRecommendations = collect();
+        if ($section === 'promo-ed') {
+            $today = now()->startOfDay();
+            $expiryCutoff = now()->addDays(180)->endOfDay();
 
-        $expiryPromoRecommendations = ProductBatch::with(['product.baseUnit'])
-            ->where('branch_id', $branchId)
-            ->where('status', 'active')
-            ->where('current_stock', '>', 0)
-            ->whereNotNull('expired_date')
-            ->whereBetween('expired_date', [$today->toDateString(), $expiryCutoff->toDateString()])
-            ->orderBy('expired_date')
-            ->limit(30)
-            ->get()
-            ->map(function (ProductBatch $batch) use ($today): ?array {
-                $product = $batch->product;
-                if (! $product) {
-                    return null;
-                }
+            $expiryPromoRecommendations = ProductBatch::with(['product.baseUnit'])
+                ->where('branch_id', $branchId)
+                ->where('status', 'active')
+                ->where('current_stock', '>', 0)
+                ->whereNotNull('expired_date')
+                ->whereBetween('expired_date', [$today->toDateString(), $expiryCutoff->toDateString()])
+                ->orderBy('expired_date')
+                ->limit(30)
+                ->get()
+                ->map(function (ProductBatch $batch) use ($today): ?array {
+                    $product = $batch->product;
+                    if (! $product) {
+                        return null;
+                    }
 
-                $daysLeft = (int) $today->diffInDays($batch->expired_date->copy()->startOfDay(), false);
-                $suggestedDiscount = match (true) {
-                    $daysLeft <= 30 => 30,
-                    $daysLeft <= 90 => 20,
-                    default => 10,
-                };
+                    $daysLeft = (int) $today->diffInDays($batch->expired_date->copy()->startOfDay(), false);
+                    $suggestedDiscount = match (true) {
+                        $daysLeft <= 30 => 30,
+                        $daysLeft <= 90 => 20,
+                        default => 10,
+                    };
 
-                $urgency = match (true) {
-                    $daysLeft <= 30 => 'critical',
-                    $daysLeft <= 90 => 'warning',
-                    default => 'notice',
-                };
+                    $urgency = match (true) {
+                        $daysLeft <= 30 => 'critical',
+                        $daysLeft <= 90 => 'warning',
+                        default => 'notice',
+                    };
 
-                $sellPrice = (float) $product->sell_price;
-                $promoPrice = $sellPrice > 0 ? round($sellPrice * (1 - ($suggestedDiscount / 100))) : 0.0;
-                $cleanCode = substr((string) preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $product->code)), 0, 6);
-                $suggestedCode = 'ED'.($cleanCode !== '' ? $cleanCode : $product->id).$batch->expired_date->format('my');
+                    $sellPrice = (float) $product->sell_price;
+                    $promoPrice = $sellPrice > 0 ? round($sellPrice * (1 - ($suggestedDiscount / 100))) : 0.0;
+                    $cleanCode = substr((string) preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $product->code)), 0, 6);
+                    $suggestedCode = 'ED'.($cleanCode !== '' ? $cleanCode : $product->id).$batch->expired_date->format('my');
 
-                return [
-                    'batch_id' => $batch->id,
-                    'batch_number' => $batch->batch_number,
-                    'expired_date' => $batch->expired_date,
-                    'days_left' => $daysLeft,
-                    'urgency' => $urgency,
-                    'stock' => (float) $batch->current_stock,
-                    'unit_code' => $product->baseUnit->code ?? 'Pcs',
-                    'product_name' => $product->name,
-                    'product_code' => $product->code,
-                    'sell_price' => $sellPrice,
-                    'promo_price' => $promoPrice,
-                    'suggested_discount' => $suggestedDiscount,
-                    'suggested_code' => $suggestedCode,
-                    'suggested_name' => sprintf('Promo ED %s (%s)', $product->name, $batch->expired_date->format('d/m/Y')),
-                    'valid_until' => $batch->expired_date->toDateString(),
-                ];
-            })
-            ->filter()
-            ->values();
+                    return [
+                        'batch_id' => $batch->id,
+                        'batch_number' => $batch->batch_number,
+                        'expired_date' => $batch->expired_date,
+                        'days_left' => $daysLeft,
+                        'urgency' => $urgency,
+                        'stock' => (float) $batch->current_stock,
+                        'unit_code' => $product->baseUnit->code ?? 'Pcs',
+                        'product_name' => $product->name,
+                        'product_code' => $product->code,
+                        'sell_price' => $sellPrice,
+                        'promo_price' => $promoPrice,
+                        'suggested_discount' => $suggestedDiscount,
+                        'suggested_code' => $suggestedCode,
+                        'suggested_name' => sprintf('Promo ED %s (%s)', $product->name, $batch->expired_date->format('d/m/Y')),
+                        'valid_until' => $batch->expired_date->toDateString(),
+                    ];
+                })
+                ->filter()
+                ->values();
+        }
 
-        return view('modules.sales.vouchers', compact('vouchers', 'customers', 'waTemplate', 'expiryPromoRecommendations'));
+        return view('modules.sales.vouchers', compact('section', 'vouchers', 'customers', 'waTemplate', 'expiryPromoRecommendations'));
     }
 
     public function createVoucher(Request $request): View

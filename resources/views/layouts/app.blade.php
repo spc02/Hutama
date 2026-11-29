@@ -432,10 +432,10 @@
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.marketing ? 'rotate-180 text-pink-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.marketing" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
-                            <a href="{{ route('marketing.vouchers', ['section' => 'promo-ed']) }}#promo-ed" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers') && request()->query('section') === 'promo-ed' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                            <a href="{{ route('marketing.vouchers', ['section' => 'promo-ed']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers') && request()->query('section') === 'promo-ed' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Promo Otomatis (ED)
                             </a>
-                            <a href="{{ route('marketing.vouchers', ['section' => 'broadcast-wa']) }}#broadcast-wa" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers') && request()->query('section') === 'broadcast-wa' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                            <a href="{{ route('marketing.vouchers', ['section' => 'broadcast-wa']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers') && request()->query('section') === 'broadcast-wa' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Broadcast WA
                             </a>
                             <a href="{{ route('marketing.vouchers') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('marketing.vouchers*') && !in_array(request()->query('section'), ['promo-ed', 'broadcast-wa'], true) ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
