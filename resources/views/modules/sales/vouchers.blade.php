@@ -14,6 +14,89 @@
         </a>
     </div>
 
+    <!-- Rekomendasi Promo Berdasarkan Tanggal Expired -->
+    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 bg-amber-50/70 flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="font-bold text-xs text-slate-900">Rekomendasi Promo Barang Mendekati Expired (&le; 6 Bulan)</h2>
+                <p class="text-[11px] text-slate-500">Prioritas cuci gudang otomatis berdasarkan sisa hari kadaluarsa agar barang cepat terjual sebelum expired.</p>
+            </div>
+            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                {{ $expiryPromoRecommendations->count() }} batch terdeteksi
+            </span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
+                    <tr>
+                        <th class="px-4 py-2.5">Produk &amp; Batch</th>
+                        <th class="px-4 py-2.5">Expired Date</th>
+                        <th class="px-4 py-2.5 text-center">Sisa Stok</th>
+                        <th class="px-4 py-2.5 text-right">Harga Normal</th>
+                        <th class="px-4 py-2.5 text-center">Saran Diskon</th>
+                        <th class="px-4 py-2.5 text-right">Harga Promo</th>
+                        <th class="px-4 py-2.5 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($expiryPromoRecommendations as $rec)
+                        @php
+                            $badgeClass = match ($rec['urgency']) {
+                                'critical' => 'bg-rose-100 text-rose-800',
+                                'warning' => 'bg-amber-100 text-amber-800',
+                                default => 'bg-sky-100 text-sky-800',
+                            };
+                        @endphp
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-4 py-2.5">
+                                <div class="font-bold text-slate-900">{{ $rec['product_name'] }}</div>
+                                <div class="text-[11px] text-slate-500 font-mono">Batch: {{ $rec['batch_number'] }}</div>
+                            </td>
+                            <td class="px-4 py-2.5 font-mono">
+                                <div class="font-semibold text-slate-800">{{ $rec['expired_date']->format('d/m/Y') }}</div>
+                                <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold {{ $badgeClass }}">
+                                    {{ $rec['days_left'] }} hari lagi
+                                </span>
+                            </td>
+                            <td class="px-4 py-2.5 text-center font-mono font-semibold text-slate-800">
+                                {{ number_format($rec['stock'], 0, ',', '.') }} {{ $rec['unit_code'] }}
+                            </td>
+                            <td class="px-4 py-2.5 text-right font-mono text-slate-600">
+                                Rp {{ number_format($rec['sell_price'], 0, ',', '.') }}
+                            </td>
+                            <td class="px-4 py-2.5 text-center">
+                                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[11px]">
+                                    -{{ $rec['suggested_discount'] }}%
+                                </span>
+                            </td>
+                            <td class="px-4 py-2.5 text-right font-mono font-bold text-emerald-700">
+                                Rp {{ number_format($rec['promo_price'], 0, ',', '.') }}
+                            </td>
+                            <td class="px-4 py-2.5 text-right">
+                                <a href="{{ route('marketing.vouchers.create', [
+                                        'code' => $rec['suggested_code'],
+                                        'name' => $rec['suggested_name'],
+                                        'discount_type' => 'percent',
+                                        'discount_value' => $rec['suggested_discount'],
+                                        'valid_until' => $rec['valid_until'],
+                                    ]) }}"
+                                    class="inline-block px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px]">
+                                    Buat Promo
+                                </a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7" class="px-4 py-6 text-center text-slate-400">
+                                Tidak ada batch aktif yang mendekati expired dalam 6 bulan ke depan.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Daftar Voucher -->
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 font-bold text-xs text-slate-800">

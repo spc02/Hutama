@@ -18,24 +18,25 @@
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Kode Voucher <span class="text-rose-600">*</span></label>
-                    <input type="text" name="code" value="{{ old('code') }}" required placeholder="HUTAMA10" class="w-full px-3 py-2 rounded border border-slate-300 uppercase font-mono font-bold">
+                    <input type="text" name="code" value="{{ old('code', $prefill['code'] ?? '') }}" required placeholder="HUTAMA10" class="w-full px-3 py-2 rounded border border-slate-300 uppercase font-mono font-bold">
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Nama Promo <span class="text-rose-600">*</span></label>
-                    <input type="text" name="name" value="{{ old('name') }}" required placeholder="Diskon Akhir Bulan 10%" class="w-full px-3 py-2 rounded border border-slate-300">
+                    <input type="text" name="name" value="{{ old('name', $prefill['name'] ?? '') }}" required placeholder="Diskon Akhir Bulan 10%" class="w-full px-3 py-2 rounded border border-slate-300">
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Tipe Diskon</label>
+                    @php $selDiscType = old('discount_type', $prefill['discount_type'] ?? 'percent'); @endphp
                     <select name="discount_type" class="w-full px-3 py-2 rounded border border-slate-300 bg-white">
-                        <option value="percent">Persentase (%)</option>
-                        <option value="fixed">Nominal Tetap (Rp)</option>
+                        <option value="percent" @selected($selDiscType === 'percent')>Persentase (%)</option>
+                        <option value="fixed" @selected($selDiscType === 'fixed')>Nominal Tetap (Rp)</option>
                     </select>
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Nilai Diskon <span class="text-rose-600">*</span></label>
-                    <input type="number" name="discount_value" value="{{ old('discount_value', 10) }}" min="0.01" step="0.01" required class="w-full px-3 py-2 rounded border border-slate-300 font-mono">
+                    <input type="number" name="discount_value" value="{{ old('discount_value', $prefill['discount_value'] ?? 10) }}" min="0.01" step="0.01" required class="w-full px-3 py-2 rounded border border-slate-300 font-mono">
                 </div>
             </div>
             <div class="grid grid-cols-3 gap-3">
@@ -49,7 +50,7 @@
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Berlaku Sampai</label>
-                    <input type="date" name="valid_until" value="{{ old('valid_until') }}" class="w-full px-3 py-2 rounded border border-slate-300">
+                    <input type="date" name="valid_until" value="{{ old('valid_until', $prefill['valid_until'] ?? '') }}" class="w-full px-3 py-2 rounded border border-slate-300">
                 </div>
             </div>
             <div class="flex justify-end gap-2 pt-2">
