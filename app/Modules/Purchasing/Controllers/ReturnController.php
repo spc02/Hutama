@@ -9,6 +9,8 @@ use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
+use App\Modules\Inventory\Services\InventoryService;
+use App\Modules\Product\Models\Product;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseReturn;
 use App\Modules\Purchasing\Requests\StoreReturnRequest;
@@ -20,7 +22,8 @@ use Throwable;
 class ReturnController extends Controller
 {
     public function __construct(
-        protected AccountingService $accountingService
+        protected AccountingService $accountingService,
+        protected InventoryService $inventoryService
     ) {}
 
     public function index(): View
@@ -56,7 +59,9 @@ class ReturnController extends Controller
             }
         }
 
-        return view('modules.purchasing.returns_create', compact('invoices'));
+        $products = Product::with('baseUnit')->where('is_active', true)->orderBy('name')->get();
+
+        return view('modules.purchasing.returns_create', compact('invoices', 'products'));
     }
 
     public function store(StoreReturnRequest $request): RedirectResponse
@@ -144,6 +149,58 @@ class ReturnController extends Controller
                 $exchangeNotes = $validated['exchange_notes'] ?? null;
                 $deductAp = $compensationType === 'money';
 
+                $replacementItemsInput = collect($validated['replacement_items'] ?? [])
+                    ->filter(fn (array $item): bool => (float) ($item['quantity'] ?? 0) > 0)
+                    ->values();
+
+                $preparedReplacementItems = [];
+                $replacementTotal = 0.0;
+
+                if ($compensationType === 'goods' && $replacementItemsInput->isNotEmpty()) {
+                    foreach ($replacementItemsInput as $repItem) {
+                        $repProduct = Product::with('baseUnit')->where('tenant_id', $tenantId)->findOrFail($repItem['product_id']);
+                        $repQty = (float) $repItem['quantity'];
+                        $repPrice = (float) ($repItem['buy_price'] ?? $repProduct->buy_price);
+                        $repSubtotal = round($repQty * $repPrice, 2);
+                        $batchNo = trim((string) ($repItem['batch_number'] ?? ''));
+                        if ($batchNo === '') {
+                            $batchNo = 'RPL-'.now()->format('Ymd').'-'.$repProduct->id;
+                        }
+                        $expDate = trim((string) ($repItem['expired_date'] ?? ''));
+                        if ($expDate === '') {
+                            $expDate = now()->addYear()->toDateString();
+                        }
+
+                        $this->inventoryService->addStock(
+                            product: $repProduct,
+                            batchNumber: $batchNo,
+                            expiredDate: $expDate,
+                            quantity: $repQty,
+                            buyPrice: $repPrice,
+                            referenceType: 'PurchaseReturnExchange',
+                            referenceId: $invoice->id,
+                            branchId: $branchId,
+                            notes: "Barang Pengganti Retur PBF {$invoice->supplier->name} [{$returnNumber}]"
+                        );
+
+                        $replacementTotal += $repSubtotal;
+                        $preparedReplacementItems[] = [
+                            'product_id' => $repProduct->id,
+                            'product_name' => $repProduct->name,
+                            'unit' => $repProduct->baseUnit->code ?? 'PCS',
+                            'batch_number' => $batchNo,
+                            'expired_date' => $expDate,
+                            'quantity' => $repQty,
+                            'buy_price' => $repPrice,
+                            'subtotal' => $repSubtotal,
+                        ];
+                    }
+                }
+
+                $priceDifference = $compensationType === 'goods' && ! empty($preparedReplacementItems)
+                    ? round($replacementTotal - $totalAmount, 2)
+                    : 0.0;
+
                 $purchaseReturn = PurchaseReturn::create([
                     'tenant_id' => $tenantId,
                     'branch_id' => $branchId,
@@ -156,6 +213,9 @@ class ReturnController extends Controller
                     'compensation_type' => $compensationType,
                     'replacement_received' => $compensationType === 'goods',
                     'exchange_notes' => $exchangeNotes,
+                    'replacement_total' => $replacementTotal,
+                    'price_difference' => $priceDifference,
+                    'replacement_items' => ! empty($preparedReplacementItems) ? $preparedReplacementItems : null,
                     'deduct_ap' => $deductAp,
                     'reason' => $validated['reason'],
                     'status' => 'completed',
@@ -188,13 +248,34 @@ class ReturnController extends Controller
                         branchId: $branchId
                     );
                 } else {
-                    // Retur ganti barang / tukar fisik baru dari PBF: Hutang tidak berkurang
+                    // Retur ganti barang / tukar fisik baru dari PBF
+                    if (abs($priceDifference) > 0.01) {
+                        $newBalance = max(0, round((float) $invoice->balance_due + $priceDifference, 2));
+                        $newGrandTotal = max(0, round((float) $invoice->grand_total + $priceDifference, 2));
+                        $invoice->update([
+                            'grand_total' => $newGrandTotal,
+                            'balance_due' => $newBalance,
+                            'payment_status' => $newBalance <= 0 ? 'paid' : ((float) $invoice->amount_paid > 0 ? 'partial' : 'unpaid'),
+                        ]);
+                    }
+
+                    $journalLines = [];
+                    $inValue = ! empty($preparedReplacementItems) ? $replacementTotal : $totalAmount;
+                    if ($inValue > 0) {
+                        $journalLines[] = ['account_code' => '1-1004', 'debit' => $inValue, 'credit' => 0, 'memo' => 'Penerimaan Obat Pengganti PBF'];
+                    }
+                    if ($totalAmount > 0) {
+                        $journalLines[] = ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalAmount, 'memo' => 'Pengeluaran Obat Rusak/Retur ke PBF'];
+                    }
+                    if ($priceDifference > 0.01) {
+                        $journalLines[] = ['account_code' => '2-1001', 'debit' => 0, 'credit' => $priceDifference, 'memo' => 'Selisih Tambah Hutang Tukar Barang PBF'];
+                    } elseif ($priceDifference < -0.01) {
+                        $journalLines[] = ['account_code' => '2-1001', 'debit' => abs($priceDifference), 'credit' => 0, 'memo' => 'Selisih Potong Hutang Tukar Barang PBF'];
+                    }
+
                     $this->accountingService->postJournal(
                         description: "Retur Pembelian Supplier {$invoice->supplier->name} [{$returnNumber}] (Ganti Barang)",
-                        lines: [
-                            ['account_code' => '1-1004', 'debit' => $totalAmount, 'credit' => 0, 'memo' => 'Penerimaan Obat Pengganti PBF'],
-                            ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalAmount, 'memo' => 'Pengeluaran Obat Rusak/Retur ke PBF'],
-                        ],
+                        lines: $journalLines,
                         referenceType: 'PurchaseReturn',
                         referenceId: $purchaseReturn->id,
                         entryDate: $validated['return_date'],

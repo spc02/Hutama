@@ -24,6 +24,9 @@ class SaleReturn extends Model
         'total_amount',
         'compensation_type',
         'exchange_notes',
+        'replacement_total',
+        'price_difference',
+        'replacement_items',
         'refund_method',
         'user_id',
         'reason',
@@ -33,6 +36,9 @@ class SaleReturn extends Model
     protected $casts = [
         'return_date' => 'datetime',
         'total_amount' => 'decimal:2',
+        'replacement_total' => 'decimal:2',
+        'price_difference' => 'decimal:2',
+        'replacement_items' => 'array',
     ];
 
     public function sale(): BelongsTo

@@ -26,6 +26,12 @@ class StoreReturnRequest extends FormRequest
             'items.*.batch_number' => ['nullable', 'string'],
             'items.*.quantity' => ['required', 'numeric', 'min:0'],
             'items.*.buy_price' => ['required', 'numeric', 'min:0'],
+            'replacement_items' => ['nullable', 'array'],
+            'replacement_items.*.product_id' => ['required_with:replacement_items', 'exists:products,id'],
+            'replacement_items.*.batch_number' => ['nullable', 'string', 'max:100'],
+            'replacement_items.*.expired_date' => ['nullable', 'date'],
+            'replacement_items.*.quantity' => ['required_with:replacement_items', 'numeric', 'min:0.01'],
+            'replacement_items.*.buy_price' => ['required_with:replacement_items', 'numeric', 'min:0'],
         ];
     }
 }

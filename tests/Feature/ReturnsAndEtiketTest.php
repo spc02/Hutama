@@ -357,4 +357,204 @@ class ReturnsAndEtiketTest extends TestCase
             'total_return_amount' => 6000,
         ]);
     }
+
+    public function test_sale_return_with_replacement_items_mutates_stock_and_calculates_price_difference(): void
+    {
+        $this->actingAs($this->user);
+        session(['active_branch_id' => $this->branch->id]);
+        TenantContext::setTenant($this->tenant);
+        TenantContext::setBranch($this->branch);
+
+        $shift = CashierShift::create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->user->id,
+            'shift_name' => 'Siang',
+            'started_at' => now(),
+            'starting_cash' => 100000,
+            'current_cash' => 100000,
+            'expected_cash' => 100000,
+            'status' => 'open',
+        ]);
+
+        $repProduct = Product::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'category_id' => $this->product->category_id,
+            'base_unit_id' => $this->product->base_unit_id,
+            'code' => 'OBT-REP-01',
+            'name' => 'Amoxicillin 500mg',
+            'sell_price' => 8000,
+            'buy_price' => 5000,
+            'is_active' => true,
+        ]);
+
+        $repBatch = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'product_id' => $repProduct->id,
+            'batch_number' => 'BATCH-REP-1',
+            'expired_date' => now()->addYear()->toDateString(),
+            'initial_stock' => 20,
+            'current_stock' => 20,
+            'buy_price' => 5000,
+            'status' => 'active',
+        ]);
+
+        $sale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->user->id,
+            'invoice_number' => 'INV-MULTI-001',
+            'sale_date' => now(),
+            'subtotal' => 18000,
+            'grand_total' => 18000,
+            'amount_paid' => 18000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+        ]);
+
+        $saleItem1 = SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $this->product->id,
+            'product_batch_id' => $this->batch->id,
+            'unit_id' => $this->product->base_unit_id,
+            'quantity' => 2,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'subtotal' => 10000,
+        ]);
+
+        $saleItem2 = SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $repProduct->id,
+            'product_batch_id' => $repBatch->id,
+            'unit_id' => $repProduct->base_unit_id,
+            'quantity' => 1,
+            'unit_price' => 8000,
+            'cost_price' => 5000,
+            'subtotal' => 8000,
+        ]);
+
+        // Flexible selection: only return 1 qty of item 1 (value 5,000), item 2 has qty 0
+        // Replace with 1 qty of repProduct (value 8,000) -> price_difference = +3,000
+        $response = $this->post(route('sales.returns.store'), [
+            'sale_id' => $sale->id,
+            'compensation_type' => 'goods',
+            'difference_payment_method' => 'cash',
+            'reason' => 'Tukar ke Amoxicillin',
+            'items' => [
+                ['sale_item_id' => $saleItem1->id, 'quantity' => 1, 'refund_price' => 5000],
+                ['sale_item_id' => $saleItem2->id, 'quantity' => 0, 'refund_price' => 8000],
+            ],
+            'replacement_items' => [
+                ['product_id' => $repProduct->id, 'quantity' => 1, 'unit_price' => 8000],
+            ],
+        ]);
+
+        $response->assertRedirect(route('sales.returns'));
+
+        // Returned item batch 45 -> 46, replacement batch 20 -> 19
+        $this->assertEquals(46, $this->batch->fresh()->current_stock);
+        $this->assertEquals(19, $repBatch->fresh()->current_stock);
+
+        // Shift cash_in increased by +3000 price difference
+        $this->assertEquals(3000, $shift->fresh()->cash_in);
+
+        $this->assertDatabaseHas('sale_returns', [
+            'sale_id' => $sale->id,
+            'total_amount' => 5000,
+            'replacement_total' => 8000,
+            'price_difference' => 3000,
+            'compensation_type' => 'goods',
+        ]);
+    }
+
+    public function test_purchase_return_with_replacement_items_adds_stock_and_adjusts_ap_difference(): void
+    {
+        $this->actingAs($this->user);
+        session(['active_branch_id' => $this->branch->id]);
+        TenantContext::setTenant($this->tenant);
+        TenantContext::setBranch($this->branch);
+
+        $supplier = Supplier::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'code' => 'SUP-RPL',
+            'name' => 'PT Anugerah Argon',
+            'payment_term_days' => 30,
+            'is_active' => true,
+        ]);
+
+        $repProduct = Product::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'category_id' => $this->product->category_id,
+            'base_unit_id' => $this->product->base_unit_id,
+            'code' => 'OBT-RPL-PBF',
+            'name' => 'Cefixime 100mg',
+            'sell_price' => 15000,
+            'buy_price' => 10000,
+            'is_active' => true,
+        ]);
+
+        $invoice = PurchaseInvoice::withoutGlobalScopes()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'supplier_id' => $supplier->id,
+            'user_id' => $this->user->id,
+            'invoice_number' => 'FAK-PBF-RPL',
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'subtotal' => 50000,
+            'grand_total' => 50000,
+            'amount_paid' => 0,
+            'balance_due' => 50000,
+            'payment_status' => 'unpaid',
+            'status' => 'received',
+        ]);
+
+        // Return 2 pcs @ 3000 = 6000, receive 1 pc @ 10000 = 10000 -> diff +4000
+        $response = $this->post(route('purchasing.returns.store'), [
+            'purchase_invoice_id' => $invoice->id,
+            'return_date' => now()->toDateString(),
+            'compensation_type' => 'goods',
+            'reason' => 'Tukar barang ke Cefixime',
+            'items' => [
+                [
+                    'product_id' => $this->product->id,
+                    'product_batch_id' => $this->batch->id,
+                    'quantity' => 2,
+                    'buy_price' => 3000,
+                ],
+            ],
+            'replacement_items' => [
+                [
+                    'product_id' => $repProduct->id,
+                    'batch_number' => 'BATCH-NEW-01',
+                    'expired_date' => now()->addMonths(18)->toDateString(),
+                    'quantity' => 1,
+                    'buy_price' => 10000,
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('purchasing.returns'));
+
+        // Returned batch 45 -> 43; Replacement batch created with stock 1
+        $this->assertEquals(43, $this->batch->fresh()->current_stock);
+        $this->assertDatabaseHas('product_batches', [
+            'product_id' => $repProduct->id,
+            'batch_number' => 'BATCH-NEW-01',
+            'current_stock' => 1,
+        ]);
+
+        // AP balance_due adjusted by +4,000 (50,000 -> 54,000)
+        $this->assertEquals(54000, $invoice->fresh()->balance_due);
+
+        $this->assertDatabaseHas('purchase_returns', [
+            'purchase_invoice_id' => $invoice->id,
+            'total_return_amount' => 6000,
+            'replacement_total' => 10000,
+            'price_difference' => 4000,
+            'compensation_type' => 'goods',
+        ]);
+    }
 }

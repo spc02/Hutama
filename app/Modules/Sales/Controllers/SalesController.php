@@ -9,6 +9,7 @@ use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Customer;
 use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Business\Models\PharmacySetting;
+use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Prescription\Models\Prescription;
 use App\Modules\Product\Models\Product;
 use App\Modules\Purchasing\Models\PurchaseDefecta;
@@ -348,7 +349,29 @@ class SalesController extends Controller
             ->take(30)
             ->get();
 
-        return view('modules.sales.returns_create', compact('sales'));
+        $stockByProduct = ProductBatch::where('branch_id', $branchId)
+            ->where('status', 'active')
+            ->where('current_stock', '>', 0)
+            ->where('expired_date', '>=', now()->toDateString())
+            ->selectRaw('product_id, SUM(current_stock) as total_stock')
+            ->groupBy('product_id')
+            ->pluck('total_stock', 'product_id');
+
+        $catalogProducts = Product::with(['baseUnit'])
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'code' => $p->code,
+                'unit' => $p->baseUnit->code ?? 'PCS',
+                'sell_price' => (float) $p->sell_price,
+                'stock' => (float) ($stockByProduct[$p->id] ?? 0),
+            ])
+            ->values();
+
+        return view('modules.sales.returns_create', compact('sales', 'catalogProducts'));
     }
 
     public function storeReturn(StoreReturnRequest $request): RedirectResponse

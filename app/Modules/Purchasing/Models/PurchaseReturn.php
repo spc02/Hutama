@@ -28,6 +28,9 @@ class PurchaseReturn extends Model
         'compensation_type',
         'replacement_received',
         'exchange_notes',
+        'replacement_total',
+        'price_difference',
+        'replacement_items',
         'deduct_ap',
         'reason',
         'status',
@@ -36,6 +39,9 @@ class PurchaseReturn extends Model
     protected $casts = [
         'return_date' => 'date',
         'total_return_amount' => 'decimal:2',
+        'replacement_total' => 'decimal:2',
+        'price_difference' => 'decimal:2',
+        'replacement_items' => 'array',
         'deduct_ap' => 'boolean',
     ];
 

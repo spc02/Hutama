@@ -353,9 +353,12 @@ class SalesService
                 ->findOrFail($data['sale_id']);
             $returnNumber = DocumentNumberGenerator::generate('sale_return', $tenantId, $branchId, 'SRT');
 
-            $items = $data['items'] ?? [];
+            $items = collect($data['items'] ?? [])
+                ->filter(fn (array $item): bool => (float) ($item['quantity'] ?? 0) > 0)
+                ->values()
+                ->all();
             if (empty($items)) {
-                throw new BusinessRuleException('Pilih minimal satu item obat yang diretur.');
+                throw new BusinessRuleException('Pilih minimal satu item obat yang diretur dengan jumlah lebih dari 0.');
             }
 
             $totalRefund = 0;
@@ -426,14 +429,66 @@ class SalesService
 
             $compensationType = $data['compensation_type'] ?? 'money';
             $exchangeNotes = $data['exchange_notes'] ?? null;
+            $diffPayMethod = $data['difference_payment_method'] ?? ($data['refund_method'] ?? 'cash');
             $refundMethod = $compensationType === 'goods' ? 'exchange' : ($data['refund_method'] ?? 'cash');
 
-            $previousRefundTotal = (float) SaleReturn::where('sale_id', $sale->id)->sum('total_amount');
-            $maxRefundable = $sale->payment_method === 'credit'
-                ? (float) $sale->amount_paid
-                : min((float) $sale->grand_total, (float) $sale->amount_paid);
-            if ($previousRefundTotal + $totalRefund > $maxRefundable + 0.01) {
-                throw new BusinessRuleException('Total refund melebihi nominal pembayaran faktur.');
+            $replacementItemsInput = collect($data['replacement_items'] ?? [])
+                ->filter(fn (array $item): bool => (float) ($item['quantity'] ?? 0) > 0)
+                ->values();
+
+            $preparedReplacementItems = [];
+            $replacementTotal = 0.0;
+            $totalCostIssued = 0.0;
+
+            if ($compensationType === 'goods' && $replacementItemsInput->isNotEmpty()) {
+                foreach ($replacementItemsInput as $repItem) {
+                    $repProduct = Product::with('baseUnit')->where('tenant_id', $tenantId)->findOrFail($repItem['product_id']);
+                    $repQty = (float) $repItem['quantity'];
+                    $repPrice = array_key_exists('unit_price', $repItem) && $repItem['unit_price'] !== null && $repItem['unit_price'] !== ''
+                        ? (float) $repItem['unit_price']
+                        : (float) $repProduct->sell_price;
+                    $repSubtotal = round($repQty * $repPrice, 2);
+
+                    $consumedBatches = $this->inventoryService->deductStockFefo(
+                        product: $repProduct,
+                        quantity: $repQty,
+                        referenceType: 'SaleReturnExchange',
+                        referenceId: $sale->id,
+                        branchId: $branchId,
+                        notes: "Barang Pengganti Retur [{$returnNumber}]"
+                    );
+
+                    $repCost = 0.0;
+                    foreach ($consumedBatches as $cb) {
+                        $repCost += ($cb['quantity'] * $cb['buy_price']);
+                    }
+
+                    $replacementTotal += $repSubtotal;
+                    $totalCostIssued += $repCost;
+
+                    $preparedReplacementItems[] = [
+                        'product_id' => $repProduct->id,
+                        'product_name' => $repProduct->name,
+                        'unit' => $repProduct->baseUnit->code ?? 'PCS',
+                        'quantity' => $repQty,
+                        'unit_price' => $repPrice,
+                        'subtotal' => $repSubtotal,
+                    ];
+                }
+            }
+
+            $priceDifference = $compensationType === 'goods' && ! empty($preparedReplacementItems)
+                ? round($replacementTotal - $totalRefund, 2)
+                : 0.0;
+
+            if ($compensationType === 'money') {
+                $previousRefundTotal = (float) SaleReturn::where('sale_id', $sale->id)->sum('total_amount');
+                $maxRefundable = $sale->payment_method === 'credit'
+                    ? (float) $sale->amount_paid
+                    : min((float) $sale->grand_total, (float) $sale->amount_paid);
+                if ($previousRefundTotal + $totalRefund > $maxRefundable + 0.01) {
+                    throw new BusinessRuleException('Total refund melebihi nominal pembayaran faktur.');
+                }
             }
 
             $saleReturn = SaleReturn::create([
@@ -445,6 +500,9 @@ class SalesService
                 'total_amount' => $totalRefund,
                 'compensation_type' => $compensationType,
                 'exchange_notes' => $exchangeNotes,
+                'replacement_total' => $replacementTotal,
+                'price_difference' => $priceDifference,
+                'replacement_items' => ! empty($preparedReplacementItems) ? $preparedReplacementItems : null,
                 'refund_method' => $refundMethod,
                 'user_id' => $userId,
                 'reason' => $data['reason'] ?? 'Retur obat dari pasien',
@@ -455,7 +513,7 @@ class SalesService
                 $saleReturn->items()->create($pItem);
             }
 
-            // Update Cashier Shift if active and compensated with money cash
+            // Update Cashier Shift if active
             $shift = CashierShift::where('tenant_id', $tenantId)
                 ->where('branch_id', $branchId)
                 ->where('user_id', $userId)
@@ -463,18 +521,42 @@ class SalesService
                 ->latest()
                 ->first();
 
-            if ($shift && $compensationType === 'money' && $refundMethod === 'cash') {
-                $shift->increment('cash_out', $totalRefund);
-                $shift->decrement('expected_cash', $totalRefund);
+            if ($shift) {
+                if ($compensationType === 'money' && $refundMethod === 'cash') {
+                    $shift->increment('cash_out', $totalRefund);
+                    $shift->decrement('expected_cash', $totalRefund);
+                } elseif ($compensationType === 'goods' && $diffPayMethod === 'cash' && abs($priceDifference) > 0.01) {
+                    if ($priceDifference > 0) {
+                        $shift->increment('cash_in', $priceDifference);
+                        $shift->increment('expected_cash', $priceDifference);
+                    } else {
+                        $shift->increment('cash_out', abs($priceDifference));
+                        $shift->decrement('expected_cash', abs($priceDifference));
+                    }
+                }
             }
 
             // Accounting Double-Entry for Sale Return
+            $journalLines = [];
             if ($compensationType === 'goods') {
-                // Return compensated with replacement goods / swap: Sales revenue & cash stay intact
-                $journalLines = [];
                 if ($totalCostRestored > 0) {
                     $journalLines[] = ['account_code' => '1-1004', 'debit' => $totalCostRestored, 'credit' => 0, 'memo' => "Stok Obat Masuk Retur {$saleReturn->return_number}"];
-                    $journalLines[] = ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalCostRestored, 'memo' => "Stok Obat Pengganti Retur {$saleReturn->return_number}"];
+                    $journalLines[] = ['account_code' => '5-1001', 'debit' => 0, 'credit' => $totalCostRestored, 'memo' => "Penyesuaian HPP Retur {$saleReturn->return_number}"];
+                }
+                if ($totalCostIssued > 0) {
+                    $journalLines[] = ['account_code' => '5-1001', 'debit' => $totalCostIssued, 'credit' => 0, 'memo' => "HPP Barang Pengganti {$saleReturn->return_number}"];
+                    $journalLines[] = ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalCostIssued, 'memo' => "Stok Barang Pengganti Keluar {$saleReturn->return_number}"];
+                }
+                if (abs($priceDifference) > 0.01) {
+                    $diffAccount = $diffPayMethod === 'cash' ? '1-1001' : '1-1002';
+                    if ($priceDifference > 0) {
+                        $journalLines[] = ['account_code' => $diffAccount, 'debit' => $priceDifference, 'credit' => 0, 'memo' => "Tambahan Bayar Tukar Barang {$saleReturn->return_number}"];
+                        $journalLines[] = ['account_code' => '4-1001', 'debit' => 0, 'credit' => $priceDifference, 'memo' => "Selisih Penjualan Tukar Barang {$saleReturn->return_number}"];
+                    } else {
+                        $absDiff = abs($priceDifference);
+                        $journalLines[] = ['account_code' => '4-1001', 'debit' => $absDiff, 'credit' => 0, 'memo' => "Selisih Retur Tukar Barang {$saleReturn->return_number}"];
+                        $journalLines[] = ['account_code' => $diffAccount, 'debit' => 0, 'credit' => $absDiff, 'memo' => "Kembalian Selisih Tukar Barang {$saleReturn->return_number}"];
+                    }
                 }
             } else {
                 $cashAccount = $refundMethod === 'cash' ? '1-1001' : '1-1002';

@@ -61,6 +61,18 @@
                                     <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                                         TUKAR BARANG
                                     </span>
+                                    @if(!empty($r->replacement_items))
+                                        <div class="mt-1 space-y-0.5 text-[10px] text-slate-700">
+                                            @foreach($r->replacement_items as $rep)
+                                                <div>&rarr; {{ $rep['product_name'] ?? '-' }} ({{ $rep['quantity'] ?? 0 }} {{ $rep['unit'] ?? '' }})</div>
+                                            @endforeach
+                                        </div>
+                                        @if((float) ($r->price_difference ?? 0) != 0)
+                                            <div class="text-[10px] font-mono font-bold {{ $r->price_difference > 0 ? 'text-amber-700' : 'text-rose-700' }}">
+                                                Selisih AP: {{ $r->price_difference > 0 ? '+' : '-' }}Rp {{ number_format(abs((float) $r->price_difference), 0, ',', '.') }}
+                                            </div>
+                                        @endif
+                                    @endif
                                     @if($r->exchange_notes)
                                         <div class="text-[10px] text-slate-500 mt-0.5 italic">{{ $r->exchange_notes }}</div>
                                     @endif
