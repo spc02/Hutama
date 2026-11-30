@@ -9,6 +9,8 @@ use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Customer;
 use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Business\Models\PharmacySetting;
+use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\HrAttendance;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Prescription\Models\Prescription;
 use App\Modules\Product\Models\Product;
@@ -88,6 +90,23 @@ class SalesController extends Controller
         $activeVouchers = Voucher::where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']);
         $qrisStatic = PharmacySetting::getValue($tenantId, 'qris_static_payload', $branchId, '');
 
+        $branchEmployees = Employee::where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'position']);
+
+        $activeClockIn = HrAttendance::where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->whereDate('attendance_date', now()->toDateString())
+            ->whereNotNull('clock_in')
+            ->whereNull('clock_out')
+            ->with('employee:id,name')
+            ->latest('clock_in')
+            ->first();
+
+        $defaultStaffName = $activeClockIn?->employee?->name ?? ($activeShift?->staff_name ?: $user->name);
+
         return view('modules.sales.pos', compact(
             'activeBranch',
             'activeShift',
@@ -97,7 +116,9 @@ class SalesController extends Controller
             'selectedPrescription',
             'heldCarts',
             'activeVouchers',
-            'qrisStatic'
+            'qrisStatic',
+            'branchEmployees',
+            'defaultStaffName'
         ));
     }
 

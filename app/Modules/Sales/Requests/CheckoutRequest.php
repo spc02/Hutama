@@ -16,6 +16,7 @@ class CheckoutRequest extends FormRequest
     {
         return [
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
+            'staff_name' => ['nullable', 'string', 'max:100'],
             'prescription_id' => ['nullable', 'integer', 'exists:prescriptions,id'],
             'sale_type' => ['nullable', 'string', 'in:regular,prescription,otc'],
             'items' => ['required', 'array', 'min:1'],

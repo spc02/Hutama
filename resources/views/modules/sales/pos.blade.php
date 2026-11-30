@@ -545,6 +545,20 @@
                     $initCustId = $selectedCustomer?->id ?? '';
                     $initCustLabel = $selectedCustomer ? ($selectedCustomer->name . ' (' . strtoupper($selectedCustomer->member_level ?? 'Reguler') . ')') : '';
                 @endphp
+                @if(isset($branchEmployees) && $branchEmployees->isNotEmpty())
+                <div class="mb-2">
+                    <div class="pos-select-box rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">Petugas:</span>
+                        <select id="selectStaffName" class="w-full bg-transparent text-xs font-bold text-slate-800 focus:outline-none">
+                            @foreach($branchEmployees as $emp)
+                                <option value="{{ $emp->name }}" {{ ($defaultStaffName ?? '') === $emp->name ? 'selected' : '' }}>
+                                    {{ $emp->name }} ({{ $emp->position }})
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                @endif
                 <div class="relative" id="customerPickerWrap">
                     <input type="hidden" name="customer_id" id="selectCustomer" value="{{ $initCustId }}">
                     <div class="pos-select-box rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
@@ -1424,6 +1438,7 @@
             const payload = {
                 items: cart.map(c => ({ product_id: c.id, quantity: c.quantity, unit_price: c.price })),
                 customer_id: customerId,
+                staff_name: document.getElementById('selectStaffName')?.value || null,
                 prescription_id: rxId,
                 discount_amount: discountAmount,
                 voucher_code: appliedVoucherCode,
@@ -1451,6 +1466,7 @@
             const payload = {
                 items: cart.map(c => ({ product_id: c.id, quantity: c.quantity, unit_price: c.price })),
                 customer_id: customerId,
+                staff_name: document.getElementById('selectStaffName')?.value || null,
                 prescription_id: rxId,
                 discount_amount: discountAmount,
                 voucher_code: appliedVoucherCode,

@@ -50,17 +50,13 @@ class SalesService
                 throw new BusinessRuleException('Cabang aktif belum dipilih.');
             }
 
-            // Verify active cashier shift (INFO-03: checkout requires an open shift)
+            // Optional active cashier shift (branches without shift open/close can checkout directly)
             $shift = CashierShift::where('tenant_id', $tenantId)
                 ->where('branch_id', $branchId)
                 ->where('user_id', $user->id)
                 ->where('status', 'open')
                 ->latest()
                 ->first();
-
-            if (! $shift) {
-                throw new BusinessRuleException('Kasir wajib membuka Shift Kasir terlebih dahulu sebelum melakukan transaksi POS.');
-            }
 
             $items = $data['items'] ?? [];
             if (empty($items)) {
@@ -202,11 +198,13 @@ class SalesService
             }
 
             // 2. Create Sale Record
+            $staffName = ! empty($data['staff_name']) ? trim((string) $data['staff_name']) : ($shift?->staff_name ?: null);
             $sale = Sale::create([
                 'tenant_id' => $tenantId,
                 'branch_id' => $branchId,
-                'cashier_shift_id' => $shift->id,
+                'cashier_shift_id' => $shift?->id,
                 'user_id' => $user->id,
+                'staff_name' => $staffName,
                 'customer_id' => ! empty($data['customer_id']) ? $data['customer_id'] : null,
                 'prescription_id' => ! empty($data['prescription_id']) ? $data['prescription_id'] : null,
                 'invoice_number' => $invoiceNumber,
@@ -273,7 +271,7 @@ class SalesService
             $journalLines = [];
 
             if ($paymentMethod === 'credit') {
-                if ($amountPaid > 0) {
+                if ($shift && $amountPaid > 0) {
                     $shift->increment('cash_in', $amountPaid);
                     $shift->increment('expected_cash', $amountPaid);
                 }
@@ -293,7 +291,7 @@ class SalesService
                 }
                 $netCash = min($grandTotal, max(0, $cashSum - $changeDue));
                 $netBank = max(0, round($grandTotal - $netCash, 2));
-                if ($netCash > 0) {
+                if ($shift && $netCash > 0) {
                     $shift->increment('cash_in', $netCash);
                     $shift->increment('expected_cash', $netCash);
                 }
@@ -305,7 +303,7 @@ class SalesService
                 }
                 $journalLines[] = ['account_code' => $revenueAccount, 'debit' => 0, 'credit' => $grandTotal, 'memo' => "Pendapatan Penjualan Split {$sale->invoice_number}"];
             } else {
-                if ($sale->payment_method === 'cash') {
+                if ($shift && $sale->payment_method === 'cash') {
                     $shift->increment('cash_in', $grandTotal);
                     $shift->increment('expected_cash', $grandTotal);
                 }

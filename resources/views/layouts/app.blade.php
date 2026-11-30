@@ -842,11 +842,11 @@
 
                 <!-- Right: Branch Selector, Shift Status & Shortcuts -->
                 <div class="flex items-center space-x-2.5 sm:space-x-3">
-                    <!-- Cashier Shift Badge Link -->
-                    <a href="{{ route('shifts.index') }}" 
+                    <!-- HR Absensi Quick Link -->
+                    <a href="{{ route('hr.attendances') }}" 
                         class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-medium border border-slate-200 hover:border-slate-300 transition-colors bg-slate-50 shadow-2xs">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>
-                        <span class="text-slate-700 font-semibold">Shift Kasir Aktif</span>
+                        <span class="text-slate-700 font-semibold">Absensi Karyawan</span>
                     </a>
 
                     <!-- Branch Switcher Dropdown (If Multi-Branch) -->

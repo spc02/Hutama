@@ -30,6 +30,7 @@ class Sale extends Model
         'branch_id',
         'cashier_shift_id',
         'user_id',
+        'staff_name',
         'customer_id',
         'prescription_id',
         'invoice_number',

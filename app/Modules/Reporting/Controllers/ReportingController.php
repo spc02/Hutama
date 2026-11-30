@@ -349,8 +349,9 @@ class ReportingController extends Controller
             $refunded = (float) ($returnsBySale[$s->id] ?? 0);
             $netTotal = max(0.0, (float) $s->grand_total - $refunded);
             $hppTotal = (float) ($hppBySale[$s->id] ?? 0);
+            $directStaff = trim((string) ($s->staff_name ?? ''));
             $shiftStaff = trim((string) ($s->cashierShift?->staff_name ?? ''));
-            $s->staff_display_name = $shiftStaff !== '' ? $shiftStaff : ($s->cashier->name ?? 'Kasir');
+            $s->staff_display_name = $directStaff !== '' ? $directStaff : ($shiftStaff !== '' ? $shiftStaff : ($s->cashier->name ?? 'Kasir'));
             $s->net_grand_total = $netTotal;
             $s->hpp_total = $hppTotal;
             $s->margin_total = $netTotal - $hppTotal;
