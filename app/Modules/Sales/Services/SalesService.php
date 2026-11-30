@@ -8,6 +8,8 @@ use App\Core\Support\TenantContext;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\AuditLog\Models\ActivityLog;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\WorkShift;
+use App\Modules\HR\Models\HrAttendance;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Services\InventoryService;
@@ -197,14 +199,37 @@ class SalesService
                 $changeDue = max(0, $amountPaid - $grandTotal);
             }
 
-            // 2. Create Sale Record
-            $staffName = ! empty($data['staff_name']) ? trim((string) $data['staff_name']) : ($shift?->staff_name ?: null);
+            // 2. Create Sale Record (3-layer staff & actual shift resolution)
+            $activeAttendance = HrAttendance::where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->whereDate('attendance_date', now()->toDateString())
+                ->whereNotNull('clock_in')
+                ->whereNull('clock_out')
+                ->with('employee:id,name')
+                ->latest('clock_in')
+                ->first();
+
+            $explicitStaff = ! empty($data['staff_name']) ? trim((string) $data['staff_name']) : null;
+            $staffName = $explicitStaff ?: ($activeAttendance?->employee?->name ?? ($shift?->staff_name ?: null));
+            $workShiftName = $activeAttendance?->shift_name ?? ($shift?->shift_name ?: null);
+
+            if (! $workShiftName) {
+                $nowTime = now()->format('H:i');
+                $matchedWs = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->first(function ($ws) use ($nowTime) {
+                    return $ws->start_time <= $ws->end_time
+                        ? ($nowTime >= $ws->start_time && $nowTime < $ws->end_time)
+                        : ($nowTime >= $ws->start_time || $nowTime < $ws->end_time);
+                });
+                $workShiftName = $matchedWs?->label;
+            }
+
             $sale = Sale::create([
                 'tenant_id' => $tenantId,
                 'branch_id' => $branchId,
                 'cashier_shift_id' => $shift?->id,
                 'user_id' => $user->id,
                 'staff_name' => $staffName,
+                'work_shift_name' => $workShiftName,
                 'customer_id' => ! empty($data['customer_id']) ? $data['customer_id'] : null,
                 'prescription_id' => ! empty($data['prescription_id']) ? $data['prescription_id'] : null,
                 'invoice_number' => $invoiceNumber,

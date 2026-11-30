@@ -200,4 +200,50 @@ class HrModuleTest extends TestCase
 
         $this->assertDatabaseCount('work_shifts', 3);
     }
+
+    public function test_clock_in_auto_closes_previous_shift_handoff(): void
+    {
+        $empA = Employee::create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'employee_code' => 'KRY-010',
+            'name' => 'Salsa',
+            'position' => 'Kasir',
+            'default_shift' => 'Shift Pagi (07:00 - 14:00)',
+            'base_salary' => 1800000,
+            'allowance' => 300000,
+            'is_active' => true,
+        ]);
+
+        $empB = Employee::create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'employee_code' => 'KRY-011',
+            'name' => 'Rina',
+            'position' => 'Kasir',
+            'default_shift' => 'Shift Siang (14:00 - 21:00)',
+            'base_salary' => 1800000,
+            'allowance' => 300000,
+            'is_active' => true,
+        ]);
+
+        // Employee A clocks in for Shift Pagi
+        $this->actingAs($this->kasir)->post(route('hr.attendances.clock_in'), [
+            'employee_id' => $empA->id,
+            'shift_name' => 'Shift Pagi (07:00 - 14:00)',
+        ])->assertRedirect();
+
+        $attA = HrAttendance::where('employee_id', $empA->id)->firstOrFail();
+        $this->assertNull($attA->clock_out);
+
+        // Employee B clocks in for Shift Siang -> auto-closes Employee A's open Shift Pagi
+        $this->actingAs($this->kasir)->post(route('hr.attendances.clock_in'), [
+            'employee_id' => $empB->id,
+            'shift_name' => 'Shift Siang (14:00 - 21:00)',
+        ])->assertRedirect();
+
+        $this->assertNotNull($attA->fresh()->clock_out);
+        $attB = HrAttendance::where('employee_id', $empB->id)->firstOrFail();
+        $this->assertNull($attB->clock_out);
+    }
 }

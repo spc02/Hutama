@@ -21,6 +21,7 @@ class HrAttendance extends Model
         'clock_in',
         'clock_out',
         'status',
+        'late_minutes',
         'notes',
         'recorded_by',
     ];
@@ -29,6 +30,7 @@ class HrAttendance extends Model
         'attendance_date' => 'date',
         'clock_in' => 'datetime',
         'clock_out' => 'datetime',
+        'late_minutes' => 'integer',
     ];
 
     public function employee(): BelongsTo

@@ -181,6 +181,9 @@
                             </td>
                             <td class="py-2.5 px-3 text-center">
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $badge }}">{{ $att->status }}</span>
+                                @if($att->status === 'terlambat' && ($att->late_minutes ?? 0) > 0)
+                                    <div class="text-[10px] text-amber-700 font-semibold mt-0.5">+{{ $att->late_minutes }} mnt</div>
+                                @endif
                             </td>
                             <td class="py-2.5 px-3 text-right">
                                 @if($att->clock_in && !$att->clock_out)

@@ -355,7 +355,12 @@ class ReportingController extends Controller
             ->get();
 
         if ($filterTimeStart && $filterTimeEnd) {
-            $salesList = $salesList->filter(function ($s) use ($filterTimeStart, $filterTimeEnd) {
+            $salesList = $salesList->filter(function ($s) use ($filterTimeStart, $filterTimeEnd, $selectedShiftId, $selectedShiftLabel) {
+                // Prioritize actual shift recorded from clock-in handoff when filtering by a named shift
+                if ($selectedShiftId !== 'custom' && ! empty($s->work_shift_name)) {
+                    return $s->work_shift_name === $selectedShiftLabel;
+                }
+
                 $t = $s->sale_date->format('H:i');
                 if ($filterTimeStart <= $filterTimeEnd) {
                     return $t >= $filterTimeStart && $t < $filterTimeEnd;
@@ -522,6 +527,10 @@ class ReportingController extends Controller
 
         $shiftSummary = $netSalesList
             ->groupBy(function ($s) use ($workShifts) {
+                if (! empty($s->work_shift_name)) {
+                    return $s->work_shift_name;
+                }
+
                 $t = $s->sale_date->format('H:i');
                 foreach ($workShifts as $ws) {
                     $inRange = $ws->start_time <= $ws->end_time

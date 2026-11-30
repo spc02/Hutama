@@ -31,6 +31,7 @@ class Sale extends Model
         'cashier_shift_id',
         'user_id',
         'staff_name',
+        'work_shift_name',
         'customer_id',
         'prescription_id',
         'invoice_number',

@@ -103,15 +103,38 @@ class HrController extends Controller
         }
 
         $isLate = false;
+        $lateMinutes = 0;
         $matchedShift = WorkShift::ensureDefaults($tenantId)->first(fn ($ws) => $ws->label === $validated['shift_name'] || str_contains($validated['shift_name'], $ws->name));
         if ($matchedShift) {
-            $deadline = Carbon::createFromFormat('H:i', $matchedShift->start_time)->addMinutes($matchedShift->late_tolerance_minutes)->format('H:i');
-            $isLate = $now->format('H:i') > $deadline;
+            $startCarbon = Carbon::createFromFormat('Y-m-d H:i', "{$today} {$matchedShift->start_time}");
+            $deadlineCarbon = $startCarbon->copy()->addMinutes($matchedShift->late_tolerance_minutes);
+            if ($now->gt($deadlineCarbon)) {
+                $isLate = true;
+                $lateMinutes = (int) $startCarbon->diffInMinutes($now);
+            }
         } elseif (str_contains($validated['shift_name'], 'Pagi')) {
-            $isLate = $now->format('H:i') > '07:15';
+            $startCarbon = Carbon::createFromFormat('Y-m-d H:i', "{$today} 07:00");
+            if ($now->gt($startCarbon->copy()->addMinutes(15))) {
+                $isLate = true;
+                $lateMinutes = (int) $startCarbon->diffInMinutes($now);
+            }
         } elseif (str_contains($validated['shift_name'], 'Siang')) {
-            $isLate = $now->format('H:i') > '14:15';
+            $startCarbon = Carbon::createFromFormat('Y-m-d H:i', "{$today} 14:00");
+            if ($now->gt($startCarbon->copy()->addMinutes(15))) {
+                $isLate = true;
+                $lateMinutes = (int) $startCarbon->diffInMinutes($now);
+            }
         }
+
+        // Auto-handoff: close any open attendance from a different shift in the same branch today
+        HrAttendance::where('tenant_id', $tenantId)
+            ->where('branch_id', $employee->branch_id)
+            ->whereDate('attendance_date', $today)
+            ->where('employee_id', '!=', $employee->id)
+            ->where('shift_name', '!=', $validated['shift_name'])
+            ->whereNotNull('clock_in')
+            ->whereNull('clock_out')
+            ->update(['clock_out' => $now]);
 
         HrAttendance::updateOrCreate(
             ['employee_id' => $employee->id, 'attendance_date' => $today],
@@ -121,12 +144,13 @@ class HrController extends Controller
                 'shift_name' => $validated['shift_name'],
                 'clock_in' => $now,
                 'status' => $isLate ? 'terlambat' : 'hadir',
+                'late_minutes' => $lateMinutes,
                 'notes' => $validated['notes'] ?? null,
                 'recorded_by' => $user->id,
             ]
         );
 
-        $statusLabel = $isLate ? 'Terlambat' : 'Hadir Tepat Waktu';
+        $statusLabel = $isLate ? "Terlambat {$lateMinutes} menit" : 'Hadir Tepat Waktu';
 
         return back()->with('success', "Absen masuk {$employee->name} tercatat pukul {$now->format('H:i')} ({$statusLabel}).");
     }
