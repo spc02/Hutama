@@ -35,6 +35,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class RealisticThreeYearsSeeder extends Seeder
 {
@@ -88,38 +89,22 @@ class RealisticThreeYearsSeeder extends Seeder
     {
         // Reset only transactional dummy records (keep existing products, employees, branches, users intact!)
         DB::transaction(function () {
-            DB::table('sale_return_items')->delete();
-            DB::table('sale_returns')->delete();
-            DB::table('sale_receivable_payments')->delete();
-            DB::table('sale_items')->delete();
-            DB::table('sales')->delete();
-            DB::table('prescription_items')->delete();
-            DB::table('prescriptions')->delete();
-            DB::table('held_carts')->delete();
-            DB::table('missed_sales')->delete();
-            DB::table('cashier_shifts')->delete();
-            DB::table('branch_transfer_items')->delete();
-            DB::table('branch_transfers')->delete();
-            DB::table('stock_opname_items')->delete();
-            DB::table('stock_opnames')->delete();
-            DB::table('stock_adjustment_items')->delete();
-            DB::table('stock_adjustments')->delete();
-            DB::table('stock_movements')->delete();
-            DB::table('purchase_return_items')->delete();
-            DB::table('purchase_returns')->delete();
-            DB::table('supplier_payments')->delete();
-            DB::table('purchase_invoice_items')->delete();
-            DB::table('purchase_invoices')->delete();
-            DB::table('purchase_order_items')->delete();
-            DB::table('purchase_orders')->delete();
-            DB::table('purchase_defectas')->delete();
-            DB::table('journal_entry_lines')->delete();
-            DB::table('journal_entries')->delete();
-            DB::table('fixed_assets')->delete();
-            DB::table('activity_logs')->delete();
-            DB::table('hr_payrolls')->delete();
-            DB::table('hr_leaves')->delete();
-            DB::table('hr_attendances')->delete();
+            $tablesToClear = [
+                'sale_return_items', 'sale_returns', 'sale_receivable_payments', 'sale_items', 'sales',
+                'prescription_items', 'prescriptions', 'held_carts', 'missed_sales', 'cashier_shifts',
+                'branch_transfer_items', 'branch_transfers', 'stock_opname_items', 'stock_opnames',
+                'stock_adjustment_items', 'stock_adjustments', 'stock_movements',
+                'purchase_return_items', 'purchase_returns', 'supplier_payments',
+                'purchase_invoice_items', 'purchase_invoices', 'purchase_order_items', 'purchase_orders',
+                'defecta_lists', 'purchase_defectas', 'journal_entry_lines', 'journal_entries',
+                'fixed_assets', 'activity_logs', 'hr_payrolls', 'hr_leaves', 'hr_attendances',
+            ];
+
+            foreach ($tablesToClear as $tbl) {
+                if (Schema::hasTable($tbl)) {
+                    DB::table($tbl)->delete();
+                }
+            }
         });
 
         // Ensure base 3-month realistic data & 6 employees exist
