@@ -19,6 +19,7 @@ class CashierShift extends Model
         'branch_id',
         'user_id',
         'shift_name',
+        'staff_name',
         'started_at',
         'ended_at',
         'starting_cash',

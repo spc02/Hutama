@@ -28,7 +28,11 @@
             <div class="flex items-center space-x-3">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
                 <div>
-                    <span class="font-bold text-emerald-900">{{ $activeShift->shift_name }} Sedang Berjalan</span>
+                    <span class="font-bold text-emerald-900">{{ $activeShift->shift_name }}</span>
+                    @if($activeShift->staff_name)
+                        <span class="ml-1.5 px-2 py-0.5 rounded bg-emerald-200/70 text-emerald-900 font-bold">{{ $activeShift->staff_name }}</span>
+                    @endif
+                    <span class="text-slate-600 ml-1">Sedang Berjalan</span>
                     <span class="text-slate-500 ml-2">Dimulai {{ $activeShift->started_at->format('H:i') }} WIB</span>
                 </div>
             </div>
@@ -59,7 +63,12 @@
                     @forelse($shifts as $sh)
                         <tr class="hover:bg-slate-50/75 transition-colors">
                             <td class="py-2.5 px-3 font-bold text-slate-900">{{ $sh->shift_name }}</td>
-                            <td class="py-2.5 px-3 font-medium">{{ $sh->cashier->name }}</td>
+                            <td class="py-2.5 px-3 font-medium">
+                                <div class="font-bold text-slate-900">{{ $sh->staff_name ?: ($sh->cashier->name ?? '-') }}</div>
+                                @if($sh->staff_name && $sh->cashier && $sh->staff_name !== $sh->cashier->name)
+                                    <div class="text-[10px] text-slate-400">Akun: {{ $sh->cashier->name }}</div>
+                                @endif
+                            </td>
                             <td class="py-2.5 px-3 font-mono">{{ $sh->started_at->format('d/m/Y H:i') }}</td>
                             <td class="py-2.5 px-3 font-mono">{{ $sh->ended_at ? $sh->ended_at->format('d/m/Y H:i') : '-' }}</td>
                             <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($sh->starting_cash, 0, ',', '.') }}</td>

@@ -327,6 +327,7 @@ class SalesController extends Controller
             'branch_id' => $branchId,
             'user_id' => $user->id,
             'shift_name' => $validated['shift_name'],
+            'staff_name' => isset($validated['staff_name']) && trim($validated['staff_name']) !== '' ? trim($validated['staff_name']) : $user->name,
             'started_at' => now(),
             'starting_cash' => (float) $validated['starting_cash'],
             'expected_cash' => (float) $validated['starting_cash'],

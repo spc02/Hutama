@@ -327,7 +327,7 @@ class ReportingController extends Controller
             ->when($selectedBranchId !== 'all', fn ($q) => $q->where('branch_id', (int) $selectedBranchId))
             ->where('status', 'completed')
             ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"])
-            ->with(['cashier', 'branch', 'customer', 'items.product'])
+            ->with(['cashier', 'cashierShift', 'branch', 'customer', 'items.product'])
             ->latest('sale_date')
             ->get();
 
@@ -349,6 +349,8 @@ class ReportingController extends Controller
             $refunded = (float) ($returnsBySale[$s->id] ?? 0);
             $netTotal = max(0.0, (float) $s->grand_total - $refunded);
             $hppTotal = (float) ($hppBySale[$s->id] ?? 0);
+            $shiftStaff = trim((string) ($s->cashierShift?->staff_name ?? ''));
+            $s->staff_display_name = $shiftStaff !== '' ? $shiftStaff : ($s->cashier->name ?? 'Kasir');
             $s->net_grand_total = $netTotal;
             $s->hpp_total = $hppTotal;
             $s->margin_total = $netTotal - $hppTotal;
@@ -365,7 +367,7 @@ class ReportingController extends Controller
         $overallUnitCost = $totalTrx > 0 ? ($totalOmzet / $totalTrx) : 0.0;
 
         $cashierSummary = $netSalesList
-            ->groupBy(fn ($s) => ($s->user_id ?? 0).'|'.($s->branch_id ?? 0))
+            ->groupBy(fn ($s) => strtolower($s->staff_display_name).'|'.($s->branch_id ?? 0))
             ->map(function ($group) use ($totalOmzet) {
                 $first = $group->first();
                 $omzet = (float) $group->sum('net_grand_total');
@@ -379,7 +381,7 @@ class ReportingController extends Controller
                 $unitCost = $trx > 0 ? ($omzet / $trx) : 0.0;
 
                 return [
-                    'cashier_name' => $first->cashier->name ?? 'Kasir',
+                    'cashier_name' => $first->staff_display_name,
                     'branch_name' => $first->branch->name ?? '-',
                     'trx_count' => $trx,
                     'cash_total' => $cash,
@@ -398,7 +400,7 @@ class ReportingController extends Controller
             ->values();
 
         $unitCostDailyRows = $netSalesList
-            ->groupBy(fn ($s) => $s->sale_date->toDateString().'|'.($s->user_id ?? 0).'|'.($s->branch_id ?? 0))
+            ->groupBy(fn ($s) => $s->sale_date->toDateString().'|'.strtolower($s->staff_display_name).'|'.($s->branch_id ?? 0))
             ->map(function ($group) {
                 $first = $group->first();
                 $rev = (float) $group->sum('net_grand_total');
@@ -408,7 +410,7 @@ class ReportingController extends Controller
 
                 return [
                     'date' => $first->sale_date->toDateString(),
-                    'sales_name' => $first->cashier->name ?? 'Kasir',
+                    'sales_name' => $first->staff_display_name,
                     'branch_name' => $first->branch->name ?? '-',
                     'total_revenue' => $rev,
                     'total_hpp' => $hpp,
@@ -466,7 +468,7 @@ class ReportingController extends Controller
                 'date_formatted' => $s->sale_date->format('d/m/Y'),
                 'time_str' => $s->sale_date->format('H:i'),
                 'invoice_number' => $s->invoice_number,
-                'cashier_name' => $s->cashier->name ?? 'Kasir',
+                'cashier_name' => $s->staff_display_name,
                 'branch_name' => $s->branch->name ?? '-',
                 'customer_name' => $s->customer->name ?? 'Pelanggan Umum',
                 'is_member' => (bool) $s->customer_id,

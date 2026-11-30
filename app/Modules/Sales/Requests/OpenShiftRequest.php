@@ -17,6 +17,7 @@ class OpenShiftRequest extends FormRequest
         return [
             'starting_cash' => ['required', 'numeric', 'min:0'],
             'shift_name' => ['required', 'string', 'max:50'],
+            'staff_name' => ['nullable', 'string', 'max:100'],
         ];
     }
 }

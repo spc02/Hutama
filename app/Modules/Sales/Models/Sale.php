@@ -97,6 +97,14 @@ class Sale extends Model
     }
 
     /**
+     * @return BelongsTo<CashierShift, $this>
+     */
+    public function cashierShift(): BelongsTo
+    {
+        return $this->belongsTo(CashierShift::class, 'cashier_shift_id');
+    }
+
+    /**
      * @return BelongsTo<Customer, $this>
      */
     public function customer(): BelongsTo
