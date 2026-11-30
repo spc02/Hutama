@@ -181,6 +181,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/accounting/ledger', [AccountingController::class, 'ledger'])->name('accounting.ledger');
         Route::get('/accounting/trial-balance', [AccountingController::class, 'trialBalance'])->name('accounting.trial_balance');
         Route::get('/accounting/cash-flow', [AccountingController::class, 'cashFlow'])->name('accounting.cash_flow');
+        Route::get('/accounting/income-statement', [AccountingController::class, 'incomeStatement'])->name('accounting.income_statement');
+        Route::get('/accounting/balance-sheet', [AccountingController::class, 'balanceSheet'])->name('accounting.balance_sheet');
         Route::get('/accounting/fixed-assets', [AccountingController::class, 'fixedAssets'])->name('accounting.fixed_assets');
         Route::get('/accounting/fixed-assets/create', [AccountingController::class, 'createFixedAsset'])->name('accounting.fixed_assets.create');
         Route::post('/accounting/fixed-assets', [AccountingController::class, 'storeFixedAsset'])->name('accounting.fixed_assets.store');

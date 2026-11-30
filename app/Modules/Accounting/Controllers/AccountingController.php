@@ -416,4 +416,132 @@ class AccountingController extends Controller
 
         return back()->with('success', 'Penyusutan Rp '.number_format($charge, 0, ',', '.')." untuk {$fixedAsset->name} berhasil dijurnal.");
     }
+
+    public function incomeStatement(Request $request): View
+    {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
+        $endDate = $request->input('end_date', now()->toDateString());
+
+        $rows = DB::table('chart_of_accounts as coa')
+            ->leftJoin('journal_entry_lines as jel', 'coa.id', '=', 'jel.chart_of_account_id')
+            ->leftJoin('journal_entries as je', function ($join) use ($startDate, $endDate) {
+                $join->on('jel.journal_entry_id', '=', 'je.id')
+                    ->where('je.status', '=', 'posted')
+                    ->whereBetween('je.entry_date', [$startDate, $endDate]);
+            })
+            ->where('coa.tenant_id', $tenantId)
+            ->whereIn('coa.category', ['revenue', 'cogs', 'expense'])
+            ->select(
+                'coa.code',
+                'coa.name',
+                'coa.category',
+                DB::raw('COALESCE(SUM(CASE WHEN je.id IS NOT NULL THEN jel.debit ELSE 0 END), 0) as total_debit'),
+                DB::raw('COALESCE(SUM(CASE WHEN je.id IS NOT NULL THEN jel.credit ELSE 0 END), 0) as total_credit')
+            )
+            ->groupBy('coa.id', 'coa.code', 'coa.name', 'coa.category')
+            ->orderBy('coa.code')
+            ->get();
+
+        $revenues = $rows->where('category', 'revenue')->map(fn ($r) => [
+            'code' => $r->code,
+            'name' => $r->name,
+            'amount' => (float) $r->total_credit - (float) $r->total_debit,
+        ])->filter(fn ($r) => abs($r['amount']) > 0)->values();
+
+        $cogsItems = $rows->filter(fn ($r) => $r->category === 'cogs' || str_starts_with($r->code, '5-'))->map(fn ($r) => [
+            'code' => $r->code,
+            'name' => $r->name,
+            'amount' => (float) $r->total_debit - (float) $r->total_credit,
+        ])->filter(fn ($r) => abs($r['amount']) > 0)->values();
+
+        $expenses = $rows->filter(fn ($r) => $r->category === 'expense' && ! str_starts_with($r->code, '5-'))->map(fn ($r) => [
+            'code' => $r->code,
+            'name' => $r->name,
+            'amount' => (float) $r->total_debit - (float) $r->total_credit,
+        ])->filter(fn ($r) => abs($r['amount']) > 0)->values();
+
+        $totalRevenue = (float) $revenues->sum('amount');
+        $totalCogs = (float) $cogsItems->sum('amount');
+        $grossProfit = $totalRevenue - $totalCogs;
+        $totalExpenses = (float) $expenses->sum('amount');
+        $netProfit = $grossProfit - $totalExpenses;
+
+        return view('modules.accounting.income_statement', compact(
+            'startDate',
+            'endDate',
+            'revenues',
+            'cogsItems',
+            'expenses',
+            'totalRevenue',
+            'totalCogs',
+            'grossProfit',
+            'totalExpenses',
+            'netProfit'
+        ));
+    }
+
+    public function balanceSheet(Request $request): View
+    {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        $asOfDate = $request->input('as_of_date', now()->toDateString());
+
+        $rows = DB::table('chart_of_accounts as coa')
+            ->leftJoin('journal_entry_lines as jel', 'coa.id', '=', 'jel.chart_of_account_id')
+            ->leftJoin('journal_entries as je', function ($join) use ($asOfDate) {
+                $join->on('jel.journal_entry_id', '=', 'je.id')
+                    ->where('je.status', '=', 'posted')
+                    ->where('je.entry_date', '<=', $asOfDate);
+            })
+            ->where('coa.tenant_id', $tenantId)
+            ->select(
+                'coa.code',
+                'coa.name',
+                'coa.category',
+                DB::raw('COALESCE(SUM(CASE WHEN je.id IS NOT NULL THEN jel.debit ELSE 0 END), 0) as total_debit'),
+                DB::raw('COALESCE(SUM(CASE WHEN je.id IS NOT NULL THEN jel.credit ELSE 0 END), 0) as total_credit')
+            )
+            ->groupBy('coa.id', 'coa.code', 'coa.name', 'coa.category')
+            ->orderBy('coa.code')
+            ->get();
+
+        $assets = $rows->where('category', 'asset')->map(fn ($r) => [
+            'code' => $r->code,
+            'name' => $r->name,
+            'amount' => (float) $r->total_debit - (float) $r->total_credit,
+        ])->filter(fn ($r) => abs($r['amount']) > 0)->values();
+
+        $liabilities = $rows->where('category', 'liability')->map(fn ($r) => [
+            'code' => $r->code,
+            'name' => $r->name,
+            'amount' => (float) $r->total_credit - (float) $r->total_debit,
+        ])->filter(fn ($r) => abs($r['amount']) > 0)->values();
+
+        $equities = $rows->where('category', 'equity')->map(fn ($r) => [
+            'code' => $r->code,
+            'name' => $r->name,
+            'amount' => (float) $r->total_credit - (float) $r->total_debit,
+        ])->filter(fn ($r) => abs($r['amount']) > 0)->values();
+
+        $totalRevenue = $rows->where('category', 'revenue')->sum(fn ($r) => (float) $r->total_credit - (float) $r->total_debit);
+        $totalExpenseAndCogs = $rows->whereIn('category', ['cogs', 'expense'])->sum(fn ($r) => (float) $r->total_debit - (float) $r->total_credit);
+        $currentEarnings = $totalRevenue - $totalExpenseAndCogs;
+
+        $totalAssets = (float) $assets->sum('amount');
+        $totalLiabilities = (float) $liabilities->sum('amount');
+        $totalEquity = (float) $equities->sum('amount') + $currentEarnings;
+        $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity;
+
+        return view('modules.accounting.balance_sheet', compact(
+            'asOfDate',
+            'assets',
+            'liabilities',
+            'equities',
+            'currentEarnings',
+            'totalAssets',
+            'totalLiabilities',
+            'totalEquity',
+            'totalLiabilitiesAndEquity'
+        ));
+    }
 }
