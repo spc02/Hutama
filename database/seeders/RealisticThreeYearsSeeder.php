@@ -358,13 +358,23 @@ class RealisticThreeYearsSeeder extends Seeder
                         );
                     }
 
-                    // 2) Monthly Sales Transactions (3 sales per month per branch = ~200+ historical sales over 3 years)
+                    // 2) Monthly Sales Transactions (10 sales per month per branch = ~720+ historical sales over 3 years)
                     $paymentMethods = ['cash', 'qris', 'transfer'];
-                    for ($s = 0; $s < 3; $s++) {
-                        $saleDate = $monthBase->copy()->startOfMonth()->addDays(5 + ($s * 8) + $brIdx);
+                    $staffPool = collect([$branchUser, $ownerUser])->filter()->unique('id')->values();
+                    $saleHours = [8, 9, 10, 11, 13, 15, 16, 18, 19, 20];
+                    $saleMinutes = [15, 40, 22, 50, 10, 35, 48, 20, 5, 30];
+
+                    for ($s = 0; $s < 10; $s++) {
+                        $dayOffset = 1 + (($s * 2 + $brIdx) % 27);
+                        $saleDate = $monthBase->copy()->startOfMonth()->addDays($dayOffset);
                         $saleSeq++;
                         $invNumber = sprintf('INV-%s-%s-%05d', $br->code, $saleDate->format('ym'), $saleSeq);
-                        $customer = $customers[($monthsAgo + $s) % $customers->count()];
+                        // Mix of Member (~65%) and Pelanggan Umum (~35%)
+                        $isMemberSale = (($monthsAgo + $s) % 3) !== 0;
+                        $customer = ($isMemberSale && $customers->isNotEmpty())
+                            ? $customers[($monthsAgo + $s) % $customers->count()]
+                            : null;
+                        $servingStaff = $staffPool[($monthsAgo + $s + $brIdx) % $staffPool->count()];
                         $method = $paymentMethods[($monthsAgo + $s) % 3];
 
                         $saleSubtotal = 0.0;
@@ -394,10 +404,10 @@ class RealisticThreeYearsSeeder extends Seeder
                             'tenant_id' => $tenantId,
                             'branch_id' => $br->id,
                             'customer_id' => $customer?->id,
-                            'user_id' => $branchUser->id,
+                            'user_id' => $servingStaff->id,
                             'invoice_number' => $invNumber,
-                            'sale_date' => $saleDate->copy()->setTime(10 + $s * 2, 15),
-                            'sale_type' => ($s === 2 && $doctors->isNotEmpty()) ? 'prescription' : 'otc',
+                            'sale_date' => $saleDate->copy()->setTime($saleHours[$s], $saleMinutes[$s]),
+                            'sale_type' => ($s % 4 === 2 && $doctors->isNotEmpty()) ? 'prescription' : 'otc',
                             'subtotal' => $saleSubtotal,
                             'discount_amount' => 0,
                             'tax_amount' => 0,
@@ -454,7 +464,7 @@ class RealisticThreeYearsSeeder extends Seeder
                         $this->postJournalFast(
                             $tenantId,
                             $br->id,
-                            $branchUser->id,
+                            $servingStaff->id,
                             "Penjualan {$invNumber}",
                             [
                                 ['account_code' => $cashAccount, 'debit' => $saleSubtotal, 'credit' => 0, 'memo' => 'Penerimaan Penjualan'],
@@ -468,6 +478,59 @@ class RealisticThreeYearsSeeder extends Seeder
                             $coaIds
                         );
                     }
+
+                    // 3) Monthly Operational Expenses per Branch (Gaji, Listrik/Air/WiFi, Kemasan/ATK)
+                    $expMonthName = $monthBase->translatedFormat('F Y');
+                    $expDateGaji = $monthBase->copy()->startOfMonth()->addDays(24);
+                    $expDateOps = $monthBase->copy()->startOfMonth()->addDays(14);
+                    $gajiAmount = $brIdx === 0 ? 4800000 : 4200000;
+                    $utilAmount = $brIdx === 0 ? 750000 : 650000;
+                    $atkAmount = 175000 + (($monthsAgo % 3) * 25000);
+
+                    $this->postJournalFast(
+                        $tenantId,
+                        $br->id,
+                        $ownerUser->id,
+                        "Beban Gaji Karyawan & Apoteker {$br->name} ({$expMonthName})",
+                        [
+                            ['account_code' => '6-1001', 'debit' => $gajiAmount, 'credit' => 0, 'memo' => "Gaji {$expMonthName}"],
+                            ['account_code' => '1-1002', 'debit' => 0, 'credit' => $gajiAmount, 'memo' => 'Transfer Gaji'],
+                        ],
+                        'Expense',
+                        null,
+                        $expDateGaji->toDateString(),
+                        $coaIds
+                    );
+
+                    $this->postJournalFast(
+                        $tenantId,
+                        $br->id,
+                        $branchUser->id,
+                        "Beban Listrik, Air & Internet {$br->name} ({$expMonthName})",
+                        [
+                            ['account_code' => '6-1002', 'debit' => $utilAmount, 'credit' => 0, 'memo' => "Utilitas {$expMonthName}"],
+                            ['account_code' => '1-1001', 'debit' => 0, 'credit' => $utilAmount, 'memo' => 'Bayar Utilitas Kas'],
+                        ],
+                        'Expense',
+                        null,
+                        $expDateOps->toDateString(),
+                        $coaIds
+                    );
+
+                    $this->postJournalFast(
+                        $tenantId,
+                        $br->id,
+                        $branchUser->id,
+                        "Biaya Kemasan, Etiket & ATK {$br->name} ({$expMonthName})",
+                        [
+                            ['account_code' => '6-1002', 'debit' => $atkAmount, 'credit' => 0, 'memo' => "ATK & Kemasan {$expMonthName}"],
+                            ['account_code' => '1-1001', 'debit' => 0, 'credit' => $atkAmount, 'memo' => 'Kas Kecil Cabang'],
+                        ],
+                        'Expense',
+                        null,
+                        $expDateOps->copy()->subDays(5)->toDateString(),
+                        $coaIds
+                    );
                 }
             }
         });
