@@ -496,9 +496,6 @@
                             <a href="{{ route('purchasing.defecta') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('purchasing.defecta*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Buku Defecta (Kebutuhan)
                             </a>
-                            <a href="{{ route('purchasing.price_compare') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('purchasing.price_compare') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Cek Supplier Termurah
-                            </a>
                             <a href="{{ route('purchasing.orders') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('purchasing.orders*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Surat Pesanan (PO)
                             </a>
@@ -510,6 +507,9 @@
                             </a>
                             <a href="{{ route('purchasing.returns') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('purchasing.returns*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Retur Pembelian (PBF)
+                            </a>
+                            <a href="{{ route('purchasing.price_compare') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('purchasing.price_compare') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Cek Supplier Termurah
                             </a>
                         </div>
                     </div>
