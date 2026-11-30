@@ -90,6 +90,10 @@ class AccessControlService
                 'settings.integrations' => 'Integrasi API Key AI (Owner)',
                 'settings.access_control' => 'Pusat Hak Akses & Kunci Angka Modal',
             ],
+            'HR & Karyawan' => [
+                'hr.attendance' => 'Absensi & Pengajuan Cuti Karyawan',
+                'hr.manage' => 'Kelola Karyawan, Persetujuan Cuti & Penggajian',
+            ],
         ];
     }
 
@@ -201,6 +205,7 @@ class AccessControlService
                 'prescriptions.manage',
                 'reports.sales', 'reports.inventory', 'reports.regulatory',
                 'master.contacts', 'settings.customization',
+                'hr.attendance',
             ];
             $perms = [];
             foreach ($allKeys as $k) {
@@ -225,6 +230,7 @@ class AccessControlService
             'prescriptions.manage',
             'reports.sales', 'reports.regulatory',
             'master.contacts', 'settings.customization',
+            'hr.attendance',
         ];
         $perms = [];
         foreach ($allKeys as $k) {

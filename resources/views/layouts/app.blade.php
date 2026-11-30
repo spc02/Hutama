@@ -194,6 +194,7 @@
             purchasing: {{ request()->routeIs('purchasing.*') ? 'true' : 'false' }},
             accounting: {{ request()->routeIs('accounting.*') ? 'true' : 'false' }},
             master: {{ request()->routeIs('suppliers.*', 'customers.*', 'doctors.*', 'pharmacists.*', 'branches.*', 'users.*') ? 'true' : 'false' }},
+            hr: {{ request()->routeIs('hr.*') ? 'true' : 'false' }},
             reports: {{ request()->routeIs('reports.*', 'audit.*') ? 'true' : 'false' }},
             settings: {{ request()->routeIs('settings.*') ? 'true' : 'false' }}
         },
@@ -257,6 +258,10 @@
             { title: 'Apoteker (SIPA)', url: '{{ route('pharmacists.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Outlet Cabang Apotek', url: '{{ route('branches.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Pengguna & Hak Akses', url: '{{ route('users.index') }}', group: 'Master Data', hotkey: '' },
+            { title: 'Absensi Karyawan', url: '{{ route('hr.attendances') }}', group: 'HR', hotkey: '' },
+            { title: 'Cuti & Izin Karyawan', url: '{{ route('hr.leaves') }}', group: 'HR', hotkey: '' },
+            { title: 'Penggajian Karyawan (Payroll)', url: '{{ route('hr.payroll') }}', group: 'HR', hotkey: '' },
+            { title: 'Data Karyawan', url: '{{ route('hr.employees') }}', group: 'HR', hotkey: '' },
             { title: 'Audit Trail Aktivitas', url: '{{ route('audit.index') }}', group: 'Sistem', hotkey: '' }
         ],
         get filteredMenus() {
@@ -607,6 +612,40 @@
                             @if($aclSvc::can($aclCurUser, 'settings.access_control'))
                             <a href="{{ route('settings.access_control') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.access_control*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Hak Akses &amp; Kunci Modal
+                            </a>
+                            @endif
+                        </div>
+                    </div>
+                    @endif
+
+                    <!-- Dropdown Accordion: HR -->
+                    @if($aclSvc::can($aclCurUser, 'hr.attendance') || $aclSvc::can($aclCurUser, 'hr.manage'))
+                    <div class="space-y-0.5">
+                        <button type="button" @click="toggleSubmenu('hr')"
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="p-1 rounded-md bg-teal-500/10 text-teal-400 group-hover:bg-teal-500/20">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                </span>
+                                <span class="font-semibold text-xs">HR</span>
+                            </div>
+                            <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.hr ? 'rotate-180 text-teal-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+                        <div x-show="openSubmenu.hr" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
+                            @if($aclSvc::can($aclCurUser, 'hr.attendance'))
+                            <a href="{{ route('hr.attendances') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('hr.attendances*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Absensi
+                            </a>
+                            <a href="{{ route('hr.leaves') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('hr.leaves*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Cuti &amp; Izin
+                            </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'hr.manage'))
+                            <a href="{{ route('hr.payroll') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('hr.payroll*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Penggajian
+                            </a>
+                            <a href="{{ route('hr.employees') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('hr.employees*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Karyawan
                             </a>
                             @endif
                         </div>

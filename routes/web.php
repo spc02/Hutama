@@ -4,6 +4,7 @@ use App\Modules\Accounting\Controllers\AccountingController;
 use App\Modules\AuditLog\Controllers\AuditController;
 use App\Modules\Business\Controllers\DashboardController;
 use App\Modules\Business\Controllers\MasterBusinessController;
+use App\Modules\HR\Controllers\HrController;
 use App\Modules\Inventory\Controllers\InventoryController;
 use App\Modules\Prescription\Controllers\PrescriptionController;
 use App\Modules\Product\Controllers\ProductController;
@@ -240,4 +241,24 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/regulatory/export', [ReportingController::class, 'exportRegulatoryExcel'])->middleware('perm:reports.regulatory')->name('reports.regulatory.export');
     Route::get('/reports/ageing', [ReportingController::class, 'ageing'])->middleware('perm:reports.regulatory')->name('reports.ageing');
     Route::get('/audit', [AuditController::class, 'index'])->middleware('perm:audit.view')->name('audit.index');
+
+    // 9. HR & Karyawan (Absensi, Cuti, Penggajian)
+    Route::middleware('perm:hr.attendance')->group(function () {
+        Route::get('/hr/attendances', [HrController::class, 'attendances'])->name('hr.attendances');
+        Route::post('/hr/attendances/clock-in', [HrController::class, 'clockIn'])->name('hr.attendances.clock_in');
+        Route::post('/hr/attendances/{attendance}/clock-out', [HrController::class, 'clockOut'])->name('hr.attendances.clock_out');
+        Route::get('/hr/leaves', [HrController::class, 'leaves'])->name('hr.leaves');
+        Route::post('/hr/leaves', [HrController::class, 'storeLeave'])->name('hr.leaves.store');
+    });
+    Route::middleware('perm:hr.manage')->group(function () {
+        Route::post('/hr/attendances/manual', [HrController::class, 'storeAttendanceManual'])->name('hr.attendances.manual');
+        Route::post('/hr/leaves/{leave}/status', [HrController::class, 'updateLeaveStatus'])->name('hr.leaves.status');
+        Route::get('/hr/payroll', [HrController::class, 'payroll'])->name('hr.payroll');
+        Route::post('/hr/payroll/generate', [HrController::class, 'generatePayroll'])->name('hr.payroll.generate');
+        Route::post('/hr/payroll/{payroll}', [HrController::class, 'updatePayroll'])->name('hr.payroll.update');
+        Route::post('/hr/payroll/{payroll}/paid', [HrController::class, 'markPayrollPaid'])->name('hr.payroll.paid');
+        Route::get('/hr/employees', [HrController::class, 'employees'])->name('hr.employees');
+        Route::post('/hr/employees', [HrController::class, 'storeEmployee'])->name('hr.employees.store');
+        Route::post('/hr/employees/{employee}', [HrController::class, 'updateEmployee'])->name('hr.employees.update');
+    });
 });
