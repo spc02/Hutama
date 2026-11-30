@@ -82,14 +82,34 @@ class HrController extends Controller
     public function clockIn(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'employee_id' => ['nullable', 'integer', 'exists:employees,id'],
+            'new_employee_name' => ['nullable', 'string', 'max:120'],
             'shift_name' => ['required', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
         $user = auth()->user();
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
-        $employee = Employee::where('tenant_id', $tenantId)->findOrFail($validated['employee_id']);
+        $branchId = TenantContext::getBranchId() ?? $user->current_branch_id;
+
+        if (! empty($validated['employee_id'])) {
+            $employee = Employee::where('tenant_id', $tenantId)->findOrFail($validated['employee_id']);
+        } elseif (! empty($validated['new_employee_name']) && trim($validated['new_employee_name']) !== '') {
+            $name = trim($validated['new_employee_name']);
+            $employee = Employee::firstOrCreate(
+                ['tenant_id' => $tenantId, 'branch_id' => $branchId, 'name' => $name],
+                [
+                    'employee_code' => 'KRY-' . str_pad((string) (Employee::where('tenant_id', $tenantId)->count() + 1), 3, '0', STR_PAD_LEFT),
+                    'position' => 'Kasir',
+                    'default_shift' => $validated['shift_name'],
+                    'base_salary' => 0,
+                    'allowance' => 0,
+                    'is_active' => true,
+                ]
+            );
+        } else {
+            return back()->with('error', 'Silakan pilih atau ketik nama karyawan terlebih dahulu.');
+        }
 
         $now = now();
         $today = $now->toDateString();

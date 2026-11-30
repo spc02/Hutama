@@ -52,21 +52,18 @@
 
     <!-- Form Absen Masuk Cepat (1-Klik) -->
     <div class="bg-white p-4 rounded-xl border border-emerald-200 shadow-xs">
-        <h2 class="text-xs font-bold text-emerald-900 mb-3 flex items-center gap-2">
+        <h2 class="text-xs font-bold text-emerald-600 mb-3 flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>Absen Masuk Hari Ini ({{ now()->format('d/m/Y') }} &bull; Jam {{ now()->format('H:i') }} WIB)</span>
         </h2>
-        @if($employees->isEmpty())
-            <div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                Belum ada data karyawan aktif.
-                @if($canManageHr)
-                    Silakan tambahkan karyawan di menu <a href="{{ route('hr.employees') }}" class="font-bold underline">HR &rarr; Karyawan</a> terlebih dahulu.
-                @endif
-            </div>
-        @else
-            <form method="POST" action="{{ route('hr.attendances.clock_in') }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs items-end">
-                @csrf
-                <div>
+        <form method="POST" action="{{ route('hr.attendances.clock_in') }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs items-end">
+            @csrf
+            <div>
+                @if($employees->isEmpty())
+                    <label class="block font-semibold text-slate-600 mb-1">Ketik Nama Anda <span class="text-rose-500">*</span></label>
+                    <input type="text" name="new_employee_name" required placeholder="Contoh: Salsa / Rina"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold">
+                @else
                     <label class="block font-semibold text-slate-600 mb-1">Nama Karyawan</label>
                     <select name="employee_id" required class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold">
                         <option value="">-- Pilih Nama --</option>
@@ -74,28 +71,28 @@
                             <option value="{{ $emp->id }}">{{ $emp->name }} ({{ $emp->branch->name ?? '-' }})</option>
                         @endforeach
                     </select>
-                </div>
-                <div>
-                    <label class="block font-semibold text-slate-600 mb-1">Jadwal Shift</label>
-                    <select name="shift_name" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
-                        @foreach($workShifts as $ws)
-                            <option value="{{ $ws->label }}" {{ ($isMorning && str_contains($ws->name, 'Pagi')) || (!$isMorning && str_contains($ws->name, 'Siang')) ? 'selected' : '' }}>
-                                {{ $ws->label }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label class="block font-semibold text-slate-600 mb-1">Catatan (Opsional)</label>
-                    <input type="text" name="notes" placeholder="Contoh: Tepat waktu / Ganti shift" class="w-full px-3 py-2 rounded-lg border border-slate-300">
-                </div>
-                <div>
-                    <button type="submit" class="w-full px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition">
-                        Absen Masuk Sekarang
-                    </button>
-                </div>
-            </form>
-        @endif
+                @endif
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Jadwal Shift</label>
+                <select name="shift_name" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                    @foreach($workShifts as $ws)
+                        <option value="{{ $ws->label }}" {{ ($isMorning && str_contains($ws->name, 'Pagi')) || (!$isMorning && str_contains($ws->name, 'Siang')) ? 'selected' : '' }}>
+                            {{ $ws->label }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Catatan (Opsional)</label>
+                <input type="text" name="notes" placeholder="Contoh: Tepat waktu / Ganti shift" class="w-full px-3 py-2 rounded-lg border border-slate-300">
+            </div>
+            <div>
+                <button type="submit" class="w-full px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition">
+                    Absen Masuk Sekarang
+                </button>
+            </div>
+        </form>
     </div>
 
     <!-- Modal / Panel Input Manual (Khusus Owner/Supervisor) -->
