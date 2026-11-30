@@ -246,6 +246,7 @@
             { title: 'Laporan Jatuh Tempo 30/60/90 Hari', url: '{{ route('reports.ageing') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Nilai Stok Persediaan', url: '{{ route('reports.inventory') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Laba Rugi & Neraca', url: '{{ route('reports.financial') }}', group: 'Laporan', hotkey: '' },
+            { title: 'Penilaian KPI (Khusus Owner)', url: '{{ route('reports.kpi') }}', group: 'Laporan', hotkey: '' },
             { title: 'Target Bulanan & Lomba Cabang', url: '{{ route('targets.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Kustomisasi Struk, QRIS & WA', url: '{{ route('settings.customization') }}', group: 'Master Data', hotkey: '' },
             { title: 'Setting API AI (Groq, Gemini, OpenAI)', url: '{{ route('settings.customization') }}#ai-pool', group: 'Sistem', hotkey: '' },
@@ -625,7 +626,7 @@
                     @endif
 
                     <!-- 6. Dropdown Accordion: Laporan -->
-                    @if($aclSvc::can($aclCurUser, 'reports.sales') || $aclSvc::can($aclCurUser, 'reports.inventory') || $aclSvc::can($aclCurUser, 'reports.financial') || $aclSvc::can($aclCurUser, 'reports.regulatory'))
+                    @if($aclSvc::can($aclCurUser, 'reports.sales') || $aclSvc::can($aclCurUser, 'reports.inventory') || $aclSvc::can($aclCurUser, 'reports.financial') || $aclSvc::can($aclCurUser, 'reports.regulatory') || $aclSvc::can($aclCurUser, 'reports.kpi'))
                     <div class="space-y-0.5 pb-4">
                         <button type="button" @click="toggleSubmenu('reports')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -638,6 +639,11 @@
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.reports ? 'rotate-180 text-cyan-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.reports" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
+                            @if($aclSvc::can($aclCurUser, 'reports.kpi'))
+                            <a href="{{ route('reports.kpi') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.kpi*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Penilaian KPI (Owner)
+                            </a>
+                            @endif
                             @if($aclSvc::can($aclCurUser, 'reports.sales'))
                             <a href="{{ route('reports.daily') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.daily*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Laporan Harian &amp; Bulanan
