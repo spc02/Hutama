@@ -38,29 +38,64 @@ class HrController extends Controller
         [$tenantId, $canAll, $branches, $selectedBranchId] = $this->resolveBranchScope($request);
         $date = $request->input('date', now()->toDateString());
         $month = $request->input('month', Carbon::parse($date)->format('Y-m'));
+        $monthStart = Carbon::createFromFormat('Y-m', $month)->startOfMonth()->toDateString();
+        $monthEnd = Carbon::createFromFormat('Y-m', $month)->endOfMonth()->toDateString();
 
         $employees = Employee::where('tenant_id', $tenantId)
             ->where('is_active', true)
             ->when($selectedBranchId !== 'all', fn ($q) => $q->where('branch_id', (int) $selectedBranchId))
-            ->with('branch')
+            ->with('branch:id,name')
             ->orderBy('name')
-            ->get();
+            ->get(['id', 'tenant_id', 'branch_id', 'name', 'position']);
 
         $todayAttendances = HrAttendance::where('tenant_id', $tenantId)
             ->whereDate('attendance_date', $date)
             ->when($selectedBranchId !== 'all', fn ($q) => $q->where('branch_id', (int) $selectedBranchId))
-            ->with(['employee.branch'])
+            ->with(['employee:id,name,position,branch_id', 'employee.branch:id,name'])
             ->latest('clock_in')
             ->get();
 
-        $monthAttendances = HrAttendance::where('tenant_id', $tenantId)
-            ->where('attendance_date', 'like', "{$month}%")
+        $monthlyAgg = HrAttendance::where('tenant_id', $tenantId)
+            ->whereBetween('attendance_date', [$monthStart, $monthEnd])
             ->when($selectedBranchId !== 'all', fn ($q) => $q->where('branch_id', (int) $selectedBranchId))
-            ->with(['employee.branch'])
+            ->selectRaw("
+                employee_id,
+                SUM(CASE WHEN status = 'hadir' THEN 1 ELSE 0 END) as hadir_count,
+                SUM(CASE WHEN status = 'terlambat' THEN 1 ELSE 0 END) as telat_count,
+                SUM(CASE WHEN status IN ('izin', 'sakit') THEN 1 ELSE 0 END) as izin_count,
+                SUM(CASE WHEN status = 'alpha' THEN 1 ELSE 0 END) as alpha_count,
+                COALESCE(SUM(late_minutes), 0) as total_late_minutes
+            ")
+            ->groupBy('employee_id')
+            ->get()
+            ->keyBy('employee_id');
+
+        $monthlyEmployeeSummary = $employees->map(function ($emp) use ($monthlyAgg) {
+            $agg = $monthlyAgg->get($emp->id);
+            $hadir = (int) ($agg->hadir_count ?? 0);
+            $telat = (int) ($agg->telat_count ?? 0);
+
+            return [
+                'name' => $emp->name,
+                'position' => $emp->position,
+                'branch_name' => $emp->branch->name ?? '-',
+                'hadir' => $hadir,
+                'telat' => $telat,
+                'total_masuk' => $hadir + $telat,
+                'izin_sakit' => (int) ($agg->izin_count ?? 0),
+                'alpha' => (int) ($agg->alpha_count ?? 0),
+                'late_minutes' => (int) ($agg->total_late_minutes ?? 0),
+            ];
+        })->values();
+
+        $monthAttendances = HrAttendance::where('tenant_id', $tenantId)
+            ->whereBetween('attendance_date', [$monthStart, $monthEnd])
+            ->when($selectedBranchId !== 'all', fn ($q) => $q->where('branch_id', (int) $selectedBranchId))
+            ->with(['employee:id,name,position,branch_id', 'employee.branch:id,name'])
             ->orderByDesc('attendance_date')
             ->orderByDesc('clock_in')
-            ->limit(100)
-            ->get();
+            ->paginate(15)
+            ->withQueryString();
 
         $canManageHr = AccessControlService::can(auth()->user(), 'hr.manage');
         $workShifts = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->values();
@@ -73,6 +108,7 @@ class HrController extends Controller
             'month',
             'employees',
             'todayAttendances',
+            'monthlyEmployeeSummary',
             'monthAttendances',
             'canManageHr',
             'workShifts'
