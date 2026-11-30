@@ -42,6 +42,21 @@ Route::middleware('auth')->group(function () {
 
     // 1. Master Produk
     Route::get('/products', [ProductController::class, 'index'])->middleware('perm:products.view')->name('products.index');
+    Route::get('/products/min-max', [ProductController::class, 'minMax'])->middleware('perm:products.view')->name('products.min_max');
+    Route::post('/products/{product}/min-max', [ProductController::class, 'updateMinMax'])->middleware('perm:products.manage')->name('products.min_max.update');
+    Route::get('/products/pricing', [ProductController::class, 'pricing'])->middleware('perm:products.view')->name('products.pricing');
+    Route::post('/products/{product}/pricing', [ProductController::class, 'updatePricing'])->middleware('perm:products.manage')->name('products.pricing.update');
+    Route::get('/products/hpp-correction', [ProductController::class, 'hppCorrection'])->middleware('perm:products.manage')->name('products.hpp_correction');
+    Route::post('/products/hpp-correction', [ProductController::class, 'storeHppCorrection'])->middleware('perm:products.manage')->name('products.hpp_correction.store');
+    Route::get('/products/hpp-history', [ProductController::class, 'hppHistory'])->middleware('perm:products.view')->name('products.hpp_history');
+    Route::get('/products/consignment', [ProductController::class, 'consignment'])->middleware('perm:products.view')->name('products.consignment');
+    Route::post('/products/consignment', [ProductController::class, 'toggleConsignment'])->middleware('perm:products.manage')->name('products.consignment.toggle');
+    Route::get('/products/units', [ProductController::class, 'units'])->middleware('perm:products.view')->name('products.units');
+    Route::post('/products/units', [ProductController::class, 'storeUnit'])->middleware('perm:products.manage')->name('products.units.store');
+    Route::get('/products/margin-categories', [ProductController::class, 'marginCategories'])->middleware('perm:products.view')->name('products.margin_categories');
+    Route::get('/products/categories', [ProductController::class, 'categories'])->middleware('perm:products.view')->name('products.categories');
+    Route::post('/products/categories', [ProductController::class, 'storeCategory'])->middleware('perm:products.manage')->name('products.categories.store');
+    Route::get('/products/classes', [ProductController::class, 'classes'])->middleware('perm:products.view')->name('products.classes');
     Route::get('/products/create', [ProductController::class, 'create'])->middleware('perm:products.manage')->name('products.create');
     Route::get('/products/import', [ProductController::class, 'importForm'])->middleware('perm:products.manage')->name('products.import');
     Route::get('/products/import/template', [ProductController::class, 'downloadImportTemplate'])->middleware('perm:products.manage')->name('products.import.template');
@@ -213,6 +228,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/customers', [MasterBusinessController::class, 'customers'])->name('customers.index');
         Route::get('/customers/create', [MasterBusinessController::class, 'createCustomer'])->name('customers.create');
         Route::post('/customers', [MasterBusinessController::class, 'storeCustomer'])->name('customers.store');
+        Route::get('/customers/points', [MasterBusinessController::class, 'customerPoints'])->name('customers.points');
+        Route::post('/customers/{customer}/points', [MasterBusinessController::class, 'adjustCustomerPoints'])->name('customers.points.adjust');
         Route::get('/doctors', [MasterBusinessController::class, 'doctors'])->name('doctors.index');
         Route::get('/doctors/create', [MasterBusinessController::class, 'createDoctor'])->name('doctors.create');
         Route::post('/doctors', [MasterBusinessController::class, 'storeDoctor'])->name('doctors.store');

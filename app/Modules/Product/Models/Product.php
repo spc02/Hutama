@@ -34,6 +34,7 @@ class Product extends Model
         'requires_prescription',
         'drug_class',
         'is_active',
+        'is_consignment',
     ];
 
     protected $casts = [
@@ -43,6 +44,7 @@ class Product extends Model
         'min_stock' => 'decimal:2',
         'max_stock' => 'decimal:2',
         'requires_prescription' => 'boolean',
+        'is_consignment' => 'boolean',
         'is_active' => 'boolean',
     ];
 

@@ -440,7 +440,7 @@
                     </div>
                     @endif
 
-                    <!-- 2. Dropdown Accordion: Produk & Persediaan -->
+                    <!-- 2. Dropdown Accordion: Master Produk -->
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('inventory')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -448,31 +448,55 @@
                                 <span class="p-1 rounded-md bg-blue-500/10 text-blue-400 group-hover:bg-blue-500/20">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
                                 </span>
-                                <span class="font-semibold text-xs">Produk & Persediaan</span>
+                                <span class="font-semibold text-xs">Master Produk</span>
                             </div>
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.inventory ? 'rotate-180 text-blue-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.inventory" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
-                            <a href="{{ route('inventory.price_check') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.price_check') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Cek Harga &amp; Stok Cabang
-                            </a>
                             <a href="{{ route('products.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.index', 'products.create', 'products.edit') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Katalog Produk Obat
+                                Daftar Produk
+                            </a>
+                            <a href="{{ route('products.min_max') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.min_max*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Rekom Min/Max
                             </a>
                             <a href="{{ route('products.import') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.import*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Upload Ribuan Obat (CSV)
+                                Import Produk
                             </a>
-                            <a href="{{ route('inventory.batches') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.batches*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Batch & Expired (FEFO)
-                            </a>
-                            <a href="{{ route('inventory.stock_card') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.stock_card*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Kartu Stok Mutasi
-                            </a>
-                            <a href="{{ route('inventory.opname') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.opname*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Stock Opname Fisik
+                            <a href="{{ route('products.pricing') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.pricing*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Manajemen Harga
                             </a>
                             <a href="{{ route('inventory.adjustments') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.adjustments*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Penyesuaian Stok
+                            </a>
+                            <a href="{{ route('inventory.opname') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.opname*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Stok Opname
+                            </a>
+                            <a href="{{ route('products.hpp_correction') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.hpp_correction*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Koreksi HPP
+                            </a>
+                            <a href="{{ route('products.hpp_history') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.hpp_history*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Riwayat Koreksi HPP
+                            </a>
+                            <a href="{{ route('products.consignment') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.consignment*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Konsinyasi
+                            </a>
+                            <a href="{{ route('products.units') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.units*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Satuan
+                            </a>
+                            <a href="{{ route('products.margin_categories') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.margin_categories*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kategori Margin
+                            </a>
+                            <a href="{{ route('products.categories') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.categories*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kategori Produk
+                            </a>
+                            <a href="{{ route('products.classes') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.classes*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kelas Produk
+                            </a>
+                            <a href="{{ route('inventory.batches') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.batches*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Batch &amp; Expired (FEFO)
+                            </a>
+                            <a href="{{ route('inventory.stock_card') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.stock_card*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kartu Stok Mutasi
                             </a>
                             <a href="{{ route('inventory.transfers') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.transfers*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Mutasi Antar-Cabang
@@ -567,7 +591,7 @@
                     </div>
                     @endif
 
-                    <!-- 5. Dropdown Accordion: Master Data -->
+                    <!-- 5. Dropdown Accordion: Master Bisnis -->
                     @if($aclSvc::can($aclCurUser, 'master.contacts') || $aclSvc::can($aclCurUser, 'master.shifts') || $aclSvc::can($aclCurUser, 'master.branches') || $aclSvc::can($aclCurUser, 'users.manage') || $aclSvc::can($aclCurUser, 'settings.customization') || $aclSvc::can($aclCurUser, 'settings.access_control'))
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('master')" 
@@ -576,17 +600,20 @@
                                 <span class="p-1 rounded-md bg-amber-500/10 text-amber-400 group-hover:bg-amber-500/20">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                                 </span>
-                                <span class="font-semibold text-xs">Master Data</span>
+                                <span class="font-semibold text-xs">Master Bisnis</span>
                             </div>
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.master ? 'rotate-180 text-amber-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.master" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
                             @if($aclSvc::can($aclCurUser, 'master.contacts'))
+                            <a href="{{ route('customers.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('customers.index', 'customers.create') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pelanggan
+                            </a>
+                            <a href="{{ route('customers.points') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('customers.points*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Poin Pelanggan
+                            </a>
                             <a href="{{ route('suppliers.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('suppliers.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Supplier PBF
-                            </a>
-                            <a href="{{ route('customers.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('customers.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Pelanggan & Pasien
                             </a>
                             <a href="{{ route('doctors.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('doctors.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Dokter Penulis Resep

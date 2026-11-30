@@ -4,7 +4,9 @@ namespace App\Modules\Product\Controllers;
 
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Services\InventoryService;
+use App\Modules\Product\Models\HppCorrection;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
@@ -323,5 +325,250 @@ class ProductController extends Controller
             'Content-Type' => 'text/csv; charset=utf-8',
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ]);
+    }
+
+    // --- REKOMENDASI MIN / MAX STOK ---
+    public function minMax(Request $request): View
+    {
+        $branchId = TenantContext::getBranchId();
+        $products = Product::with([
+            'category:id,name',
+            'baseUnit:id,code,name',
+            'activeBatches' => fn ($q) => $q->when($branchId, fn ($bq) => $bq->where('branch_id', $branchId))
+                ->select('id', 'product_id', 'branch_id', 'current_stock'),
+        ])
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('modules.product.min_max', compact('products'));
+    }
+
+    public function updateMinMax(Request $request, Product $product): RedirectResponse
+    {
+        $validated = $request->validate([
+            'min_stock' => ['required', 'numeric', 'min:0'],
+            'max_stock' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $product->update($validated);
+
+        return back()->with('success', "Min/Max stok {$product->name} berhasil diperbarui.");
+    }
+
+    // --- MANAJEMEN HARGA ---
+    public function pricing(Request $request): View
+    {
+        $products = Product::with(['category:id,name', 'baseUnit:id,code'])
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('modules.product.pricing', compact('products'));
+    }
+
+    public function updatePricing(Request $request, Product $product): RedirectResponse
+    {
+        $validated = $request->validate([
+            'buy_price' => ['required', 'numeric', 'min:0'],
+            'sell_price' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $buy = (float) $validated['buy_price'];
+        $sell = (float) $validated['sell_price'];
+        $margin = $buy > 0 ? round((($sell - $buy) / $buy) * 100, 2) : 0;
+
+        $product->update([
+            'buy_price' => $buy,
+            'sell_price' => $sell,
+            'margin_percentage' => $margin,
+        ]);
+
+        return back()->with('success', "Harga {$product->name} diperbarui (Margin {$margin}%).");
+    }
+
+    // --- KOREKSI HPP & RIWAYAT KOREKSI HPP ---
+    public function hppCorrection(): View
+    {
+        $branchId = TenantContext::getBranchId();
+        $products = Product::orderBy('name')->get(['id', 'name', 'code', 'buy_price', 'sell_price']);
+        $batches = ProductBatch::with('product:id,name,code')
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->where('current_stock', '>', 0)
+            ->orderBy('expired_date')
+            ->limit(100)
+            ->get();
+
+        return view('modules.product.hpp_correction', compact('products', 'batches'));
+    }
+
+    public function storeHppCorrection(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'product_batch_id' => ['nullable', 'integer', 'exists:product_batches,id'],
+            'new_hpp' => ['required', 'numeric', 'min:0'],
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+
+        $user = auth()->user();
+        $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
+        $branchId = TenantContext::getBranchId() ?? $user->current_branch_id;
+        $product = Product::findOrFail($validated['product_id']);
+        $newHpp = (float) $validated['new_hpp'];
+        $oldHpp = (float) $product->buy_price;
+
+        DB::transaction(function () use ($validated, $tenantId, $branchId, $user, $product, $newHpp, &$oldHpp) {
+            if (! empty($validated['product_batch_id'])) {
+                $batch = ProductBatch::find($validated['product_batch_id']);
+                if ($batch) {
+                    $oldHpp = (float) $batch->buy_price;
+                    $batch->update(['buy_price' => $newHpp]);
+                }
+            }
+
+            $margin = $newHpp > 0 ? round((((float) $product->sell_price - $newHpp) / $newHpp) * 100, 2) : 0;
+            $product->update([
+                'buy_price' => $newHpp,
+                'margin_percentage' => $margin,
+            ]);
+
+            HppCorrection::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'product_id' => $product->id,
+                'product_batch_id' => $validated['product_batch_id'] ?? null,
+                'old_hpp' => $oldHpp,
+                'new_hpp' => $newHpp,
+                'reason' => $validated['reason'],
+                'user_id' => $user->id,
+            ]);
+        });
+
+        return redirect()->route('products.hpp_history')->with('success', "Koreksi HPP {$product->name} berhasil dicatat.");
+    }
+
+    public function hppHistory(): View
+    {
+        $corrections = HppCorrection::with(['product:id,name,code', 'batch:id,batch_number', 'user:id,name'])
+            ->latest()
+            ->paginate(20);
+
+        return view('modules.product.hpp_history', compact('corrections'));
+    }
+
+    // --- KONSINYASI ---
+    public function consignment(Request $request): View
+    {
+        $branchId = TenantContext::getBranchId();
+        $consignmentProducts = Product::where('is_consignment', true)
+            ->with([
+                'category:id,name',
+                'baseUnit:id,code',
+                'activeBatches' => fn ($q) => $q->when($branchId, fn ($bq) => $bq->where('branch_id', $branchId)),
+            ])
+            ->orderBy('name')
+            ->get();
+
+        $allProducts = Product::where('is_consignment', false)->orderBy('name')->get(['id', 'name', 'code']);
+
+        return view('modules.product.consignment', compact('consignmentProducts', 'allProducts'));
+    }
+
+    public function toggleConsignment(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'is_consignment' => ['required', 'boolean'],
+        ]);
+
+        $product = Product::findOrFail($validated['product_id']);
+        $product->update(['is_consignment' => (bool) $validated['is_consignment']]);
+
+        $msg = $validated['is_consignment'] ? 'ditandai sebagai produk Konsinyasi' : 'dikeluarkan dari daftar Konsinyasi';
+
+        return back()->with('success', "{$product->name} berhasil {$msg}.");
+    }
+
+    // --- SATUAN ---
+    public function units(): View
+    {
+        $units = ProductUnit::withCount('products')->orderBy('name')->get();
+
+        return view('modules.product.units', compact('units'));
+    }
+
+    public function storeUnit(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:30'],
+            'name' => ['required', 'string', 'max:80'],
+        ]);
+
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        ProductUnit::firstOrCreate(
+            ['tenant_id' => $tenantId, 'code' => strtoupper(trim($validated['code']))],
+            ['name' => trim($validated['name'])]
+        );
+
+        return back()->with('success', "Satuan '{$validated['name']}' berhasil ditambahkan.");
+    }
+
+    // --- KATEGORI MARGIN ---
+    public function marginCategories(): View
+    {
+        $categories = ProductCategory::withCount('products')->orderBy('name')->get();
+        $products = Product::with('category:id,name')
+            ->select('id', 'product_category_id', 'name', 'code', 'buy_price', 'sell_price', 'margin_percentage')
+            ->orderByDesc('margin_percentage')
+            ->paginate(20);
+
+        return view('modules.product.margin_categories', compact('categories', 'products'));
+    }
+
+    // --- KATEGORI PRODUK ---
+    public function categories(): View
+    {
+        $categories = ProductCategory::withCount('products')->orderBy('name')->get();
+
+        return view('modules.product.categories', compact('categories'));
+    }
+
+    public function storeCategory(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => ['nullable', 'string', 'max:50'],
+            'name' => ['required', 'string', 'max:100'],
+        ]);
+
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        $code = ! empty($validated['code']) ? strtoupper(trim($validated['code'])) : 'KAT-'.str_pad((string) (ProductCategory::count() + 1), 2, '0', STR_PAD_LEFT);
+
+        ProductCategory::create([
+            'tenant_id' => $tenantId,
+            'code' => $code,
+            'name' => trim($validated['name']),
+        ]);
+
+        return back()->with('success', "Kategori '{$validated['name']}' berhasil ditambahkan.");
+    }
+
+    // --- KELAS PRODUK (GOLONGAN OBAT) ---
+    public function classes(Request $request): View
+    {
+        $selectedClass = $request->input('drug_class', 'all');
+        $classCounts = Product::select('drug_class', DB::raw('COUNT(*) as total'))
+            ->groupBy('drug_class')
+            ->pluck('total', 'drug_class');
+
+        $products = Product::with(['category:id,name', 'baseUnit:id,code'])
+            ->when($selectedClass !== 'all', fn ($q) => $q->where('drug_class', $selectedClass))
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('modules.product.classes', compact('selectedClass', 'classCounts', 'products'));
     }
 }

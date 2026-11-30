@@ -86,6 +86,43 @@ class MasterBusinessController extends Controller
         return redirect()->route('customers.index')->with('success', "Pelanggan '{$validated['name']}' berhasil didaftarkan.");
     }
 
+    public function customerPoints(Request $request): View
+    {
+        $customers = Customer::when($request->filled('search'), function ($q) use ($request) {
+            $s = '%'.$request->string('search').'%';
+            $q->where('name', 'like', $s)->orWhere('phone', 'like', $s)->orWhere('code', 'like', $s);
+        })
+            ->orderByDesc('loyalty_points')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('modules.business.customer_points', compact('customers'));
+    }
+
+    public function adjustCustomerPoints(Request $request, Customer $customer): RedirectResponse
+    {
+        $validated = $request->validate([
+            'action_type' => ['required', 'in:add,redeem'],
+            'points' => ['required', 'integer', 'min:1'],
+            'member_level' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        $pts = (int) $validated['points'];
+        $current = (int) $customer->loyalty_points;
+        $newPoints = $validated['action_type'] === 'add'
+            ? $current + $pts
+            : max(0, $current - $pts);
+
+        $customer->update([
+            'loyalty_points' => $newPoints,
+            'member_level' => $validated['member_level'] ?: $customer->member_level,
+        ]);
+
+        $label = $validated['action_type'] === 'add' ? "+{$pts} poin ditambahkan" : "{$pts} poin ditukarkan";
+
+        return back()->with('success', "Poin {$customer->name} diperbarui ({$label}, saldo sekarang: {$newPoints} poin).");
+    }
+
     // --- DOCTORS ---
     public function doctors(): View
     {
