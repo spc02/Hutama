@@ -373,7 +373,7 @@
                         </div>
                     </div>
 
-                    <!-- 1. Dropdown Accordion: Penjualan & Kasir -->
+                    <!-- 1. Dropdown Accordion: Penjualan -->
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('sales')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -381,31 +381,22 @@
                                 <span class="p-1 rounded-md bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500/20">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
                                 </span>
-                                <span class="font-semibold text-xs">Penjualan & Kasir</span>
+                                <span class="font-semibold text-xs">Penjualan</span>
                             </div>
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.sales ? 'rotate-180 text-emerald-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.sales" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
                             <a href="{{ route('sales.pos') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.pos*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Point of Sale (POS)
-                            </a>
-                            <a href="{{ route('sales.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.index') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Daftar Transaksi Penjualan
+                                POS Kasir
                             </a>
                             <a href="{{ route('prescriptions.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('prescriptions.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Penjualan Resep
                             </a>
-                            <a href="{{ route('shifts.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('shifts.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Shift Kasir & Tutup Buku
+                            <a href="{{ route('sales.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.index') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Daftar Penjualan
                             </a>
                             <a href="{{ route('sales.returns') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.returns*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Retur Penjualan Pasien
-                            </a>
-                            <a href="{{ route('sales.receivables') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.receivables*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Piutang Pelanggan
-                            </a>
-                            <a href="{{ route('sales.missed') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.missed*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Catatan Obat Kosong
+                                Retur Penjualan
                             </a>
                         </div>
                     </div>
