@@ -5,6 +5,7 @@ namespace App\Modules\HR\Controllers;
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\WorkShift;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\HrAttendance;
 use App\Modules\HR\Models\HrLeave;
@@ -62,6 +63,7 @@ class HrController extends Controller
             ->get();
 
         $canManageHr = AccessControlService::can(auth()->user(), 'hr.manage');
+        $workShifts = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->values();
 
         return view('modules.hr.attendances', compact(
             'branches',
@@ -72,7 +74,8 @@ class HrController extends Controller
             'employees',
             'todayAttendances',
             'monthAttendances',
-            'canManageHr'
+            'canManageHr',
+            'workShifts'
         ));
     }
 
@@ -100,7 +103,11 @@ class HrController extends Controller
         }
 
         $isLate = false;
-        if (str_contains($validated['shift_name'], 'Pagi')) {
+        $matchedShift = WorkShift::ensureDefaults($tenantId)->first(fn ($ws) => $ws->label === $validated['shift_name'] || str_contains($validated['shift_name'], $ws->name));
+        if ($matchedShift) {
+            $deadline = Carbon::createFromFormat('H:i', $matchedShift->start_time)->addMinutes($matchedShift->late_tolerance_minutes)->format('H:i');
+            $isLate = $now->format('H:i') > $deadline;
+        } elseif (str_contains($validated['shift_name'], 'Pagi')) {
             $isLate = $now->format('H:i') > '07:15';
         } elseif (str_contains($validated['shift_name'], 'Siang')) {
             $isLate = $now->format('H:i') > '14:15';
@@ -410,7 +417,9 @@ class HrController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('modules.hr.employees', compact('branches', 'selectedBranchId', 'canAll', 'employees'));
+        $workShifts = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->values();
+
+        return view('modules.hr.employees', compact('branches', 'selectedBranchId', 'canAll', 'employees', 'workShifts'));
     }
 
     public function storeEmployee(Request $request): RedirectResponse

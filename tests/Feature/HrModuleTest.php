@@ -174,4 +174,30 @@ class HrModuleTest extends TestCase
         $this->actingAs($this->owner)->post(route('hr.leaves.status', $leave), ['status' => 'approved'])->assertRedirect();
         $this->assertSame('approved', $leave->fresh()->status);
     }
+
+    public function test_kasir_can_manage_master_shifts_up_to_maximum_3(): void
+    {
+        // Defaults: 2 shifts auto-seeded (Shift Pagi & Shift Siang)
+        $this->actingAs($this->kasir)->get(route('work_shifts.index'))->assertStatus(200);
+
+        // Add 3rd shift -> succeeds
+        $this->actingAs($this->kasir)->post(route('work_shifts.store'), [
+            'name' => 'Shift Malam',
+            'start_time' => '21:00',
+            'end_time' => '07:00',
+            'late_tolerance_minutes' => 15,
+        ])->assertRedirect();
+
+        $this->assertDatabaseCount('work_shifts', 3);
+
+        // Attempt 4th shift -> blocked (max 3)
+        $this->actingAs($this->kasir)->post(route('work_shifts.store'), [
+            'name' => 'Shift Ekstra',
+            'start_time' => '00:00',
+            'end_time' => '06:00',
+            'late_tolerance_minutes' => 10,
+        ])->assertSessionHas('error');
+
+        $this->assertDatabaseCount('work_shifts', 3);
+    }
 }

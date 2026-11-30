@@ -78,8 +78,11 @@
                 <div>
                     <label class="block font-semibold text-slate-600 mb-1">Jadwal Shift</label>
                     <select name="shift_name" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
-                        <option value="Shift Pagi (07:00 - 14:00)" {{ $isMorning ? 'selected' : '' }}>Shift Pagi (07:00 - 14:00)</option>
-                        <option value="Shift Siang (14:00 - 21:00)" {{ !$isMorning ? 'selected' : '' }}>Shift Siang (14:00 - 21:00)</option>
+                        @foreach($workShifts as $ws)
+                            <option value="{{ $ws->label }}" {{ ($isMorning && str_contains($ws->name, 'Pagi')) || (!$isMorning && str_contains($ws->name, 'Siang')) ? 'selected' : '' }}>
+                                {{ $ws->label }}
+                            </option>
+                        @endforeach
                     </select>
                 </div>
                 <div>

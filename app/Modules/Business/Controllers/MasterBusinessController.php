@@ -12,6 +12,7 @@ use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Business\Models\SalesTarget;
 use App\Modules\Business\Models\Supplier;
+use App\Modules\Business\Models\WorkShift;
 use App\Modules\Business\Requests\SaveCustomizationRequest;
 use App\Modules\Business\Requests\StoreBranchRequest;
 use App\Modules\Business\Requests\StoreCustomerRequest;
@@ -300,5 +301,81 @@ class MasterBusinessController extends Controller
         }
 
         return redirect()->route('settings.customization')->with('success', 'Pengaturan kustomisasi berhasil disimpan.');
+    }
+
+    // --- MASTER SHIFT KERJA (MAKSIMAL 3 SHIFT) ---
+    public function workShifts(): View
+    {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        $shifts = WorkShift::ensureDefaults($tenantId);
+        $maxShifts = WorkShift::MAX_SHIFTS;
+
+        return view('modules.business.work_shifts', compact('shifts', 'maxShifts'));
+    }
+
+    public function storeWorkShift(Request $request): RedirectResponse
+    {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+
+        if (WorkShift::where('tenant_id', $tenantId)->count() >= WorkShift::MAX_SHIFTS) {
+            return back()->with('error', 'Maksimal hanya boleh ' . WorkShift::MAX_SHIFTS . ' shift kerja. Silakan ubah atau hapus shift yang sudah ada.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:60'],
+            'start_time' => ['required', 'regex:/^\d{2}:\d{2}$/'],
+            'end_time' => ['required', 'regex:/^\d{2}:\d{2}$/'],
+            'late_tolerance_minutes' => ['nullable', 'integer', 'min:0', 'max:120'],
+        ]);
+
+        WorkShift::create([
+            'tenant_id' => $tenantId,
+            'name' => trim($validated['name']),
+            'start_time' => $validated['start_time'],
+            'end_time' => $validated['end_time'],
+            'late_tolerance_minutes' => (int) ($validated['late_tolerance_minutes'] ?? 15),
+            'is_active' => true,
+        ]);
+
+        return back()->with('success', "Shift '{$validated['name']}' berhasil ditambahkan.");
+    }
+
+    public function updateWorkShift(Request $request, WorkShift $workShift): RedirectResponse
+    {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        abort_unless((int) $workShift->tenant_id === (int) $tenantId, 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:60'],
+            'start_time' => ['required', 'regex:/^\d{2}:\d{2}$/'],
+            'end_time' => ['required', 'regex:/^\d{2}:\d{2}$/'],
+            'late_tolerance_minutes' => ['nullable', 'integer', 'min:0', 'max:120'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $workShift->update([
+            'name' => trim($validated['name']),
+            'start_time' => $validated['start_time'],
+            'end_time' => $validated['end_time'],
+            'late_tolerance_minutes' => (int) ($validated['late_tolerance_minutes'] ?? 15),
+            'is_active' => $request->boolean('is_active', true),
+        ]);
+
+        return back()->with('success', "Shift '{$workShift->name}' berhasil diperbarui.");
+    }
+
+    public function destroyWorkShift(WorkShift $workShift): RedirectResponse
+    {
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        abort_unless((int) $workShift->tenant_id === (int) $tenantId, 403);
+
+        if (WorkShift::where('tenant_id', $tenantId)->count() <= 1) {
+            return back()->with('error', 'Minimal harus ada 1 shift aktif.');
+        }
+
+        $name = $workShift->name;
+        $workShift->delete();
+
+        return back()->with('success', "Shift '{$name}' berhasil dihapus.");
     }
 }

@@ -193,7 +193,7 @@
             inventory: {{ request()->routeIs('products.*', 'inventory.*') ? 'true' : 'false' }},
             purchasing: {{ request()->routeIs('purchasing.*') ? 'true' : 'false' }},
             accounting: {{ request()->routeIs('accounting.*') ? 'true' : 'false' }},
-            master: {{ request()->routeIs('suppliers.*', 'customers.*', 'doctors.*', 'pharmacists.*', 'branches.*', 'users.*') ? 'true' : 'false' }},
+            master: {{ request()->routeIs('suppliers.*', 'customers.*', 'doctors.*', 'pharmacists.*', 'branches.*', 'users.*', 'work_shifts.*') ? 'true' : 'false' }},
             hr: {{ request()->routeIs('hr.*') ? 'true' : 'false' }},
             reports: {{ request()->routeIs('reports.*', 'audit.*') ? 'true' : 'false' }},
             settings: {{ request()->routeIs('settings.*') ? 'true' : 'false' }}
@@ -256,6 +256,7 @@
             { title: 'Pelanggan & Pasien', url: '{{ route('customers.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Dokter & Tenaga Medis', url: '{{ route('doctors.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Apoteker (SIPA)', url: '{{ route('pharmacists.index') }}', group: 'Master Data', hotkey: '' },
+            { title: 'Master Shift (Maks. 3 Shift)', url: '{{ route('work_shifts.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Outlet Cabang Apotek', url: '{{ route('branches.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Pengguna & Hak Akses', url: '{{ route('users.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Absensi Karyawan', url: '{{ route('hr.attendances') }}', group: 'HR', hotkey: '' },
@@ -558,8 +559,8 @@
                     </div>
                     @endif
 
-                    <!-- 5. Dropdown Accordion: Master Bisnis & Kontak -->
-                    @if($aclSvc::can($aclCurUser, 'master.contacts') || $aclSvc::can($aclCurUser, 'master.branches') || $aclSvc::can($aclCurUser, 'users.manage') || $aclSvc::can($aclCurUser, 'settings.customization') || $aclSvc::can($aclCurUser, 'settings.access_control'))
+                    <!-- 5. Dropdown Accordion: Master Data -->
+                    @if($aclSvc::can($aclCurUser, 'master.contacts') || $aclSvc::can($aclCurUser, 'master.shifts') || $aclSvc::can($aclCurUser, 'master.branches') || $aclSvc::can($aclCurUser, 'users.manage') || $aclSvc::can($aclCurUser, 'settings.customization') || $aclSvc::can($aclCurUser, 'settings.access_control'))
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('master')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -584,6 +585,11 @@
                             </a>
                             <a href="{{ route('pharmacists.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('pharmacists.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Apoteker (SIPA)
+                            </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'master.shifts'))
+                            <a href="{{ route('work_shifts.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('work_shifts.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Master Shift
                             </a>
                             @endif
                             @if($aclSvc::can($aclCurUser, 'master.branches') && $aclMenuPref === 'full')

@@ -218,6 +218,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/pharmacists/create', [MasterBusinessController::class, 'createPharmacist'])->name('pharmacists.create');
         Route::post('/pharmacists', [MasterBusinessController::class, 'storePharmacist'])->name('pharmacists.store');
     });
+    Route::middleware('perm:master.shifts')->group(function () {
+        Route::get('/master/shifts', [MasterBusinessController::class, 'workShifts'])->name('work_shifts.index');
+        Route::post('/master/shifts', [MasterBusinessController::class, 'storeWorkShift'])->name('work_shifts.store');
+        Route::post('/master/shifts/{workShift}', [MasterBusinessController::class, 'updateWorkShift'])->name('work_shifts.update');
+        Route::delete('/master/shifts/{workShift}', [MasterBusinessController::class, 'destroyWorkShift'])->name('work_shifts.destroy');
+    });
     Route::middleware('perm:users.manage')->group(function () {
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::get('/users/create', [UserController::class, 'create'])->name('users.create');

@@ -83,6 +83,7 @@ class AccessControlService
             ],
             'Master & Pengaturan' => [
                 'master.contacts' => 'Data Supplier, Pelanggan, Dokter, Apoteker',
+                'master.shifts' => 'Master Shift Kerja (Maks. 3 Shift)',
                 'master.branches' => 'Outlet Cabang & Target Bulanan',
                 'users.manage' => 'Kelola Pengguna & Akun',
                 'settings.customization' => 'Kustomisasi Struk & Template WA',
@@ -204,7 +205,7 @@ class AccessControlService
                 'purchasing.defecta', 'purchasing.orders', 'purchasing.invoices', 'purchasing.payables', 'purchasing.returns',
                 'prescriptions.manage',
                 'reports.sales', 'reports.inventory', 'reports.regulatory',
-                'master.contacts', 'settings.customization',
+                'master.contacts', 'master.shifts', 'settings.customization',
                 'hr.attendance',
             ];
             $perms = [];
@@ -229,7 +230,7 @@ class AccessControlService
             'purchasing.defecta', 'purchasing.orders', 'purchasing.invoices', 'purchasing.returns',
             'prescriptions.manage',
             'reports.sales', 'reports.regulatory',
-            'master.contacts', 'settings.customization',
+            'master.contacts', 'master.shifts', 'settings.customization',
             'hr.attendance',
         ];
         $perms = [];
