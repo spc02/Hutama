@@ -84,13 +84,45 @@ class HrController extends Controller
         $validated = $request->validate([
             'employee_id' => ['nullable', 'integer', 'exists:employees,id'],
             'new_employee_name' => ['nullable', 'string', 'max:120'],
-            'shift_name' => ['required', 'string', 'max:50'],
+            'shift_name' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
         $user = auth()->user();
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $branchId = TenantContext::getBranchId() ?? $user->current_branch_id;
+        $now = now();
+        $today = $now->toDateString();
+
+        $workShifts = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->values();
+
+        // Auto-detect shift from current time (allow up to 60 min early arrival before shift start_time)
+        $detectedShift = null;
+        if (! empty($validated['shift_name'])) {
+            $detectedShift = $workShifts->first(fn ($ws) => $ws->label === $validated['shift_name'] || str_contains($validated['shift_name'], $ws->name));
+        }
+
+        if (! $detectedShift && $workShifts->isNotEmpty()) {
+            $nowTime = $now->format('H:i');
+            $detectedShift = $workShifts->first(function ($ws) use ($nowTime) {
+                $earlyStart = Carbon::createFromFormat('H:i', $ws->start_time)->subMinutes(60)->format('H:i');
+                $earlyEnd = Carbon::createFromFormat('H:i', $ws->end_time)->subMinutes(60)->format('H:i');
+
+                return $earlyStart <= $earlyEnd
+                    ? ($nowTime >= $earlyStart && $nowTime < $earlyEnd)
+                    : ($nowTime >= $earlyStart || $nowTime < $earlyEnd);
+            });
+
+            if (! $detectedShift) {
+                $detectedShift = $workShifts->first(function ($ws) use ($nowTime) {
+                    return $ws->start_time <= $ws->end_time
+                        ? ($nowTime >= $ws->start_time && $nowTime < $ws->end_time)
+                        : ($nowTime >= $ws->start_time || $nowTime < $ws->end_time);
+                }) ?? $workShifts->first();
+            }
+        }
+
+        $resolvedShiftName = $detectedShift?->label ?? ($validated['shift_name'] ?: ($now->hour < 14 ? 'Shift Pagi (07:00 - 14:00)' : 'Shift Siang (14:00 - 21:00)'));
 
         if (! empty($validated['employee_id'])) {
             $employee = Employee::where('tenant_id', $tenantId)->findOrFail($validated['employee_id']);
@@ -101,7 +133,7 @@ class HrController extends Controller
                 [
                     'employee_code' => 'KRY-' . str_pad((string) (Employee::where('tenant_id', $tenantId)->count() + 1), 3, '0', STR_PAD_LEFT),
                     'position' => 'Kasir',
-                    'default_shift' => $validated['shift_name'],
+                    'default_shift' => $resolvedShiftName,
                     'base_salary' => 0,
                     'allowance' => 0,
                     'is_active' => true,
@@ -110,9 +142,6 @@ class HrController extends Controller
         } else {
             return back()->with('error', 'Silakan pilih atau ketik nama karyawan terlebih dahulu.');
         }
-
-        $now = now();
-        $today = $now->toDateString();
 
         $existing = HrAttendance::where('employee_id', $employee->id)
             ->whereDate('attendance_date', $today)
@@ -124,21 +153,20 @@ class HrController extends Controller
 
         $isLate = false;
         $lateMinutes = 0;
-        $matchedShift = WorkShift::ensureDefaults($tenantId)->first(fn ($ws) => $ws->label === $validated['shift_name'] || str_contains($validated['shift_name'], $ws->name));
-        if ($matchedShift) {
-            $startCarbon = Carbon::createFromFormat('Y-m-d H:i', "{$today} {$matchedShift->start_time}");
-            $deadlineCarbon = $startCarbon->copy()->addMinutes($matchedShift->late_tolerance_minutes);
+        if ($detectedShift) {
+            $startCarbon = Carbon::createFromFormat('Y-m-d H:i', "{$today} {$detectedShift->start_time}");
+            $deadlineCarbon = $startCarbon->copy()->addMinutes($detectedShift->late_tolerance_minutes);
             if ($now->gt($deadlineCarbon)) {
                 $isLate = true;
                 $lateMinutes = (int) $startCarbon->diffInMinutes($now);
             }
-        } elseif (str_contains($validated['shift_name'], 'Pagi')) {
+        } elseif (str_contains($resolvedShiftName, 'Pagi')) {
             $startCarbon = Carbon::createFromFormat('Y-m-d H:i', "{$today} 07:00");
             if ($now->gt($startCarbon->copy()->addMinutes(15))) {
                 $isLate = true;
                 $lateMinutes = (int) $startCarbon->diffInMinutes($now);
             }
-        } elseif (str_contains($validated['shift_name'], 'Siang')) {
+        } elseif (str_contains($resolvedShiftName, 'Siang')) {
             $startCarbon = Carbon::createFromFormat('Y-m-d H:i', "{$today} 14:00");
             if ($now->gt($startCarbon->copy()->addMinutes(15))) {
                 $isLate = true;
@@ -151,7 +179,7 @@ class HrController extends Controller
             ->where('branch_id', $employee->branch_id)
             ->whereDate('attendance_date', $today)
             ->where('employee_id', '!=', $employee->id)
-            ->where('shift_name', '!=', $validated['shift_name'])
+            ->where('shift_name', '!=', $resolvedShiftName)
             ->whereNotNull('clock_in')
             ->whereNull('clock_out')
             ->update(['clock_out' => $now]);
@@ -161,7 +189,7 @@ class HrController extends Controller
             [
                 'tenant_id' => $tenantId,
                 'branch_id' => $employee->branch_id,
-                'shift_name' => $validated['shift_name'],
+                'shift_name' => $resolvedShiftName,
                 'clock_in' => $now,
                 'status' => $isLate ? 'terlambat' : 'hadir',
                 'late_minutes' => $lateMinutes,
@@ -172,7 +200,7 @@ class HrController extends Controller
 
         $statusLabel = $isLate ? "Terlambat {$lateMinutes} menit" : 'Hadir Tepat Waktu';
 
-        return back()->with('success', "Absen masuk {$employee->name} tercatat pukul {$now->format('H:i')} ({$statusLabel}).");
+        return back()->with('success', "Absen masuk {$employee->name} ({$resolvedShiftName}) tercatat pukul {$now->format('H:i')} ({$statusLabel}).");
     }
 
     public function clockOut(HrAttendance $attendance): RedirectResponse

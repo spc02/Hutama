@@ -56,7 +56,7 @@
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>Absen Masuk Hari Ini ({{ now()->format('d/m/Y') }} &bull; Jam {{ now()->format('H:i') }} WIB)</span>
         </h2>
-        <form method="POST" action="{{ route('hr.attendances.clock_in') }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs items-end">
+        <form method="POST" action="{{ route('hr.attendances.clock_in') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-end">
             @csrf
             <div>
                 @if($employees->isEmpty())
@@ -72,16 +72,6 @@
                         @endforeach
                     </select>
                 @endif
-            </div>
-            <div>
-                <label class="block font-semibold text-slate-600 mb-1">Jadwal Shift</label>
-                <select name="shift_name" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
-                    @foreach($workShifts as $ws)
-                        <option value="{{ $ws->label }}" {{ ($isMorning && str_contains($ws->name, 'Pagi')) || (!$isMorning && str_contains($ws->name, 'Siang')) ? 'selected' : '' }}>
-                            {{ $ws->label }}
-                        </option>
-                    @endforeach
-                </select>
             </div>
             <div>
                 <label class="block font-semibold text-slate-600 mb-1">Catatan (Opsional)</label>
