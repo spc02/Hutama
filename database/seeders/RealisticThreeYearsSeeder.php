@@ -95,6 +95,16 @@ class RealisticThreeYearsSeeder extends Seeder
             DB::table('sales')->delete();
             DB::table('prescription_items')->delete();
             DB::table('prescriptions')->delete();
+            DB::table('held_carts')->delete();
+            DB::table('missed_sales')->delete();
+            DB::table('cashier_shifts')->delete();
+            DB::table('branch_transfer_items')->delete();
+            DB::table('branch_transfers')->delete();
+            DB::table('stock_opname_items')->delete();
+            DB::table('stock_opnames')->delete();
+            DB::table('stock_adjustment_items')->delete();
+            DB::table('stock_adjustments')->delete();
+            DB::table('stock_movements')->delete();
             DB::table('purchase_return_items')->delete();
             DB::table('purchase_returns')->delete();
             DB::table('supplier_payments')->delete();
@@ -102,8 +112,11 @@ class RealisticThreeYearsSeeder extends Seeder
             DB::table('purchase_invoices')->delete();
             DB::table('purchase_order_items')->delete();
             DB::table('purchase_orders')->delete();
+            DB::table('purchase_defectas')->delete();
             DB::table('journal_entry_lines')->delete();
             DB::table('journal_entries')->delete();
+            DB::table('fixed_assets')->delete();
+            DB::table('activity_logs')->delete();
             DB::table('hr_payrolls')->delete();
             DB::table('hr_leaves')->delete();
             DB::table('hr_attendances')->delete();
