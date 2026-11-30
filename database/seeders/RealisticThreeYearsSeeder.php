@@ -11,6 +11,11 @@ use App\Modules\Business\Models\Customer;
 use App\Modules\Business\Models\Doctor;
 use App\Modules\Business\Models\Pharmacist;
 use App\Modules\Business\Models\Supplier;
+use App\Modules\Business\Models\WorkShift;
+use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\HrAttendance;
+use App\Modules\HR\Models\HrLeave;
+use App\Modules\HR\Models\HrPayroll;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Prescription\Models\Prescription;
@@ -81,13 +86,32 @@ class RealisticThreeYearsSeeder extends Seeder
 
     public function run(): void
     {
-        // First ensure base 3-month realistic data & master entities exist
-        $this->call(RealisticThreeMonthsSeeder::class);
+        // Reset only transactional dummy records (keep existing products, employees, branches, users intact!)
+        DB::transaction(function () {
+            DB::table('sale_return_items')->delete();
+            DB::table('sale_returns')->delete();
+            DB::table('sale_receivable_payments')->delete();
+            DB::table('sale_items')->delete();
+            DB::table('sales')->delete();
+            DB::table('prescription_items')->delete();
+            DB::table('prescriptions')->delete();
+            DB::table('purchase_return_items')->delete();
+            DB::table('purchase_returns')->delete();
+            DB::table('supplier_payments')->delete();
+            DB::table('purchase_invoice_items')->delete();
+            DB::table('purchase_invoices')->delete();
+            DB::table('purchase_order_items')->delete();
+            DB::table('purchase_orders')->delete();
+            DB::table('journal_entry_lines')->delete();
+            DB::table('journal_entries')->delete();
+            DB::table('hr_payrolls')->delete();
+            DB::table('hr_leaves')->delete();
+            DB::table('hr_attendances')->delete();
+        });
 
-        if (PurchaseInvoice::where('invoice_date', '<', now()->subMonths(6)->toDateString())->exists()) {
-            $this->command?->info('Data operasional 3 tahun sudah tersedia.');
-            return;
-        }
+        // Ensure base 3-month realistic data & 6 employees exist
+        $this->call(RealisticThreeMonthsSeeder::class);
+        $this->call(EmployeeSeeder::class);
 
         DB::transaction(function () {
             $tenant = Tenant::firstOrFail();
@@ -358,23 +382,37 @@ class RealisticThreeYearsSeeder extends Seeder
                         );
                     }
 
-                    // 2) Monthly Sales Transactions (10 sales per month per branch = ~720+ historical sales over 3 years)
+                    // 2) Monthly Sales Transactions (12 sales per month per branch = ~860+ historical sales over 3 years)
                     $paymentMethods = ['cash', 'qris', 'transfer'];
-                    $staffPool = collect([$branchUser, $ownerUser])->filter()->unique('id')->values();
-                    $saleHours = [8, 9, 10, 11, 13, 15, 16, 18, 19, 20];
-                    $saleMinutes = [15, 40, 22, 50, 10, 35, 48, 20, 5, 30];
+                    $branchEmployees = Employee::where('tenant_id', $tenantId)
+                        ->where('branch_id', $br->id)
+                        ->where('is_active', true)
+                        ->orderBy('id')
+                        ->pluck('name')
+                        ->values();
+                    $staffNames = $branchEmployees->isNotEmpty()
+                        ? $branchEmployees->all()
+                        : ($brIdx === 0 ? ['Alya', 'Titi', 'Dinda'] : ['Nila', 'Firda', 'Afis']);
 
-                    for ($s = 0; $s < 10; $s++) {
+                    $workShifts = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->values();
+                    $pagiShiftLabel = $workShifts->first(fn ($w) => str_contains($w->name, 'Pagi'))?->label ?? 'Shift Pagi (07:00 - 14:00)';
+                    $siangShiftLabel = $workShifts->first(fn ($w) => str_contains($w->name, 'Siang'))?->label ?? 'Shift Siang (14:00 - 21:00)';
+
+                    // Alternating morning (07:35-13:15) and afternoon (14:25-20:35) sale hours
+                    $saleHours = [7, 8, 9, 10, 11, 13, 14, 15, 16, 18, 19, 20];
+                    $saleMinutes = [35, 45, 30, 50, 40, 15, 25, 30, 45, 10, 20, 35];
+
+                    for ($s = 0; $s < 12; $s++) {
                         $dayOffset = 1 + (($s * 2 + $brIdx) % 27);
                         $saleDate = $monthBase->copy()->startOfMonth()->addDays($dayOffset);
                         $saleSeq++;
                         $invNumber = sprintf('INV-%s-%s-%05d', $br->code, $saleDate->format('ym'), $saleSeq);
-                        // Mix of Member (~65%) and Pelanggan Umum (~35%)
                         $isMemberSale = (($monthsAgo + $s) % 3) !== 0;
                         $customer = ($isMemberSale && $customers->isNotEmpty())
                             ? $customers[($monthsAgo + $s) % $customers->count()]
                             : null;
-                        $servingStaff = $staffPool[($monthsAgo + $s + $brIdx) % $staffPool->count()];
+                        $staffName = $staffNames[($monthsAgo + $s) % count($staffNames)];
+                        $shiftLabel = $saleHours[$s] < 14 ? $pagiShiftLabel : $siangShiftLabel;
                         $method = $paymentMethods[($monthsAgo + $s) % 3];
 
                         $saleSubtotal = 0.0;
@@ -404,7 +442,9 @@ class RealisticThreeYearsSeeder extends Seeder
                             'tenant_id' => $tenantId,
                             'branch_id' => $br->id,
                             'customer_id' => $customer?->id,
-                            'user_id' => $servingStaff->id,
+                            'user_id' => $branchUser->id,
+                            'staff_name' => $staffName,
+                            'work_shift_name' => $shiftLabel,
                             'invoice_number' => $invNumber,
                             'sale_date' => $saleDate->copy()->setTime($saleHours[$s], $saleMinutes[$s]),
                             'sale_type' => ($s % 4 === 2 && $doctors->isNotEmpty()) ? 'prescription' : 'otc',
@@ -464,7 +504,7 @@ class RealisticThreeYearsSeeder extends Seeder
                         $this->postJournalFast(
                             $tenantId,
                             $br->id,
-                            $servingStaff->id,
+                            $branchUser->id,
                             "Penjualan {$invNumber}",
                             [
                                 ['account_code' => $cashAccount, 'debit' => $saleSubtotal, 'credit' => 0, 'memo' => 'Penerimaan Penjualan'],
@@ -530,6 +570,135 @@ class RealisticThreeYearsSeeder extends Seeder
                         null,
                         $expDateOps->copy()->subDays(5)->toDateString(),
                         $coaIds
+                    );
+                }
+            }
+
+            // 4) Assign realistic 6-staff names & actual shift labels to recent 3-month sales as well
+            $workShifts = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->values();
+            $pagiShiftLabel = $workShifts->first(fn ($w) => str_contains($w->name, 'Pagi'))?->label ?? 'Shift Pagi (07:00 - 14:00)';
+            $siangShiftLabel = $workShifts->first(fn ($w) => str_contains($w->name, 'Siang'))?->label ?? 'Shift Siang (14:00 - 21:00)';
+
+            $employeesByBranch = Employee::where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->get()
+                ->groupBy('branch_id');
+
+            $recentSales = Sale::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->whereNull('staff_name')
+                ->orderBy('sale_date')
+                ->get();
+
+            foreach ($recentSales as $idx => $rs) {
+                $branchEmps = $employeesByBranch->get($rs->branch_id, collect())->values();
+                $fallbackNames = ((int) $rs->branch_id === (int) $grabag->id)
+                    ? ['Alya', 'Titi', 'Dinda']
+                    : ['Nila', 'Firda', 'Afis'];
+                $assignedStaff = $branchEmps->isNotEmpty()
+                    ? $branchEmps[$idx % $branchEmps->count()]->name
+                    : $fallbackNames[$idx % count($fallbackNames)];
+                $assignedShift = $rs->sale_date->hour < 14 ? $pagiShiftLabel : $siangShiftLabel;
+
+                $rs->update([
+                    'staff_name' => $assignedStaff,
+                    'work_shift_name' => $assignedShift,
+                ]);
+            }
+
+            // 5) Seed realistic HR Attendances (last 45 days up to yesterday), Leaves & Payrolls
+            $allEmployees = Employee::where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id')->get();
+            foreach ($allEmployees as $eIdx => $emp) {
+                $isMorningEmp = ($eIdx % 2 === 0);
+                $shiftLabel = $isMorningEmp ? $pagiShiftLabel : $siangShiftLabel;
+                $startH = $isMorningEmp ? 7 : 14;
+
+                for ($d = 45; $d >= 1; $d--) {
+                    $attDate = $today->copy()->subDays($d);
+                    // Each employee has ~1 day off per week
+                    if (($attDate->dayOfWeek + $eIdx) % 7 === 0) {
+                        continue;
+                    }
+
+                    $isLate = (($d + $eIdx) % 9 === 0);
+                    $lateMin = $isLate ? (18 + (($d + $eIdx) % 12)) : 0;
+                    $clockIn = $attDate->copy()->setTime($startH, $isLate ? $lateMin : (($d + $eIdx) % 10));
+                    $clockOut = $clockIn->copy()->addHours(7)->addMinutes(($d % 15));
+
+                    HrAttendance::firstOrCreate(
+                        ['employee_id' => $emp->id, 'attendance_date' => $attDate->toDateString()],
+                        [
+                            'tenant_id' => $tenantId,
+                            'branch_id' => $emp->branch_id,
+                            'shift_name' => $shiftLabel,
+                            'clock_in' => $clockIn,
+                            'clock_out' => $clockOut,
+                            'status' => $isLate ? 'terlambat' : 'hadir',
+                            'late_minutes' => $lateMin,
+                            'recorded_by' => $ownerUser->id,
+                        ]
+                    );
+                }
+            }
+
+            // Seed sample Leave requests (approved, rejected, pending)
+            if ($allEmployees->count() >= 4) {
+                $leaveSamples = [
+                    [$allEmployees[0], 'cuti', 12, 13, 'Keperluan keluarga di luar kota', 'approved'],
+                    [$allEmployees[1], 'sakit', 6, 6, 'Demam & flu', 'approved'],
+                    [$allEmployees[3], 'izin', 3, 3, 'Urus administrasi kampus', 'rejected'],
+                    [$allEmployees[4], 'cuti', -2, -3, 'Rencana cuti akhir pekan', 'pending'],
+                ];
+                foreach ($leaveSamples as [$emp, $type, $subStart, $subEnd, $reason, $status]) {
+                    $sDate = $subStart >= 0 ? $today->copy()->subDays($subStart) : $today->copy()->addDays(abs($subStart));
+                    $eDate = $subEnd >= 0 ? $today->copy()->subDays($subEnd) : $today->copy()->addDays(abs($subEnd));
+                    if ($eDate->lt($sDate)) {
+                        $eDate = $sDate->copy();
+                    }
+                    HrLeave::create([
+                        'tenant_id' => $tenantId,
+                        'branch_id' => $emp->branch_id,
+                        'employee_id' => $emp->id,
+                        'leave_type' => $type,
+                        'start_date' => $sDate->toDateString(),
+                        'end_date' => $eDate->toDateString(),
+                        'total_days' => $sDate->diffInDays($eDate) + 1,
+                        'reason' => $reason,
+                        'status' => $status,
+                        'approved_by' => $status !== 'pending' ? $ownerUser->id : null,
+                        'approved_at' => $status !== 'pending' ? now()->subDays(1) : null,
+                    ]);
+                }
+            }
+
+            // Seed Payrolls for last month (paid) and current month (draft)
+            $lastMonth = $today->copy()->subMonthNoOverflow()->format('Y-m');
+            $curMonth = $today->format('Y-m');
+            foreach ($allEmployees as $eIdx => $emp) {
+                foreach ([[$lastMonth, 'paid'], [$curMonth, 'draft']] as [$pm, $st]) {
+                    $present = HrAttendance::where('employee_id', $emp->id)->where('attendance_date', 'like', "{$pm}%")->whereIn('status', ['hadir', 'terlambat'])->count();
+                    $late = HrAttendance::where('employee_id', $emp->id)->where('attendance_date', 'like', "{$pm}%")->where('status', 'terlambat')->count();
+                    $bonus = ($eIdx % 2 === 0) ? 150000 : 100000;
+                    $kasbon = ($eIdx === 2) ? 100000 : 0;
+                    $net = (float) $emp->base_salary + (float) $emp->allowance + $bonus - $kasbon;
+
+                    HrPayroll::firstOrCreate(
+                        ['employee_id' => $emp->id, 'period_month' => $pm],
+                        [
+                            'tenant_id' => $tenantId,
+                            'branch_id' => $emp->branch_id,
+                            'base_salary' => $emp->base_salary,
+                            'allowance' => $emp->allowance,
+                            'bonus_overtime' => $bonus,
+                            'deduction_kasbon' => $kasbon,
+                            'net_salary' => max(0, $net),
+                            'present_days' => $present,
+                            'late_days' => $late,
+                            'status' => $st,
+                            'paid_date' => $st === 'paid' ? $today->copy()->subMonthNoOverflow()->endOfMonth()->toDateString() : null,
+                            'created_by' => $ownerUser->id,
+                        ]
                     );
                 }
             }
