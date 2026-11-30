@@ -10,6 +10,7 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Supplier;
+use App\Modules\Business\Models\WorkShift;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Product\Models\Product;
@@ -318,9 +319,31 @@ class ReportingController extends Controller
 
         $tenantId = TenantContext::getTenantId();
         $branches = Branch::where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id')->get();
+        $workShifts = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->values();
         $selectedBranchId = $request->input('branch_id', 'all');
+        $selectedShiftId = $request->input('shift_id', 'all');
         $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
+        $startTime = trim((string) $request->input('start_time', ''));
+        $endTime = trim((string) $request->input('end_time', ''));
+
+        $filterTimeStart = null;
+        $filterTimeEnd = null;
+        $selectedShiftLabel = 'Semua Jam Shift';
+
+        if ($selectedShiftId !== 'all' && $selectedShiftId !== 'custom') {
+            $matchedWs = $workShifts->firstWhere('id', (int) $selectedShiftId);
+            if ($matchedWs) {
+                $filterTimeStart = $matchedWs->start_time;
+                $filterTimeEnd = $matchedWs->end_time;
+                $selectedShiftLabel = $matchedWs->label;
+            }
+        } elseif ($startTime !== '' && $endTime !== '') {
+            $filterTimeStart = $startTime;
+            $filterTimeEnd = $endTime;
+            $selectedShiftId = 'custom';
+            $selectedShiftLabel = "Jam {$startTime} - {$endTime}";
+        }
 
         $salesList = Sale::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
@@ -330,6 +353,18 @@ class ReportingController extends Controller
             ->with(['cashier', 'cashierShift', 'branch', 'customer', 'items.product'])
             ->latest('sale_date')
             ->get();
+
+        if ($filterTimeStart && $filterTimeEnd) {
+            $salesList = $salesList->filter(function ($s) use ($filterTimeStart, $filterTimeEnd) {
+                $t = $s->sale_date->format('H:i');
+                if ($filterTimeStart <= $filterTimeEnd) {
+                    return $t >= $filterTimeStart && $t < $filterTimeEnd;
+                }
+
+                // Overnight shift (e.g. 21:00 - 07:00)
+                return $t >= $filterTimeStart || $t < $filterTimeEnd;
+            })->values();
+        }
 
         $returnsBySale = SaleReturn::withoutGlobalScopes()
             ->where('status', 'completed')
@@ -485,16 +520,55 @@ class ReportingController extends Controller
             ];
         })->values();
 
+        $shiftSummary = $netSalesList
+            ->groupBy(function ($s) use ($workShifts) {
+                $t = $s->sale_date->format('H:i');
+                foreach ($workShifts as $ws) {
+                    $inRange = $ws->start_time <= $ws->end_time
+                        ? ($t >= $ws->start_time && $t < $ws->end_time)
+                        : ($t >= $ws->start_time || $t < $ws->end_time);
+                    if ($inRange) {
+                        return $ws->label;
+                    }
+                }
+
+                return 'Di Luar Jam Shift';
+            })
+            ->map(function ($group, $shiftLabel) use ($totalOmzet) {
+                $omzet = (float) $group->sum('net_grand_total');
+                $hpp = (float) $group->sum('hpp_total');
+                $margin = $omzet - $hpp;
+                $trx = $group->count();
+
+                return [
+                    'shift_label' => $shiftLabel,
+                    'trx_count' => $trx,
+                    'total_omzet' => $omzet,
+                    'total_hpp' => $hpp,
+                    'total_margin' => $margin,
+                    'margin_pct' => $omzet > 0 ? round(($margin / $omzet) * 100, 1) : 0.0,
+                    'unit_cost' => $trx > 0 ? ($omzet / $trx) : 0.0,
+                    'share_pct' => $totalOmzet > 0 ? round(($omzet / $totalOmzet) * 100, 1) : 0,
+                ];
+            })
+            ->sortByDesc('total_omzet')
+            ->values();
+
         $selectedBranchName = $selectedBranchId === 'all'
             ? 'Semua Cabang (All)'
             : ($branches->firstWhere('id', (int) $selectedBranchId)->name ?? 'Cabang');
 
         return compact(
             'branches',
+            'workShifts',
             'selectedBranchId',
             'selectedBranchName',
+            'selectedShiftId',
+            'selectedShiftLabel',
             'startDate',
             'endDate',
+            'startTime',
+            'endTime',
             'totalOmzet',
             'totalHpp',
             'totalMargin',
@@ -504,6 +578,7 @@ class ReportingController extends Controller
             'cashierSummary',
             'unitCostDailyRows',
             'branchSummary',
+            'shiftSummary',
             'dailySaleDetails'
         );
     }

@@ -4,7 +4,14 @@
 
 @section('content')
 @php
-    $excelUrl = route('reports.kpi.export', ['start_date' => $startDate, 'end_date' => $endDate, 'branch_id' => $selectedBranchId]);
+    $excelUrl = route('reports.kpi.export', [
+        'start_date' => $startDate,
+        'end_date' => $endDate,
+        'branch_id' => $selectedBranchId,
+        'shift_id' => $selectedShiftId ?? 'all',
+        'start_time' => $startTime ?? '',
+        'end_time' => $endTime ?? '',
+    ]);
     $todayStr = now()->toDateString();
     $monthStart = now()->startOfMonth()->toDateString();
     $prevMonthStart = now()->subMonthNoOverflow()->startOfMonth()->toDateString();
@@ -27,8 +34,8 @@
             </div>
             <p class="text-xs text-slate-500 mt-0.5">
                 Cakupan: <span class="font-semibold text-slate-700">{{ $selectedBranchName }}</span> &bull;
-                Periode <span class="font-semibold text-slate-700">{{ $periodeText }}</span> &bull;
-                Otomatis dikurangi retur penjualan.
+                Shift: <span class="font-semibold text-emerald-700">{{ $selectedShiftLabel ?? 'Semua Jam Shift' }}</span> &bull;
+                Periode <span class="font-semibold text-slate-700">{{ $periodeText }}</span>
             </p>
         </div>
         <a href="{{ $excelUrl }}" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold shadow-xs transition">
@@ -52,6 +59,26 @@
                 </div>
 
                 <div class="flex items-center gap-1.5">
+                    <span class="font-semibold text-slate-600">Jam Shift:</span>
+                    <select name="shift_id" x-data="{ s: '{{ $selectedShiftId ?? 'all' }}' }" x-model="s"
+                        class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                        <option value="all" {{ ($selectedShiftId ?? 'all') === 'all' ? 'selected' : '' }}>Semua Jam (Seharian)</option>
+                        @foreach($workShifts ?? [] as $ws)
+                            <option value="{{ $ws->id }}" {{ (string) ($selectedShiftId ?? 'all') === (string) $ws->id ? 'selected' : '' }}>{{ $ws->label }}</option>
+                        @endforeach
+                        <option value="custom" {{ ($selectedShiftId ?? 'all') === 'custom' ? 'selected' : '' }}>Pilih Jam Sendiri</option>
+                    </select>
+                </div>
+
+                @if(($selectedShiftId ?? 'all') === 'custom')
+                <div class="flex items-center gap-1">
+                    <input type="time" name="start_time" value="{{ $startTime ?? '07:00' }}" class="px-2 py-1.5 rounded-lg border border-slate-300 font-mono">
+                    <span class="text-slate-400">-</span>
+                    <input type="time" name="end_time" value="{{ $endTime ?? '14:00' }}" class="px-2 py-1.5 rounded-lg border border-slate-300 font-mono">
+                </div>
+                @endif
+
+                <div class="flex items-center gap-1.5">
                     <span class="font-semibold text-slate-600">Tanggal:</span>
                     <input type="date" name="start_date" value="{{ $startDate }}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-800">
                     <span class="text-slate-400">s/d</span>
@@ -65,15 +92,15 @@
 
             <!-- Tombol Periode Cepat -->
             <div class="flex items-center gap-1.5">
-                <a href="{{ route('reports.kpi', ['start_date' => $todayStr, 'end_date' => $todayStr, 'branch_id' => $selectedBranchId]) }}"
+                <a href="{{ route('reports.kpi', ['start_date' => $todayStr, 'end_date' => $todayStr, 'branch_id' => $selectedBranchId, 'shift_id' => $selectedShiftId ?? 'all']) }}"
                     class="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition {{ $startDate === $todayStr && $endDate === $todayStr ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-semibold' : 'border-slate-200 text-slate-600 hover:bg-slate-50' }}">
                     Hari Ini
                 </a>
-                <a href="{{ route('reports.kpi', ['start_date' => $monthStart, 'end_date' => $todayStr, 'branch_id' => $selectedBranchId]) }}"
+                <a href="{{ route('reports.kpi', ['start_date' => $monthStart, 'end_date' => $todayStr, 'branch_id' => $selectedBranchId, 'shift_id' => $selectedShiftId ?? 'all']) }}"
                     class="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition {{ $startDate === $monthStart && $endDate === $todayStr ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-semibold' : 'border-slate-200 text-slate-600 hover:bg-slate-50' }}">
                     Bulan Ini (1 Bulan)
                 </a>
-                <a href="{{ route('reports.kpi', ['start_date' => $prevMonthStart, 'end_date' => $prevMonthEnd, 'branch_id' => $selectedBranchId]) }}"
+                <a href="{{ route('reports.kpi', ['start_date' => $prevMonthStart, 'end_date' => $prevMonthEnd, 'branch_id' => $selectedBranchId, 'shift_id' => $selectedShiftId ?? 'all']) }}"
                     class="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition {{ $startDate === $prevMonthStart && $endDate === $prevMonthEnd ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-semibold' : 'border-slate-200 text-slate-600 hover:bg-slate-50' }}">
                     Bulan Lalu
                 </a>
@@ -149,6 +176,15 @@
                     class="px-3.5 py-2 text-xs rounded-t-lg border-b-2 transition flex items-center gap-1.5">
                     <span>Rincian Nota (Jam &amp; Member)</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 text-slate-700 font-mono">{{ $dailySaleDetails->count() }}</span>
+                </button>
+                @endif
+
+                @if(isset($shiftSummary))
+                <button type="button" @click="tab = 'shift'"
+                    :class="tab === 'shift' ? 'border-emerald-600 text-emerald-700 bg-white font-bold shadow-2xs' : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'"
+                    class="px-3.5 py-2 text-xs rounded-t-lg border-b-2 transition flex items-center gap-1.5">
+                    <span>Per Jam Shift</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 text-slate-700 font-mono">{{ $shiftSummary->count() }}</span>
                 </button>
                 @endif
 
@@ -373,6 +409,55 @@
                     </tbody>
                 </table>
             </div>
+        </div>
+        @endif
+
+        <!-- TAB: PER JAM SHIFT -->
+        @if(isset($shiftSummary))
+        <div x-show="tab === 'shift'" x-cloak class="overflow-x-auto">
+            <div class="px-4 py-2.5 bg-slate-50/40 border-b border-slate-100 text-[11px] text-slate-500">
+                Perbandingan otomatis berdasarkan jam transaksi sesuai jadwal di <strong>Master Data &rarr; Master Shift</strong>.
+            </div>
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                    <tr>
+                        <th class="py-2.5 px-3 text-center w-12">No</th>
+                        <th class="py-2.5 px-3">Jadwal Shift</th>
+                        <th class="py-2.5 px-3 text-center">Jml Nota</th>
+                        <th class="py-2.5 px-3 text-right">Total Pendapatan</th>
+                        <th class="py-2.5 px-3 text-right">HPP Obat</th>
+                        <th class="py-2.5 px-3 text-right">Margin (Laba)</th>
+                        <th class="py-2.5 px-3 text-right">Rata-rata / Nota</th>
+                        <th class="py-2.5 px-3 w-40">Kontribusi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    @forelse($shiftSummary as $idx => $ss)
+                        <tr class="hover:bg-slate-50/80 transition-colors">
+                            <td class="py-3 px-3 text-center font-mono text-slate-500">{{ $idx + 1 }}</td>
+                            <td class="py-3 px-3 font-bold text-slate-900">{{ $ss['shift_label'] }}</td>
+                            <td class="py-3 px-3 text-center font-mono font-semibold">{{ number_format($ss['trx_count'], 0, ',', '.') }}</td>
+                            <td class="py-3 px-3 text-right font-mono font-bold text-emerald-700">Rp {{ number_format($ss['total_omzet'], 0, ',', '.') }}</td>
+                            <td class="py-3 px-3 text-right font-mono text-slate-600">Rp {{ number_format($ss['total_hpp'], 0, ',', '.') }}</td>
+                            <td class="py-3 px-3 text-right">
+                                <div class="font-mono font-bold text-blue-800">Rp {{ number_format($ss['total_margin'], 0, ',', '.') }}</div>
+                                <div class="text-[10px] font-mono text-blue-600">Margin {{ $ss['margin_pct'] }}%</div>
+                            </td>
+                            <td class="py-3 px-3 text-right font-mono text-slate-700">Rp {{ number_format($ss['unit_cost'], 0, ',', '.') }}</td>
+                            <td class="py-3 px-3">
+                                <div class="flex items-center gap-2">
+                                    <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                        <div class="h-full bg-teal-500 rounded-full" style="width: {{ min(100, $ss['share_pct']) }}%"></div>
+                                    </div>
+                                    <span class="font-mono font-bold text-slate-800 w-10 text-right">{{ $ss['share_pct'] }}%</span>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="8" class="py-10 text-center text-slate-400">Belum ada transaksi pada periode ini.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
         @endif
 
