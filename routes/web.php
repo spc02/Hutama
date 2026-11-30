@@ -36,7 +36,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/charts', [DashboardController::class, 'charts'])->middleware('perm:dashboard.charts')->name('dashboard.charts');
-    Route::get('/dashboard/ai', [DashboardController::class, 'ai'])->middleware('perm:dashboard.ai')->name('dashboard.ai');
     Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('switch.branch');
     Route::post('/settings/menu-mode', [UserController::class, 'switchMenuMode'])->name('settings.menu_mode');
 

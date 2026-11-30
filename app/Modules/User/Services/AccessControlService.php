@@ -40,7 +40,6 @@ class AccessControlService
             'Dashboard' => [
                 'dashboard.view' => 'Lihat Dashboard Operasional',
                 'dashboard.charts' => 'Dashboard Grafik Analitik',
-                'dashboard.ai' => 'Dashboard Konsultan AI',
             ],
             'Penjualan & POS' => [
                 'sales.pos' => 'Kasir POS (Jualan, Split, Hold, Offline)',

@@ -496,7 +496,6 @@ class PharmacyCompleteWorkflowsTest extends TestCase
         $response->assertStatus(200);
 
         $this->actingAs($this->user)->get(route('dashboard.charts'))->assertStatus(200);
-        $this->actingAs($this->user)->get(route('dashboard.ai'))->assertStatus(200);
 
         $response = $this->actingAs($this->user)->get(route('reports.sales'));
         $response->assertStatus(200);
