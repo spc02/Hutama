@@ -59,17 +59,33 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        // Low stock alerts (stock <= min_stock)
-        $lowStockProducts = Product::where('is_active', true)
-            ->with(['batches' => function ($q) {
-                $q->where('status', 'active');
-            }])
-            ->get()
-            ->filter(fn ($p) => $p->total_stock <= $p->min_stock)
-            ->take(5);
+        // Low stock alerts (stock <= min_stock) computed directly in SQL (fast even with thousands of products)
+        $branchId = $activeBranch->id ?? TenantContext::getBranchId();
+        $tenantId = $tenant?->id ?? $user->tenant_id;
+        $lowStockIds = DB::table('products')
+            ->leftJoin('product_batches', function ($join) use ($branchId) {
+                $join->on('products.id', '=', 'product_batches.product_id')
+                    ->where('product_batches.status', '=', 'active');
+                if ($branchId) {
+                    $join->where('product_batches.branch_id', '=', $branchId);
+                }
+            })
+            ->where('products.tenant_id', $tenantId)
+            ->where('products.is_active', true)
+            ->whereNull('products.deleted_at')
+            ->groupBy('products.id', 'products.min_stock')
+            ->havingRaw('COALESCE(SUM(product_batches.current_stock), 0) <= products.min_stock')
+            ->limit(5)
+            ->pluck('products.id');
+
+        $lowStockProducts = $lowStockIds->isNotEmpty()
+            ? Product::whereIn('id', $lowStockIds)
+                ->with(['activeBatches' => fn ($q) => $q->select('id', 'product_id', 'current_stock')])
+                ->get()
+            : collect();
 
         // Near-Expiry Batches (< 90 days)
-        $nearExpiryBatches = ProductBatch::with('product')
+        $nearExpiryBatches = ProductBatch::with('product:id,name,code')
             ->where('current_stock', '>', 0)
             ->whereDate('expired_date', '<=', now()->addDays(90))
             ->orderBy('expired_date', 'asc')
@@ -83,12 +99,13 @@ class DashboardController extends Controller
         $activeTargets = SalesTarget::where('month', $monthKey)->get()->keyBy('branch_id');
         $monthSalesByBranch = Sale::where('status', 'completed')
             ->whereBetween('sale_date', [$monthStart, $monthEnd])
-            ->get()
-            ->groupBy('branch_id');
+            ->select('branch_id', DB::raw('SUM(grand_total) as total_omzet'))
+            ->groupBy('branch_id')
+            ->pluck('total_omzet', 'branch_id');
 
         $branchTargetScoreboard = $availableBranches->map(function ($b) use ($activeTargets, $monthSalesByBranch) {
             $t = (float) ($activeTargets->get($b->id)->target_amount ?? 0);
-            $act = (float) $monthSalesByBranch->get($b->id, collect())->sum('grand_total');
+            $act = (float) ($monthSalesByBranch[$b->id] ?? 0);
 
             return [
                 'branch' => $b,
