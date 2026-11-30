@@ -327,7 +327,8 @@ class ReportingController extends Controller
             ->when($selectedBranchId !== 'all', fn ($q) => $q->where('branch_id', (int) $selectedBranchId))
             ->where('status', 'completed')
             ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"])
-            ->with(['cashier', 'branch'])
+            ->with(['cashier', 'branch', 'customer', 'items.product'])
+            ->latest('sale_date')
             ->get();
 
         $returnsBySale = SaleReturn::withoutGlobalScopes()
@@ -337,16 +338,29 @@ class ReportingController extends Controller
             ->groupBy('sale_id')
             ->pluck('refunded_total', 'sale_id');
 
-        $netSalesList = $salesList->map(function ($s) use ($returnsBySale) {
+        $hppBySale = $salesList->isNotEmpty()
+            ? SaleItem::whereIn('sale_id', $salesList->pluck('id'))
+                ->select('sale_id', DB::raw('SUM(quantity * cost_price) as total_hpp'))
+                ->groupBy('sale_id')
+                ->pluck('total_hpp', 'sale_id')
+            : collect();
+
+        $netSalesList = $salesList->map(function ($s) use ($returnsBySale, $hppBySale) {
             $refunded = (float) ($returnsBySale[$s->id] ?? 0);
             $netTotal = max(0.0, (float) $s->grand_total - $refunded);
+            $hppTotal = (float) ($hppBySale[$s->id] ?? 0);
             $s->net_grand_total = $netTotal;
+            $s->hpp_total = $hppTotal;
+            $s->margin_total = $netTotal - $hppTotal;
             $s->is_fully_refunded = $refunded >= (float) $s->grand_total && (float) $s->grand_total > 0;
 
             return $s;
         })->filter(fn ($s) => ! $s->is_fully_refunded)->values();
 
         $totalOmzet = (float) $netSalesList->sum('net_grand_total');
+        $totalHpp = (float) $netSalesList->sum('hpp_total');
+        $totalMargin = $totalOmzet - $totalHpp;
+        $overallMarginPct = $totalOmzet > 0 ? round(($totalMargin / $totalOmzet) * 100, 1) : 0.0;
         $totalTrx = $netSalesList->count();
         $overallUnitCost = $totalTrx > 0 ? ($totalOmzet / $totalTrx) : 0.0;
 
@@ -355,6 +369,9 @@ class ReportingController extends Controller
             ->map(function ($group) use ($totalOmzet) {
                 $first = $group->first();
                 $omzet = (float) $group->sum('net_grand_total');
+                $hpp = (float) $group->sum('hpp_total');
+                $margin = $omzet - $hpp;
+                $marginPct = $omzet > 0 ? round(($margin / $omzet) * 100, 1) : 0.0;
                 $trx = $group->count();
                 $cash = (float) $group->where('payment_method', 'cash')->sum('net_grand_total');
                 $qris = (float) $group->where('payment_method', 'qris')->sum('net_grand_total');
@@ -369,6 +386,9 @@ class ReportingController extends Controller
                     'qris_total' => $qris,
                     'other_total' => $other,
                     'total_omzet' => $omzet,
+                    'total_hpp' => $hpp,
+                    'total_margin' => $margin,
+                    'margin_pct' => $marginPct,
                     'avg_basket' => $unitCost,
                     'unit_cost' => $unitCost,
                     'share_pct' => $totalOmzet > 0 ? round(($omzet / $totalOmzet) * 100, 1) : 0,
@@ -378,16 +398,22 @@ class ReportingController extends Controller
             ->values();
 
         $unitCostDailyRows = $netSalesList
-            ->groupBy(fn ($s) => $s->sale_date->toDateString().'|'.($s->user_id ?? 0))
+            ->groupBy(fn ($s) => $s->sale_date->toDateString().'|'.($s->user_id ?? 0).'|'.($s->branch_id ?? 0))
             ->map(function ($group) {
                 $first = $group->first();
                 $rev = (float) $group->sum('net_grand_total');
+                $hpp = (float) $group->sum('hpp_total');
+                $margin = $rev - $hpp;
                 $cnt = $group->count();
 
                 return [
                     'date' => $first->sale_date->toDateString(),
                     'sales_name' => $first->cashier->name ?? 'Kasir',
+                    'branch_name' => $first->branch->name ?? '-',
                     'total_revenue' => $rev,
+                    'total_hpp' => $hpp,
+                    'total_margin' => $margin,
+                    'margin_pct' => $rev > 0 ? round(($margin / $rev) * 100, 1) : 0.0,
                     'trx_count' => $cnt,
                     'unit_cost' => $cnt > 0 ? ($rev / $cnt) : 0.0,
                 ];
@@ -400,6 +426,8 @@ class ReportingController extends Controller
             ->map(function ($group) use ($totalOmzet) {
                 $first = $group->first();
                 $omzet = (float) $group->sum('net_grand_total');
+                $hpp = (float) $group->sum('hpp_total');
+                $margin = $omzet - $hpp;
                 $trx = $group->count();
 
                 return [
@@ -407,12 +435,52 @@ class ReportingController extends Controller
                     'branch_code' => $first->branch->code ?? '-',
                     'trx_count' => $trx,
                     'total_omzet' => $omzet,
+                    'total_hpp' => $hpp,
+                    'total_margin' => $margin,
+                    'margin_pct' => $omzet > 0 ? round(($margin / $omzet) * 100, 1) : 0.0,
                     'unit_cost' => $trx > 0 ? ($omzet / $trx) : 0.0,
                     'share_pct' => $totalOmzet > 0 ? round(($omzet / $totalOmzet) * 100, 1) : 0,
                 ];
             })
             ->sortByDesc('total_omzet')
             ->values();
+
+        $dailySaleDetails = $netSalesList->map(function ($s) {
+            $itemParts = $s->items->map(function ($item) {
+                $name = $item->product->name ?? 'Obat';
+                $qty = rtrim(rtrim(number_format((float) $item->quantity, 2, '.', ''), '0'), '.');
+
+                return "{$name} ({$qty})";
+            });
+            $itemsSummary = $itemParts->take(3)->implode(', ');
+            if ($itemParts->count() > 3) {
+                $itemsSummary .= ' +' . ($itemParts->count() - 3) . ' item lainnya';
+            }
+
+            $rev = (float) $s->net_grand_total;
+            $hpp = (float) $s->hpp_total;
+            $margin = (float) $s->margin_total;
+
+            return [
+                'date_str' => $s->sale_date->toDateString(),
+                'date_formatted' => $s->sale_date->format('d/m/Y'),
+                'time_str' => $s->sale_date->format('H:i'),
+                'invoice_number' => $s->invoice_number,
+                'cashier_name' => $s->cashier->name ?? 'Kasir',
+                'branch_name' => $s->branch->name ?? '-',
+                'customer_name' => $s->customer->name ?? 'Pelanggan Umum',
+                'is_member' => (bool) $s->customer_id,
+                'member_level' => $s->customer->member_level ?? null,
+                'member_code' => $s->customer->code ?? null,
+                'payment_method' => strtoupper((string) ($s->payment_method ?? 'CASH')),
+                'items_summary' => $itemsSummary !== '' ? $itemsSummary : '-',
+                'notes' => $s->notes,
+                'revenue' => $rev,
+                'hpp' => $hpp,
+                'margin' => $margin,
+                'margin_pct' => $rev > 0 ? round(($margin / $rev) * 100, 1) : 0.0,
+            ];
+        })->values();
 
         $selectedBranchName = $selectedBranchId === 'all'
             ? 'Semua Cabang (All)'
@@ -425,11 +493,15 @@ class ReportingController extends Controller
             'startDate',
             'endDate',
             'totalOmzet',
+            'totalHpp',
+            'totalMargin',
+            'overallMarginPct',
             'totalTrx',
             'overallUnitCost',
             'cashierSummary',
             'unitCostDailyRows',
-            'branchSummary'
+            'branchSummary',
+            'dailySaleDetails'
         );
     }
 
