@@ -40,7 +40,7 @@ class UserController extends Controller
         $tenantId = TenantContext::getTenantId() ?? $actor->tenant_id;
 
         $rolesQuery = Role::where('tenant_id', $tenantId)
-            ->where('slug', '!=', 'super-admin');
+            ->whereNotIn('slug', ['super-admin', 'apoteker']);
 
         $canAssignPrivileged = $actor->is_super_admin || $actor->hasRole(['tenant-owner', 'tenant-admin', 'super-admin']);
         if (! $canAssignPrivileged) {
@@ -96,7 +96,7 @@ class UserController extends Controller
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id ?? 1;
 
         // Owner/Super Admin sees all non-owner roles; Supervisor cannot edit supervisor itself
-        $rolesQuery = Role::whereNotIn('slug', ['super-admin', 'tenant-owner', 'tenant-admin'])->orderBy('id');
+        $rolesQuery = Role::whereNotIn('slug', ['super-admin', 'tenant-owner', 'tenant-admin', 'apoteker'])->orderBy('id');
         if ($user->hasRole('supervisor') && ! $user->is_super_admin && ! $user->hasRole(['tenant-owner', 'super-admin'])) {
             $rolesQuery->where('slug', '!=', 'supervisor');
         }
