@@ -1101,4 +1101,22 @@ class FinancialAuditFixesTest extends TestCase
 
         $this->assertEquals(10, Product::withoutGlobalScopes()->count());
     }
+
+    public function test_opening_stock_manual_rejects_duplicate_product_rows(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opening_stock.store'), [
+                'opening_date' => now()->toDateString(),
+                'items' => [
+                    ['product_id' => $env['productA']->id, 'quantity' => 5],
+                    ['product_id' => $env['productA']->id, 'quantity' => 3],
+                ],
+            ])
+            ->assertSessionHas('error');
+
+        $this->assertEquals(0, ProductBatch::withoutGlobalScopes()->count());
+    }
 }

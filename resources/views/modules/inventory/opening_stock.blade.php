@@ -77,6 +77,11 @@
 
     <!-- Panel 2: Manual Multi-baris -->
     <div x-show="tab === 'manual'" x-cloak class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4 text-xs">
+        <div x-show="duplicateError" x-cloak class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold flex items-center justify-between">
+            <span x-text="duplicateError"></span>
+            <button type="button" @click="duplicateError = ''" class="text-rose-700 font-bold ml-3 cursor-pointer">&times;</button>
+        </div>
+
         <form method="POST" action="{{ route('inventory.opening_stock.store') }}" class="space-y-4">
             @csrf
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -108,11 +113,11 @@
                         <template x-for="(row, idx) in rows" :key="idx">
                             <tr>
                                 <td class="py-2 px-3">
-                                    <select :name="`items[${idx}][product_id]`" x-model="row.product_id" @change="onSelectProduct(row)" required
+                                    <select :name="`items[${idx}][product_id]`" x-model="row.product_id" @change="onSelectProduct(row, idx, $event)" required
                                         class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white">
                                         <option value="">-- Pilih Produk --</option>
                                         @foreach($products as $p)
-                                            <option value="{{ $p->id }}">{{ $p->code }} - {{ $p->name }}</option>
+                                            <option value="{{ $p->id }}" :disabled="isProductSelectedElsewhere('{{ $p->id }}', idx)">{{ $p->code }} - {{ $p->name }}</option>
                                         @endforeach
                                     </select>
                                 </td>
@@ -207,14 +212,32 @@
         const defaultBatch = 'AWAL-{{ now()->format('Ymd') }}';
         return {
             tab: 'csv',
+            duplicateError: '',
             rows: [{ product_id: '', quantity: 1, batch_number: defaultBatch, expired_date: defaultExp, buy_price: 0 }],
             addRow() {
                 this.rows.push({ product_id: '', quantity: 1, batch_number: defaultBatch, expired_date: defaultExp, buy_price: 0 });
             },
             removeRow(idx) {
                 this.rows.splice(idx, 1);
+                this.duplicateError = '';
             },
-            onSelectProduct(row) {
+            isProductSelectedElsewhere(productId, currentIdx) {
+                if (!productId) return false;
+                return this.rows.some((r, i) => i !== currentIdx && String(r.product_id) === String(productId));
+            },
+            onSelectProduct(row, idx, event) {
+                if (row.product_id && this.isProductSelectedElsewhere(row.product_id, idx)) {
+                    const dup = products.find(p => String(p.id) === String(row.product_id));
+                    this.duplicateError = `Produk "${dup ? dup.name : 'tersebut'}" sudah dipilih di baris lain. Ubah qty di baris yang sudah ada saja.`;
+                    row.product_id = '';
+                    row.buy_price = 0;
+                    if (event && event.target) {
+                        event.target.value = '';
+                        event.target.dispatchEvent(new Event('change', { bubbles: false }));
+                    }
+                    return;
+                }
+                this.duplicateError = '';
                 const found = products.find(p => String(p.id) === String(row.product_id));
                 if (found) {
                     row.buy_price = found.buy_price;

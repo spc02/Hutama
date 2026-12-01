@@ -565,6 +565,11 @@ class InventoryController extends Controller
             'items.*.buy_price' => ['nullable', 'numeric', 'min:0'],
         ]);
 
+        $productIds = collect($validated['items'])->pluck('product_id')->map(fn ($id) => (int) $id);
+        if ($productIds->count() !== $productIds->unique()->count()) {
+            return back()->with('error', 'Produk yang sama tidak boleh dipilih lebih dari satu baris. Gabungkan jumlah stok pada 1 baris saja.')->withInput();
+        }
+
         try {
             $summary = $this->processOpeningStockItems(
                 $validated['items'],

@@ -1104,7 +1104,7 @@
                     cachedOpts = null;
                     requestAnimationFrame(syncLabel);
                 });
-                optObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'data-price-tier', 'data-price-label'] });
+                optObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'disabled', 'data-price-tier', 'data-price-label'] });
 
                 trigger.addEventListener('click', function (e) {
                     e.stopPropagation();
