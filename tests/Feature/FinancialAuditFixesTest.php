@@ -1131,7 +1131,7 @@ class FinancialAuditFixesTest extends TestCase
             ->assertOk()
             ->assertSee($env['productA']->name);
 
-        $this->assertDatabaseHas('purchase_defectas', [
+        $this->assertDatabaseHas('purchase_defestas', [
             'branch_id' => $env['branch']->id,
             'product_id' => $env['productA']->id,
             'status' => 'pending',
@@ -1160,7 +1160,7 @@ class FinancialAuditFixesTest extends TestCase
             ->assertOk()
             ->assertDontSee($env['productA']->name);
 
-        $this->assertDatabaseMissing('purchase_defectas', [
+        $this->assertDatabaseMissing('purchase_defestas', [
             'branch_id' => $env['branch']->id,
             'product_id' => $env['productA']->id,
             'status' => 'pending',
