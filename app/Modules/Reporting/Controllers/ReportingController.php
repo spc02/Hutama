@@ -224,16 +224,84 @@ class ReportingController extends Controller
             ->header('Cache-Control', 'max-age=0');
     }
 
+    /** @return array<string, mixed> */
     private function buildSalesReportData(Request $request): array
     {
         $branch = TenantContext::getBranch();
         $branchId = $branch->id ?? TenantContext::getBranchId();
         $startDate = $request->input('start_date', now()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
+        $selectedStaff = trim((string) $request->input('staff', 'all'));
+        if ($selectedStaff === '') {
+            $selectedStaff = 'all';
+        }
+        $activeTab = (string) $request->input('tab', 'transactions');
+        if (! in_array($activeTab, ['transactions', 'products', 'staff'], true)) {
+            $activeTab = 'transactions';
+        }
+
+        $resolveStaffName = static function (Sale $sale): string {
+            $name = trim((string) ($sale->staff_name ?: ($sale->cashier?->name ?? '')));
+
+            return $name !== '' ? $name : 'Tanpa Nama';
+        };
+
+        $unfilteredSales = Sale::where('branch_id', $branchId)
+            ->where('status', 'completed')
+            ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"])
+            ->with(['cashier:id,name'])
+            ->get(['id', 'cashier_id', 'staff_name', 'work_shift_name', 'payment_method', 'grand_total']);
+
+        $unfilteredItemStats = $unfilteredSales->isNotEmpty()
+            ? SaleItem::whereIn('sale_id', $unfilteredSales->pluck('id'))
+                ->select('sale_id', DB::raw('SUM(quantity * cost_price) as total_hpp'), DB::raw('SUM(quantity) as total_qty'))
+                ->groupBy('sale_id')
+                ->get()
+                ->keyBy('sale_id')
+            : collect();
+
+        $staffBreakdown = $unfilteredSales
+            ->groupBy($resolveStaffName)
+            ->map(function ($group, string $staffName) use ($unfilteredItemStats): object {
+                $txCount = $group->count();
+                $omzet = (float) $group->sum('grand_total');
+                $cashAmount = (float) $group->where('payment_method', 'cash')->sum('grand_total');
+                $nonCashAmount = $omzet - $cashAmount;
+                $hpp = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_hpp ?? 0));
+                $itemQty = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_qty ?? 0));
+                $margin = $omzet - $hpp;
+                $marginPct = $omzet > 0 ? round(($margin / $omzet) * 100, 1) : 0.0;
+                $avgBasket = $txCount > 0 ? round($omzet / $txCount, 0) : 0.0;
+
+                return (object) [
+                    'staff_name' => $staffName,
+                    'tx_count' => $txCount,
+                    'item_qty' => $itemQty,
+                    'cash_amount' => $cashAmount,
+                    'non_cash_amount' => $nonCashAmount,
+                    'omzet' => $omzet,
+                    'hpp' => $hpp,
+                    'margin' => $margin,
+                    'margin_pct' => $marginPct,
+                    'avg_basket' => $avgBasket,
+                ];
+            })
+            ->sortByDesc('omzet')
+            ->values();
+
+        $staffOptions = $staffBreakdown->pluck('staff_name')->sort()->values();
+
+        $matchingSaleIds = $selectedStaff !== 'all'
+            ? $unfilteredSales->filter(fn (Sale $s): bool => $resolveStaffName($s) === $selectedStaff)->pluck('id')->all()
+            : null;
 
         $baseQuery = Sale::where('branch_id', $branchId)
             ->where('status', 'completed')
             ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"]);
+
+        if ($matchingSaleIds !== null) {
+            $baseQuery->whereIn('id', $matchingSaleIds);
+        }
 
         $totalSales = (float) (clone $baseQuery)->sum('grand_total');
         $totalTransactions = (int) (clone $baseQuery)->count();
@@ -266,10 +334,13 @@ class ReportingController extends Controller
             DB::raw('SUM(subtotal) as total_revenue'),
             DB::raw('SUM(quantity * cost_price) as total_hpp')
         )
-            ->whereHas('sale', function ($sq) use ($branchId, $startDate, $endDate) {
+            ->whereHas('sale', function ($sq) use ($branchId, $startDate, $endDate, $matchingSaleIds): void {
                 $sq->where('branch_id', $branchId)
                     ->where('status', 'completed')
                     ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"]);
+                if ($matchingSaleIds !== null) {
+                    $sq->whereIn('id', $matchingSaleIds);
+                }
             })
             ->groupBy('product_id')
             ->orderByDesc('total_qty')
@@ -281,6 +352,10 @@ class ReportingController extends Controller
             'branch',
             'startDate',
             'endDate',
+            'selectedStaff',
+            'activeTab',
+            'staffOptions',
+            'staffBreakdown',
             'totalSales',
             'totalHpp',
             'totalMargin',
@@ -497,7 +572,7 @@ class ReportingController extends Controller
             });
             $itemsSummary = $itemParts->take(3)->implode(', ');
             if ($itemParts->count() > 3) {
-                $itemsSummary .= ' +' . ($itemParts->count() - 3) . ' item lainnya';
+                $itemsSummary .= ' +'.($itemParts->count() - 3).' item lainnya';
             }
 
             $rev = (float) $s->net_grand_total;

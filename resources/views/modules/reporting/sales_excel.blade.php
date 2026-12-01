@@ -222,7 +222,7 @@
     <Cell ss:StyleID="ThCenter"><Data ss:Type="String">No</Data></Cell>
     <Cell ss:StyleID="ThLeft"><Data ss:Type="String">No. Struk</Data></Cell>
     <Cell ss:StyleID="ThCenter"><Data ss:Type="String">Tanggal &amp; Jam</Data></Cell>
-    <Cell ss:StyleID="ThLeft"><Data ss:Type="String">Kasir</Data></Cell>
+    <Cell ss:StyleID="ThLeft"><Data ss:Type="String">Staff / Kasir</Data></Cell>
     <Cell ss:StyleID="ThLeft"><Data ss:Type="String">Pelanggan</Data></Cell>
     <Cell ss:StyleID="ThCenter"><Data ss:Type="String">Metode Bayar</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Total (Rp)</Data></Cell>
@@ -232,7 +232,7 @@
     <Cell ss:StyleID="TdCenter"><Data ss:Type="Number">{{ $idx + 1 }}</Data></Cell>
     <Cell ss:StyleID="TdLeft"><Data ss:Type="String">{!! $xml($sale->invoice_number) !!}</Data></Cell>
     <Cell ss:StyleID="TdCenter"><Data ss:Type="String">{{ \Carbon\Carbon::parse($sale->sale_date)->format('d/m/Y H:i') }}</Data></Cell>
-    <Cell ss:StyleID="TdLeft"><Data ss:Type="String">{!! $xml($sale->cashier?->name ?? '-') !!}</Data></Cell>
+    <Cell ss:StyleID="TdLeft"><Data ss:Type="String">{!! $xml($sale->staff_name ?: ($sale->cashier?->name ?? '-')) !!}</Data></Cell>
     <Cell ss:StyleID="TdLeft"><Data ss:Type="String">{!! $xml($sale->customer?->name ?? 'Umum / Pasien') !!}</Data></Cell>
     <Cell ss:StyleID="TdCenter"><Data ss:Type="String">{!! $xml(strtoupper($sale->payment_method)) !!}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) $sale->grand_total }}</Data></Cell>
@@ -295,6 +295,69 @@
    <Row ss:Height="22">
     <Cell ss:MergeAcross="3" ss:StyleID="TotalLabel"><Data ss:Type="String">TOTAL OMZET 10 PRODUK TERLARIS</Data></Cell>
     <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ (float) $topProducts->sum('total_revenue') }}</Data></Cell>
+   </Row>
+   @endif
+  </Table>
+ </Worksheet>
+
+ <!-- SHEET 3: REKAP PENJUALAN PER STAFF -->
+ <Worksheet ss:Name="Rekap Per Staff">
+  <Table>
+   <Column ss:Width="40"/>
+   <Column ss:Width="180"/>
+   <Column ss:Width="75"/>
+   <Column ss:Width="85"/>
+   <Column ss:Width="130"/>
+   <Column ss:Width="130"/>
+   <Column ss:Width="140"/>
+   <Column ss:Width="130"/>
+   <Column ss:Width="140"/>
+
+   <Row ss:Height="24">
+    <Cell ss:MergeAcross="8" ss:StyleID="Title"><Data ss:Type="String">REKAP PENJUALAN PER STAFF</Data></Cell>
+   </Row>
+   <Row ss:Height="20">
+    <Cell ss:MergeAcross="8" ss:StyleID="Branch"><Data ss:Type="String">{!! $xml(strtoupper($branchName)) !!}</Data></Cell>
+   </Row>
+   <Row ss:Height="18">
+    <Cell ss:MergeAcross="8" ss:StyleID="Subtitle"><Data ss:Type="String">Periode: {!! $xml($periodeStr) !!}</Data></Cell>
+   </Row>
+   <Row ss:Height="12"/>
+
+   <Row ss:Height="22">
+    <Cell ss:StyleID="ThCenter"><Data ss:Type="String">No</Data></Cell>
+    <Cell ss:StyleID="ThLeft"><Data ss:Type="String">Nama Staff</Data></Cell>
+    <Cell ss:StyleID="ThCenter"><Data ss:Type="String">Nota</Data></Cell>
+    <Cell ss:StyleID="ThCenter"><Data ss:Type="String">Qty Terjual</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Tunai (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Non-Tunai (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Total Omzet (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">HPP (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Margin / Laba (Rp)</Data></Cell>
+   </Row>
+   @forelse($staffBreakdown as $idx => $row)
+   <Row ss:Height="19">
+    <Cell ss:StyleID="TdCenter"><Data ss:Type="Number">{{ $idx + 1 }}</Data></Cell>
+    <Cell ss:StyleID="TdLeft"><Data ss:Type="String">{!! $xml($row->staff_name) !!}</Data></Cell>
+    <Cell ss:StyleID="TdCenter"><Data ss:Type="Number">{{ (int) $row->tx_count }}</Data></Cell>
+    <Cell ss:StyleID="TdQty"><Data ss:Type="Number">{{ (float) $row->item_qty }}</Data></Cell>
+    <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) $row->cash_amount }}</Data></Cell>
+    <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) $row->non_cash_amount }}</Data></Cell>
+    <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) $row->omzet }}</Data></Cell>
+    <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) $row->hpp }}</Data></Cell>
+    <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) $row->margin }}</Data></Cell>
+   </Row>
+   @empty
+   <Row ss:Height="22">
+    <Cell ss:MergeAcross="8" ss:StyleID="TdCenter"><Data ss:Type="String">Belum ada data penjualan per staff pada periode ini.</Data></Cell>
+   </Row>
+   @endforelse
+   @if($staffBreakdown->isNotEmpty())
+   <Row ss:Height="22">
+    <Cell ss:MergeAcross="5" ss:StyleID="TotalLabel"><Data ss:Type="String">TOTAL SEMUA STAFF ({{ $staffBreakdown->count() }} Staff)</Data></Cell>
+    <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ (float) $staffBreakdown->sum('omzet') }}</Data></Cell>
+    <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ (float) $staffBreakdown->sum('hpp') }}</Data></Cell>
+    <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ (float) $staffBreakdown->sum('margin') }}</Data></Cell>
    </Row>
    @endif
   </Table>

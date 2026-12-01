@@ -1166,4 +1166,144 @@ class FinancialAuditFixesTest extends TestCase
             'status' => 'pending',
         ]);
     }
+
+    public function test_sales_report_per_staff_aggregates_and_filters_accurately(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $batch = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'BATCH-STF',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 50,
+            'current_stock' => 41,
+            'status' => 'active',
+        ]);
+
+        $saleAlya1 = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'staff_name' => 'Alya',
+            'work_shift_name' => 'Shift Pagi',
+            'invoice_number' => 'INV-STAFF-1',
+            'sale_date' => now(),
+            'subtotal' => 10000,
+            'grand_total' => 10000,
+            'amount_paid' => 10000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+        ]);
+        SaleItem::create([
+            'sale_id' => $saleAlya1->id,
+            'product_id' => $env['productA']->id,
+            'product_batch_id' => $batch->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 2,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'subtotal' => 10000,
+        ]);
+
+        $saleAlya2 = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'staff_name' => 'Alya',
+            'work_shift_name' => 'Shift Pagi',
+            'invoice_number' => 'INV-STAFF-2',
+            'sale_date' => now(),
+            'subtotal' => 15000,
+            'grand_total' => 15000,
+            'amount_paid' => 15000,
+            'payment_method' => 'qris',
+            'status' => 'completed',
+        ]);
+        SaleItem::create([
+            'sale_id' => $saleAlya2->id,
+            'product_id' => $env['productA']->id,
+            'product_batch_id' => $batch->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 3,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'subtotal' => 15000,
+        ]);
+
+        $saleTiti = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'staff_name' => 'Titi',
+            'work_shift_name' => 'Shift Siang',
+            'invoice_number' => 'INV-STAFF-3',
+            'sale_date' => now(),
+            'subtotal' => 20000,
+            'grand_total' => 20000,
+            'amount_paid' => 20000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+        ]);
+        SaleItem::create([
+            'sale_id' => $saleTiti->id,
+            'product_id' => $env['productA']->id,
+            'product_batch_id' => $batch->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 4,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'subtotal' => 20000,
+        ]);
+
+        // 1. Per-staff tab aggregates all staff in the branch
+        $resAll = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales', ['tab' => 'staff']));
+
+        $resAll->assertOk()
+            ->assertSee('Per Staff (2)')
+            ->assertSee('Alya')
+            ->assertSee('Titi')
+            ->assertSee('25.000')
+            ->assertSee('20.000')
+            ->assertSee('Penjualan Per Staff');
+
+        $staffBreakdown = $resAll->viewData('staffBreakdown');
+        $this->assertCount(2, $staffBreakdown);
+        $alyaRow = $staffBreakdown->firstWhere('staff_name', 'Alya');
+        $titiRow = $staffBreakdown->firstWhere('staff_name', 'Titi');
+        $this->assertEquals(2, $alyaRow->tx_count);
+        $this->assertEquals(25000.0, $alyaRow->omzet);
+        $this->assertEquals(10000.0, $alyaRow->cash_amount);
+        $this->assertEquals(15000.0, $alyaRow->non_cash_amount);
+        $this->assertEquals(15000.0, $alyaRow->hpp);
+        $this->assertEquals(10000.0, $alyaRow->margin);
+        $this->assertEquals(1, $titiRow->tx_count);
+        $this->assertEquals(20000.0, $titiRow->omzet);
+
+        // 2. Filtering by ?staff=Alya filters summary and transaction list
+        $resAlya = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales', ['staff' => 'Alya', 'tab' => 'transactions']));
+
+        $resAlya->assertOk()
+            ->assertSee('INV-STAFF-1')
+            ->assertSee('INV-STAFF-2')
+            ->assertDontSee('INV-STAFF-3');
+        $this->assertEquals(25000.0, $resAlya->viewData('totalSales'));
+        $this->assertEquals(2, $resAlya->viewData('totalTransactions'));
+
+        // 3. Excel export includes Rekap Per Staff worksheet and respects staff filter
+        $resExcel = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales.export', ['staff' => 'Alya']));
+
+        $resExcel->assertOk()
+            ->assertSee('Rekap Per Staff', false)
+            ->assertSee('INV-STAFF-1', false)
+            ->assertDontSee('INV-STAFF-3', false);
+    }
 }

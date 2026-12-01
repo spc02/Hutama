@@ -13,16 +13,24 @@
         ? \Carbon\Carbon::parse($startDate)->format('d/m/Y')
         : \Carbon\Carbon::parse($startDate)->format('d/m/Y') . ' s/d ' . \Carbon\Carbon::parse($endDate)->format('d/m/Y');
 
-    $excelUrl = route('reports.sales.export', ['start_date' => $startDate, 'end_date' => $endDate]);
+    $excelUrl = route('reports.sales.export', [
+        'start_date' => $startDate,
+        'end_date' => $endDate,
+        'staff' => $selectedStaff,
+    ]);
 @endphp
 
-<div x-data="{ tab: 'transactions' }" class="space-y-4">
+<div x-data="{ tab: @js($activeTab ?? 'transactions') }" class="space-y-4">
     <!-- Header Simpel -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
             <h1 class="text-lg font-bold text-slate-900">Laporan Penjualan &amp; Margin</h1>
             <p class="text-xs text-slate-500">
-                Cabang: <span class="font-semibold text-slate-700">{{ $branchName }}</span> &bull; Periode: <span class="font-semibold text-slate-700">{{ $periodeText }}</span>
+                Cabang: <span class="font-semibold text-slate-700">{{ $branchName }}</span>
+                &bull; Periode: <span class="font-semibold text-slate-700">{{ $periodeText }}</span>
+                @if(($selectedStaff ?? 'all') !== 'all')
+                    &bull; Staff: <span class="font-semibold text-emerald-700">{{ $selectedStaff }}</span>
+                @endif
             </p>
         </div>
         <div class="flex items-center gap-2">
@@ -38,11 +46,12 @@
     <!-- Filter Ringkas -->
     <div class="bg-white p-3.5 rounded-lg border border-slate-200">
         <form method="GET" action="{{ route('reports.sales') }}" class="flex flex-wrap items-center gap-2.5 text-xs">
-            <a href="{{ route('reports.sales', ['start_date' => date('Y-m-d'), 'end_date' => date('Y-m-d')]) }}"
+            <input type="hidden" name="tab" :value="tab">
+            <a href="{{ route('reports.sales', ['start_date' => date('Y-m-d'), 'end_date' => date('Y-m-d'), 'staff' => $selectedStaff, 'tab' => $activeTab]) }}"
                 class="px-3 py-1.5 rounded-md border font-semibold {{ $startDate === date('Y-m-d') && $endDate === date('Y-m-d') ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50' }}">
                 Hari Ini
             </a>
-            <a href="{{ route('reports.sales', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => date('Y-m-d')]) }}"
+            <a href="{{ route('reports.sales', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => date('Y-m-d'), 'staff' => $selectedStaff, 'tab' => $activeTab]) }}"
                 class="px-3 py-1.5 rounded-md border font-semibold {{ $startDate === now()->startOfMonth()->toDateString() && $endDate === date('Y-m-d') && $startDate !== $endDate ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50' }}">
                 Bulan Ini
             </a>
@@ -50,6 +59,19 @@
             <input type="date" name="start_date" value="{{ $startDate }}" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white">
             <span class="text-slate-400">s/d</span>
             <input type="date" name="end_date" value="{{ $endDate }}" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white">
+            <span class="text-slate-300">|</span>
+            <select name="staff" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 font-medium">
+                <option value="all" {{ ($selectedStaff ?? 'all') === 'all' ? 'selected' : '' }}>Semua Staff</option>
+                @foreach($staffOptions as $staffOpt)
+                    <option value="{{ $staffOpt }}" {{ ($selectedStaff ?? 'all') === $staffOpt ? 'selected' : '' }}>{{ $staffOpt }}</option>
+                @endforeach
+            </select>
+            @if(($selectedStaff ?? 'all') !== 'all')
+                <a href="{{ route('reports.sales', ['start_date' => $startDate, 'end_date' => $endDate, 'tab' => $activeTab]) }}"
+                    class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100 font-medium">
+                    Reset Staff
+                </a>
+            @endif
             <button type="submit" class="px-3.5 py-1.5 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 cursor-pointer">
                 Tampilkan
             </button>
@@ -83,13 +105,18 @@
         </div>
     </div>
 
-    <!-- Tab Transaksi & Produk Terlaris -->
+    <!-- Tab Transaksi, Per Staff & Produk Terlaris -->
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center gap-2 text-xs">
             <button type="button" @click="tab = 'transactions'"
                 :class="tab === 'transactions' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
                 class="px-3 py-1.5 rounded-md font-semibold cursor-pointer">
                 Rincian Transaksi ({{ $salesList->count() }})
+            </button>
+            <button type="button" @click="tab = 'staff'"
+                :class="tab === 'staff' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
+                class="px-3 py-1.5 rounded-md font-semibold cursor-pointer">
+                Per Staff ({{ $staffBreakdown->count() }})
             </button>
             <button type="button" @click="tab = 'products'"
                 :class="tab === 'products' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
@@ -106,7 +133,7 @@
                         <th class="py-2.5 px-4">No. Struk</th>
                         <th class="py-2.5 px-4">Tanggal</th>
                         <th class="py-2.5 px-4">Barang Terjual</th>
-                        <th class="py-2.5 px-4">Kasir</th>
+                        <th class="py-2.5 px-4">Staff / Kasir</th>
                         <th class="py-2.5 px-4 text-center">Metode</th>
                         <th class="py-2.5 px-4 text-right">Omzet</th>
                         <th class="py-2.5 px-4 text-right">HPP</th>
@@ -136,7 +163,12 @@
                                     @endforeach
                                 </div>
                             </td>
-                            <td class="py-2.5 px-4">{{ $sale->cashier?->name ?? '-' }}</td>
+                            <td class="py-2.5 px-4">
+                                <div class="font-medium text-slate-800">{{ $sale->staff_name ?: ($sale->cashier?->name ?? '-') }}</div>
+                                @if($sale->work_shift_name)
+                                    <div class="text-[10px] text-slate-400">{{ $sale->work_shift_name }}</div>
+                                @endif
+                            </td>
                             <td class="py-2.5 px-4 text-center">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-slate-100 text-slate-700">{{ $sale->payment_method }}</span>
                             </td>
@@ -188,6 +220,77 @@
                         <tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada data penjualan pada periode ini.</td></tr>
                     @endforelse
                 </tbody>
+            </table>
+        </div>
+
+        <!-- TAB 3: REKAP PENJUALAN PER STAFF -->
+        <div x-show="tab === 'staff'" x-cloak class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold">
+                    <tr>
+                        <th class="py-2.5 px-4 w-12 text-center">No</th>
+                        <th class="py-2.5 px-4">Nama Staff</th>
+                        <th class="py-2.5 px-4 text-center">Nota</th>
+                        <th class="py-2.5 px-4 text-center">Qty Terjual</th>
+                        <th class="py-2.5 px-4 text-right">Tunai</th>
+                        <th class="py-2.5 px-4 text-right">Non-Tunai</th>
+                        <th class="py-2.5 px-4 text-right">Total Omzet</th>
+                        <th class="py-2.5 px-4 text-right">HPP</th>
+                        <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
+                        <th class="py-2.5 px-4 text-right">Rata-rata / Nota</th>
+                        <th class="py-2.5 px-4 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    @forelse($staffBreakdown as $idx => $row)
+                        @php
+                            $isSelected = ($selectedStaff ?? 'all') === $row->staff_name;
+                        @endphp
+                        <tr class="hover:bg-slate-50 {{ $isSelected ? 'bg-emerald-50/60' : '' }}">
+                            <td class="py-2.5 px-4 text-center font-mono text-slate-500">{{ $idx + 1 }}</td>
+                            <td class="py-2.5 px-4 font-bold text-slate-900">
+                                {{ $row->staff_name }}
+                                @if($isSelected)
+                                    <span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-semibold">Difilter</span>
+                                @endif
+                            </td>
+                            <td class="py-2.5 px-4 text-center font-mono font-bold">{{ $row->tx_count }}</td>
+                            <td class="py-2.5 px-4 text-center font-mono">{{ number_format($row->item_qty, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono text-slate-600">Rp {{ number_format($row->cash_amount, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono text-slate-600">Rp {{ number_format($row->non_cash_amount, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($row->omzet, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($row->hpp, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
+                                Rp {{ number_format($row->margin, 0, ',', '.') }}
+                                <span class="text-[10px] text-slate-400 font-normal">({{ number_format($row->margin_pct, 1, ',', '.') }}%)</span>
+                            </td>
+                            <td class="py-2.5 px-4 text-right font-mono text-slate-700">Rp {{ number_format($row->avg_basket, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-center">
+                                <a href="{{ route('reports.sales', ['start_date' => $startDate, 'end_date' => $endDate, 'staff' => $row->staff_name, 'tab' => 'transactions']) }}"
+                                    class="inline-flex items-center px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700">
+                                    Lihat Nota
+                                </a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="11" class="py-8 text-center text-slate-400">Belum ada data penjualan per staff pada periode ini.</td></tr>
+                    @endforelse
+                </tbody>
+                @if($staffBreakdown->isNotEmpty())
+                    <tfoot class="bg-slate-50 border-t border-slate-200 font-bold text-slate-900">
+                        <tr>
+                            <td colspan="2" class="py-2.5 px-4">Total Semua Staff ({{ $staffBreakdown->count() }} Staff)</td>
+                            <td class="py-2.5 px-4 text-center font-mono">{{ $staffBreakdown->sum('tx_count') }}</td>
+                            <td class="py-2.5 px-4 text-center font-mono">{{ number_format($staffBreakdown->sum('item_qty'), 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('cash_amount'), 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('non_cash_amount'), 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('omzet'), 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($staffBreakdown->sum('hpp'), 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono text-emerald-700">Rp {{ number_format($staffBreakdown->sum('margin'), 0, ',', '.') }}</td>
+                            <td colspan="2"></td>
+                        </tr>
+                    </tfoot>
+                @endif
             </table>
         </div>
     </div>
