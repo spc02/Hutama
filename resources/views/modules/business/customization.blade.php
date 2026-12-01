@@ -133,6 +133,13 @@
                         class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono">
                     <p class="text-[11px] text-slate-500">Default Rp 0. Dikalikan jumlah hari terlambat saat hitung gaji HR.</p>
                 </div>
+                <div class="sm:col-span-2 p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5">
+                    <label class="block font-semibold text-slate-700">Aturan Buka Shift Kasir di POS</label>
+                    <select name="pos_require_open_shift" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold">
+                        <option value="0" {{ ($settings['pos_require_open_shift'] ?? '0') === '0' ? 'selected' : '' }}>Tidak Wajib (Kasir langsung jualan POS, shift terdeteksi otomatis dari Absensi HR)</option>
+                        <option value="1" {{ ($settings['pos_require_open_shift'] ?? '0') === '1' ? 'selected' : '' }}>Wajib Buka Shift Kasir (Kasir harus isi modal laci sebelum transaksi POS)</option>
+                    </select>
+                </div>
             </div>
 
             <div class="flex justify-end pt-2 border-t border-slate-100">

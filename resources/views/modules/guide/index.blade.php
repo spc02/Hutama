@@ -110,9 +110,9 @@
                     <a href="{{ route('settings.customization') }}" class="text-[11px] font-bold text-slate-700 hover:underline print:hidden">Buka Pengaturan &rarr;</a>
                 </div>
                 <ol class="list-decimal pl-4 space-y-1 text-slate-600">
-                    <li>Buka <strong>Pengaturan &rarr; Setting Struk &amp; WA</strong> untuk isi header/footer struk dan payload QRIS statis.</li>
-                    <li>Atur <strong>Tarif PPN POS (%)</strong> dan <strong>Potongan Keterlambatan/Hari</strong> (default 0).</li>
-                    <li>Masukkan API Key AI di <strong>Setting API AI</strong> bila ingin pakai fitur scan foto faktur PBF otomatis.</li>
+                    <li>Buka <strong>Pengaturan &rarr; Pengaturan Toko</strong>. Di tab <strong>Struk &amp; Kasir</strong> isi header/footer struk dan Tarif PPN POS (%); di tab <strong>Pembayaran QRIS</strong> tempel payload QRIS statis.</li>
+                    <li>Atur <strong>Potongan Keterlambatan/Hari</strong> di tab <strong>SDM &amp; Gaji</strong> (default 0).</li>
+                    <li>Masukkan API Key AI di tab <strong>Integrasi AI</strong> bila ingin pakai fitur scan foto faktur PBF otomatis.</li>
                 </ol>
             </div>
         </div>
@@ -133,8 +133,8 @@
             </div>
             <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
                 <div class="text-[11px] font-extrabold text-emerald-700 uppercase">2. Mulai Jualan</div>
-                <div class="font-bold text-slate-900">Buka Shift Kasir</div>
-                <p class="text-slate-600">Sebelum transaksi POS pertama, wajib klik <strong>Buka Shift</strong> dan isi uang modal awal di laci kasir. Tanpa shift terbuka, checkout akan ditolak.</p>
+                <div class="font-bold text-slate-900">Langsung Buka POS Kasir</div>
+                <p class="text-slate-600">Tidak perlu buka/tutup shift manual: begitu sudah Absen Masuk, kasir bisa langsung transaksi di <strong>POS Kasir (F2)</strong> (kecuali cabang mengaktifkan mode wajib shift).</p>
             </div>
             <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60 space-y-1.5">
                 <div class="text-[11px] font-extrabold text-emerald-700 uppercase">3. Selama Shift</div>
@@ -514,8 +514,8 @@
             troubles: [
                 {
                     q: 'Muncul pesan "Anda wajib membuka Shift Kasir terlebih dahulu"',
-                    cause: 'User belum memiliki Shift Kasir yang berstatus Terbuka (Open) di cabang aktif.',
-                    fix: 'Buka menu Penjualan -> Shift Kasir (atau klik Buka Shift di POS), isi modal awal kas laci, lalu simpan sebelum checkout.'
+                    cause: 'Pengaturan "Wajib Buka Shift Kasir" sedang aktif pada cabang tersebut dan user belum membuka Shift Kasir.',
+                    fix: 'Buka menu Penjualan -> Shift Kasir untuk membuka shift, atau matikan aturan wajib shift di Pengaturan -> Pajak & Payroll.'
                 },
                 {
                     q: 'Muncul pesan "Stok obat tidak mencukupi" padahal obat ada di rak',
@@ -540,7 +540,7 @@
                 {
                     q: 'Scan foto faktur AI gagal membaca atau error API Key',
                     cause: 'API Key Groq/Gemini/OpenAI belum diisi, kuota key habis, atau foto faktur terlalu buram.',
-                    fix: 'Cek Pengaturan -> Setting API AI (bisa tumpuk beberapa key per baris), atau gunakan foto yang lebih terang & tegak.'
+                    fix: 'Cek Pengaturan -> Pengaturan Toko -> tab Integrasi AI (bisa tumpuk beberapa key per baris), atau gunakan foto yang lebih terang & tegak.'
                 }
             ],
             get filteredScenarios() {

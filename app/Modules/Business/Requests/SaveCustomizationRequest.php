@@ -47,6 +47,7 @@ class SaveCustomizationRequest extends FormRequest
             'wa_report_template' => ['nullable', 'string', 'max:1000'],
             'sales_ppn_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'hr_late_deduction_per_day' => ['nullable', 'numeric', 'min:0'],
+            'pos_require_open_shift' => ['nullable', 'in:0,1'],
             'groq_api_key' => ['nullable', 'string', 'max:2000'],
             'groq_text_model' => ['nullable', 'string', 'max:150'],
             'groq_vision_model' => ['nullable', 'string', 'max:150'],

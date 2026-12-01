@@ -53,7 +53,8 @@ class SalesService
                 throw new BusinessRuleException('Cabang aktif belum dipilih.');
             }
 
-            // Active cashier shift is required for POS checkout
+            // Optional active cashier shift by default; enforced only when branch setting pos_require_open_shift = '1'
+            $requireOpenShift = PharmacySetting::getValue($tenantId, 'pos_require_open_shift', $branchId, '0') === '1';
             $shift = CashierShift::where('tenant_id', $tenantId)
                 ->where('branch_id', $branchId)
                 ->where('user_id', $user->id)
@@ -62,7 +63,7 @@ class SalesService
                 ->latest()
                 ->first();
 
-            if (! $shift) {
+            if ($requireOpenShift && ! $shift) {
                 throw new BusinessRuleException('Anda wajib membuka Shift Kasir terlebih dahulu sebelum melakukan transaksi POS.');
             }
 

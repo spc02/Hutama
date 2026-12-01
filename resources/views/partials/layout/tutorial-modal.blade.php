@@ -8,7 +8,7 @@
             guideRole: '{{ $guideIsOwner ? 'owner' : 'kasir' }}',
             guideQuery: '',
             quickCases: [
-                { role: 'kasir', title: 'Wajib Buka Shift Sebelum Transaksi POS', desc: 'Buka Penjualan -> Shift Kasir (isi modal laci awal) sebelum melayani transaksi POS.', url: '{{ route('shifts.index') }}' },
+                { role: 'kasir', title: 'Absen Masuk & Langsung Transaksi POS', desc: 'Klik HR -> Absensi untuk Absen Masuk (shift terdeteksi otomatis), lalu langsung layani transaksi di POS Kasir.', url: '{{ route('hr.attendances') }}' },
                 { role: 'kasir', title: 'Bayar Campur Tunai + QRIS (Split Payment)', desc: 'Di POS pilih metode Split, lalu isi nominal Tunai dan QRIS/Transfer sesuai pembayaran pasien.', url: '{{ route('sales.pos') }}' },
                 { role: 'kasir', title: 'Pasien Minta Tukar Barang / Retur Uang', desc: 'Buka Retur Penjualan -> pilih faktur asal. Untuk Tukar Barang, harga pengganti & selisih otomatis dihitung.', url: '{{ route('sales.returns') }}' },
                 { role: 'kasir', title: 'Pasien Antri / Tunda (Hold Cart)', desc: 'Klik tombol Hold di POS, beri label nama pasien, dan panggil lagi saat pasien siap bayar.', url: '{{ route('sales.pos') }}' },
@@ -123,8 +123,8 @@
                     <h3 class="text-sm font-bold text-slate-900">SOP Harian Kasir (1 Shift = 1 Orang)</h3>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-                            <div class="font-bold text-slate-900">1. Absen Masuk &amp; Buka Shift</div>
-                            <p class="text-slate-600">Klik <strong>HR &rarr; Absensi</strong> untuk absen masuk, lalu wajib <strong>Buka Shift Kasir</strong> (isi uang modal awal laci) sebelum transaksi POS.</p>
+                            <div class="font-bold text-slate-900">1. Absen Masuk HR (Auto Shift)</div>
+                            <p class="text-slate-600">Klik <strong>HR &rarr; Absensi</strong> untuk absen masuk. Shift kerja terdeteksi otomatis dari jam datang sehingga kasir bisa langsung jualan di POS.</p>
                         </div>
                         <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
                             <div class="font-bold text-emerald-950">2. POS Kasir (F2 / F4 / F9)</div>

@@ -304,6 +304,7 @@ class MasterBusinessController extends Controller
             'wa_report_template' => PharmacySetting::getValue($tenantId, 'wa_report_template', $selectedBranchId, 'Laporan Harian Apotek Hutama - Tanggal {tanggal}: Omzet {omzet}, Transaksi {trx}.'),
             'sales_ppn_rate' => PharmacySetting::getValue($tenantId, 'sales_ppn_rate', $selectedBranchId, '0'),
             'hr_late_deduction_per_day' => PharmacySetting::getValue($tenantId, 'hr_late_deduction_per_day', $selectedBranchId, '0'),
+            'pos_require_open_shift' => PharmacySetting::getValue($tenantId, 'pos_require_open_shift', $selectedBranchId, '0'),
         ];
 
         if ($canPayment) {
@@ -360,6 +361,10 @@ class MasterBusinessController extends Controller
 
         if (array_key_exists('hr_late_deduction_per_day', $validated) && $validated['hr_late_deduction_per_day'] !== null && $validated['hr_late_deduction_per_day'] !== '') {
             PharmacySetting::setValue($tenantId, 'hr_late_deduction_per_day', (string) max(0, (float) $validated['hr_late_deduction_per_day']), $targetBranchId);
+        }
+
+        if (array_key_exists('pos_require_open_shift', $validated) && $validated['pos_require_open_shift'] !== null && $validated['pos_require_open_shift'] !== '') {
+            PharmacySetting::setValue($tenantId, 'pos_require_open_shift', $validated['pos_require_open_shift'] === '1' ? '1' : '0', $targetBranchId);
         }
 
         if ($canPayment && array_key_exists('qris_static_payload', $validated)) {

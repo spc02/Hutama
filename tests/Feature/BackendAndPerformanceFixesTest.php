@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Accounting\Models\FixedAsset;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\Inventory\Models\BranchTransfer;
 use App\Modules\Inventory\Models\ProductBatch;
@@ -338,7 +339,9 @@ class BackendAndPerformanceFixesTest extends TestCase
     {
         $env = $this->seedEnvironment();
 
-        // No open shift -> checkout rejected
+        PharmacySetting::setValue($env['tenant']->id, 'pos_require_open_shift', '1', $env['branchA']->id);
+
+        // No open shift when branch enforces open shift -> checkout rejected
         $this->actingAs($env['kasirA'])
             ->withSession(['active_branch_id' => $env['branchA']->id])
             ->postJson(route('sales.checkout'), [

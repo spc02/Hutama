@@ -1048,4 +1048,32 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertEquals('0', PharmacySetting::getValue($env['tenant']->id, 'sales_ppn_rate', $branchB->id, '0'));
         $this->assertEquals('000201BANYUWANGI', PharmacySetting::getValue($env['tenant']->id, 'qris_static_payload', $branchB->id));
     }
+
+    public function test_pos_checkout_succeeds_without_open_shift_by_default(): void
+    {
+        $env = $this->seedEnvironment();
+
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'NOSHIFT-01',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 10,
+            'current_stock' => 10,
+            'status' => 'active',
+        ]);
+
+        // Default pos_require_open_shift = '0' -> checkout succeeds directly without CashierShift
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->postJson(route('sales.checkout'), [
+                'items' => [['product_id' => $env['productA']->id, 'quantity' => 1]],
+                'payment_method' => 'cash',
+                'amount_paid' => 5000,
+            ])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+    }
 }
