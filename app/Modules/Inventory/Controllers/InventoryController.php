@@ -25,6 +25,7 @@ use App\Modules\Inventory\Services\TransferService;
 use App\Modules\Product\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use SplFileObject;
@@ -379,6 +380,8 @@ class InventoryController extends Controller
                     );
                 }
             });
+
+            Cache::forget("defecta_auto_sync_{$branchId}");
 
             return redirect()->route('inventory.adjustments')->with('success', 'Penyesuaian stok berhasil disimpan dan diintegrasikan ke kartu stok.');
         } catch (BusinessRuleException $e) {
@@ -758,6 +761,8 @@ class InventoryController extends Controller
                     'opening_date' => $openingDate,
                 ],
             ]);
+
+            Cache::forget("defecta_auto_sync_{$branchId}");
 
             return ['count' => $count, 'total_value' => $totalValue];
         });

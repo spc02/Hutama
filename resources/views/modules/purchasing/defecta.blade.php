@@ -84,7 +84,11 @@
                                     <div class="text-[11px] font-normal text-slate-400">{{ $def->notes }}</div>
                                 @endif
                             </td>
-                            <td class="py-2.5 px-3 text-center font-mono text-rose-600 font-bold">{{ $def->product->total_stock }} {{ $def->product->baseUnit->code }}</td>
+                            @php
+                                $curStock = (float) ($branchStocks[$def->product_id] ?? $def->product->total_stock);
+                                $isLow = $curStock <= (float) $def->product->min_stock;
+                            @endphp
+                            <td class="py-2.5 px-3 text-center font-mono font-bold {{ $isLow ? 'text-rose-600' : 'text-emerald-700' }}">{{ rtrim(rtrim(number_format($curStock, 2, '.', ''), '0'), '.') }} {{ $def->product->baseUnit->code }}</td>
                             <td class="py-2.5 px-3 text-center font-mono">{{ $def->suggested_qty }}</td>
                             <td class="py-2.5 px-3 text-center font-mono font-bold text-slate-900">{{ $def->requested_qty }}</td>
                             <td class="py-2.5 px-3">{{ $def->preferredSupplier?->name ?? 'Bebas / Pilih saat PO' }}</td>

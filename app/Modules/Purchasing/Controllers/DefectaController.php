@@ -49,7 +49,19 @@ class DefectaController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        return view('modules.purchasing.defecta', compact('defestas', 'status'));
+        $productIds = $defestas->getCollection()->pluck('product_id')->unique()->all();
+        $branchStocks = empty($productIds)
+            ? collect()
+            : ProductBatch::where('branch_id', $branchId)
+                ->whereIn('product_id', $productIds)
+                ->where('status', 'active')
+                ->where('current_stock', '>', 0)
+                ->where('expired_date', '>', now()->toDateString())
+                ->selectRaw('product_id, SUM(current_stock) as total_usable')
+                ->groupBy('product_id')
+                ->pluck('total_usable', 'product_id');
+
+        return view('modules.purchasing.defecta', compact('defestas', 'status', 'branchStocks'));
     }
 
     public function create(): View
@@ -347,6 +359,34 @@ class DefectaController extends Controller
 
         $products = Product::where('is_active', true)->orderBy('name')->get();
         $createdCount = 0;
+
+        // Remove stale auto-generated pending defectas whose stock is now safely above min_stock
+        $autoPendingDefectas = PurchaseDefecta::where('branch_id', $branchId)
+            ->where('status', 'pending')
+            ->where('notes', 'like', 'Otomatis:%')
+            ->get(['id', 'product_id']);
+
+        $productsById = $products->keyBy('id');
+        $staleIds = [];
+        foreach ($autoPendingDefectas as $autoDef) {
+            $prod = $productsById->get($autoDef->product_id);
+            if (! $prod) {
+                $staleIds[] = $autoDef->id;
+
+                continue;
+            }
+            $usableNow = (float) ($usableStocks[$prod->id] ?? 0);
+            $minNow = (float) $prod->min_stock;
+            if ($minNow <= 0 || $usableNow > $minNow) {
+                $staleIds[] = $autoDef->id;
+            }
+        }
+        if (! empty($staleIds)) {
+            PurchaseDefecta::whereIn('id', $staleIds)->delete();
+            $excludedIds = array_diff_key($excludedIds, array_flip(
+                $autoPendingDefectas->whereIn('id', $staleIds)->pluck('product_id')->all()
+            ));
+        }
 
         DB::transaction(function () use (
             $products,

@@ -1119,4 +1119,51 @@ class FinancialAuditFixesTest extends TestCase
 
         $this->assertEquals(0, ProductBatch::withoutGlobalScopes()->count());
     }
+
+    public function test_auto_defecta_is_cleared_when_stock_becomes_safe(): void
+    {
+        $env = $this->seedEnvironment();
+
+        // 1. Initially stock is 0 <= min_stock 5 -> visiting defecta auto-generates pending defecta
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('purchasing.defecta'))
+            ->assertOk()
+            ->assertSee($env['productA']->name);
+
+        $this->assertDatabaseHas('purchase_defectas', [
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'status' => 'pending',
+        ]);
+
+        // 2. Add 40 units via Opening Stock -> stock (40) > min_stock (5)
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opening_stock.store'), [
+                'opening_date' => now()->toDateString(),
+                'items' => [
+                    [
+                        'product_id' => $env['productA']->id,
+                        'quantity' => 40,
+                        'batch_number' => 'AWAL-DEF-1',
+                        'expired_date' => now()->addYear()->toDateString(),
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('inventory.opening_stock'));
+
+        // 3. Re-opening Buku Defecta removes the stale auto-generated defecta for productA
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('purchasing.defecta'))
+            ->assertOk()
+            ->assertDontSee($env['productA']->name);
+
+        $this->assertDatabaseMissing('purchase_defectas', [
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'status' => 'pending',
+        ]);
+    }
 }
