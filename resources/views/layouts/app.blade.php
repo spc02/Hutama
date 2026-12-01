@@ -361,23 +361,17 @@
 
                 <!-- 4. Navigation Menu List with Accordion / Dropdown Submenus -->
                 <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-1.5 text-xs sidebar-scroll">
-                    <!-- Dashboard Dropdown Accordion -->
-                    <div class="space-y-0.5 mb-1">
-                        <button type="button" @click="toggleSubmenu('dashboard')"
-                            class="w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors font-medium group {{ request()->routeIs('dashboard*') ? 'bg-emerald-500/10 text-emerald-400 font-semibold' : 'text-slate-300 hover:text-white hover:bg-slate-900/80' }}">
+                    <!-- Dashboard (Direct Link) -->
+                    <div class="mb-1">
+                        <a href="{{ route('dashboard') }}"
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors font-medium group {{ request()->routeIs('dashboard*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-300 hover:text-white hover:bg-slate-900/80' }}">
                             <div class="flex items-center space-x-2.5">
                                 <span class="p-1 rounded-md bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500/20">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
                                 </span>
                                 <span class="font-semibold text-xs">Dashboard</span>
                             </div>
-                            <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.dashboard ? 'rotate-180 text-emerald-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                        </button>
-                        <div x-show="openSubmenu.dashboard" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
-                            <a href="{{ route('dashboard') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('dashboard') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Dashboard Operasional
-                            </a>
-                        </div>
+                        </a>
                     </div>
 
                     <!-- 1. Dropdown Accordion: Penjualan -->
@@ -594,7 +588,7 @@
                     @endif
 
                     <!-- 5. Dropdown Accordion: Master Bisnis -->
-                    @if($aclSvc::can($aclCurUser, 'master.contacts') || $aclSvc::can($aclCurUser, 'master.shifts') || $aclSvc::can($aclCurUser, 'master.branches') || $aclSvc::can($aclCurUser, 'users.manage') || $aclSvc::can($aclCurUser, 'settings.customization') || $aclSvc::can($aclCurUser, 'settings.access_control'))
+                    @if($aclSvc::can($aclCurUser, 'master.contacts') || $aclSvc::can($aclCurUser, 'master.shifts') || $aclSvc::can($aclCurUser, 'master.branches') || $aclSvc::can($aclCurUser, 'users.manage'))
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('master')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -642,21 +636,6 @@
                                 Pengguna & Role
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'settings.integrations'))
-                            <a href="{{ route('settings.customization') }}#ai-pool" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Setting API AI (Multi-Key)
-                            </a>
-                            @endif
-                            @if($aclSvc::can($aclCurUser, 'settings.customization') && $aclMenuPref === 'full')
-                            <a href="{{ route('settings.customization') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Kustomisasi Struk &amp; WA
-                            </a>
-                            @endif
-                            @if($aclSvc::can($aclCurUser, 'settings.access_control'))
-                            <a href="{{ route('settings.access_control') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.access_control*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Hak Akses &amp; Kunci Modal
-                            </a>
-                            @endif
                         </div>
                     </div>
                     @endif
@@ -696,7 +675,7 @@
                     @endif
 
                     <!-- 6. Dropdown Accordion: Laporan -->
-                    @if($aclSvc::can($aclCurUser, 'reports.sales') || $aclSvc::can($aclCurUser, 'reports.inventory') || $aclSvc::can($aclCurUser, 'reports.financial') || $aclSvc::can($aclCurUser, 'reports.regulatory') || $aclSvc::can($aclCurUser, 'reports.kpi'))
+                    @if($aclSvc::can($aclCurUser, 'reports.sales') || $aclSvc::can($aclCurUser, 'reports.inventory') || $aclSvc::can($aclCurUser, 'reports.regulatory') || $aclSvc::can($aclCurUser, 'reports.kpi'))
                     <div class="space-y-0.5 pb-4">
                         <button type="button" @click="toggleSubmenu('reports')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -718,9 +697,6 @@
                             <a href="{{ route('reports.daily') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.daily*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Laporan Harian &amp; Bulanan
                             </a>
-                            <a href="{{ route('reports.cash_flow') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.cash_flow*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Laporan Arus Kas
-                            </a>
                             <a href="{{ route('reports.sales') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.sales*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Laporan Penjualan
                             </a>
@@ -733,11 +709,6 @@
                             @if($aclSvc::can($aclCurUser, 'reports.inventory') && $aclMenuPref === 'full')
                             <a href="{{ route('reports.inventory') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.inventory*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Nilai Stok Persediaan
-                            </a>
-                            @endif
-                            @if($aclSvc::can($aclCurUser, 'reports.financial') && $aclMenuPref === 'full')
-                            <a href="{{ route('reports.financial') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.financial*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Laba Rugi &amp; Neraca
                             </a>
                             @endif
                         </div>
