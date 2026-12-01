@@ -581,6 +581,29 @@
                         @endforeach
                     </select>
                 </div>
+
+                <!-- Staff / Petugas Melayani Selector -->
+                @php
+                    $staffChoices = collect($branchEmployees ?? collect())->pluck('name')->filter()->unique()->values();
+                    if (! empty($defaultStaffName) && ! $staffChoices->contains($defaultStaffName)) {
+                        $staffChoices->prepend($defaultStaffName);
+                    }
+                @endphp
+                <div class="pos-select-box rounded-xl px-2.5 py-1.5 flex items-center gap-2">
+                    <span class="text-[11px] text-slate-700 font-bold flex-shrink-0">Staff:</span>
+                    <select name="staff_name" id="selectStaffName"
+                        class="pos-select-clean flex-1 text-xs font-semibold bg-transparent focus:ring-0 p-0 text-slate-800 cursor-pointer">
+                        @forelse($staffChoices as $staffChoice)
+                            <option value="{{ $staffChoice }}" {{ ($defaultStaffName ?? '') === $staffChoice ? 'selected' : '' }}>
+                                {{ $staffChoice }}
+                            </option>
+                        @empty
+                            <option value="{{ $defaultStaffName ?? auth()->user()?->name }}">
+                                {{ $defaultStaffName ?? auth()->user()?->name }}
+                            </option>
+                        @endforelse
+                    </select>
+                </div>
             </div>
 
             <!-- Cart Items Container -->
@@ -1421,10 +1444,12 @@
         if (manualOfflineMode || !navigator.onLine) {
             const queue = getOfflineQueue();
             const offlineInvoice = 'OFFLINE-' + Date.now().toString().slice(-6);
+            const selectedStaffName = document.getElementById('selectStaffName')?.value || '';
             const payload = {
                 items: cart.map(c => ({ product_id: c.id, quantity: c.quantity, unit_price: c.price })),
                 customer_id: customerId,
                 prescription_id: rxId,
+                staff_name: selectedStaffName,
                 discount_amount: discountAmount,
                 voucher_code: appliedVoucherCode,
                 payment_method: method,
@@ -1448,10 +1473,12 @@
         btn.innerText = 'Menyimpan...';
 
         try {
+            const selectedStaffName = document.getElementById('selectStaffName')?.value || '';
             const payload = {
                 items: cart.map(c => ({ product_id: c.id, quantity: c.quantity, unit_price: c.price })),
                 customer_id: customerId,
                 prescription_id: rxId,
+                staff_name: selectedStaffName,
                 discount_amount: discountAmount,
                 voucher_code: appliedVoucherCode,
                 payment_method: method,

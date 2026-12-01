@@ -1279,7 +1279,11 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertEquals(2, $alyaRow->tx_count);
         $this->assertEquals(25000.0, $alyaRow->omzet);
         $this->assertEquals(10000.0, $alyaRow->cash_amount);
+        $this->assertEquals(15000.0, $alyaRow->qris_amount);
+        $this->assertEquals(0.0, $alyaRow->other_amount);
         $this->assertEquals(15000.0, $alyaRow->non_cash_amount);
+        $this->assertEquals('Shift Pagi', $alyaRow->shifts_label);
+        $this->assertEquals(55.6, $alyaRow->share_pct);
         $this->assertEquals(15000.0, $alyaRow->hpp);
         $this->assertEquals(10000.0, $alyaRow->margin);
         $this->assertEquals(1, $titiRow->tx_count);
@@ -1296,16 +1300,56 @@ class FinancialAuditFixesTest extends TestCase
             ->assertDontSee('INV-STAFF-3');
         $this->assertEquals(25000.0, $resAlya->viewData('totalSales'));
         $this->assertEquals(2, $resAlya->viewData('totalTransactions'));
+        $this->assertCount(1, $resAlya->viewData('staffDailyBreakdown'));
 
-        // 3. Excel export includes Rekap Per Staff worksheet and respects staff filter
+        // 2b. Filtering by ?shift=Shift Siang isolates Titi's shift sales
+        $resShift = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales', ['shift' => 'Shift Siang', 'tab' => 'staff']));
+
+        $resShift->assertOk()
+            ->assertSee('Titi')
+            ->assertDontSee('INV-STAFF-1');
+        $this->assertEquals(20000.0, $resShift->viewData('totalSales'));
+
+        // 3. Excel export includes Rekap Per Staff + Harian Per Staff worksheets and respects staff filter
         $resExcel = $this->actingAs($env['kasir'])
             ->withSession(['active_branch_id' => $env['branch']->id])
             ->get(route('reports.sales.export', ['staff' => 'Alya']));
 
         $resExcel->assertOk()
             ->assertSee('Rekap Per Staff', false)
+            ->assertSee('Harian Per Staff', false)
             ->assertSee('INV-STAFF-1', false)
             ->assertDontSee('INV-STAFF-3', false);
+
+        // 4. POS view renders selectStaffName picker populated with branch employees
+        Employee::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'code' => 'EMP-ALYA',
+            'name' => 'Alya Kasir',
+            'position' => 'Kasir',
+            'is_active' => true,
+        ]);
+        CashierShift::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'shift_name' => 'Pagi',
+            'staff_name' => 'Alya Kasir',
+            'started_at' => now(),
+            'starting_cash' => 100000,
+            'expected_cash' => 100000,
+            'status' => 'open',
+        ]);
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('sales.pos'))
+            ->assertOk()
+            ->assertSee('selectStaffName', false)
+            ->assertSee('Alya Kasir');
     }
 
     public function test_stock_opname_and_products_support_rack_filtering_and_sorting(): void

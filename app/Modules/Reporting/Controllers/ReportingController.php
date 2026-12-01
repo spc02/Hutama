@@ -11,6 +11,7 @@ use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\Business\Models\WorkShift;
+use App\Modules\HR\Models\Employee;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Product\Models\Product;
@@ -21,6 +22,7 @@ use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleItem;
 use App\Modules\Sales\Models\SaleReceivablePayment;
 use App\Modules\Sales\Models\SaleReturn;
+use App\Modules\User\Services\AccessControlService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -229,19 +231,29 @@ class ReportingController extends Controller
     {
         $branch = TenantContext::getBranch();
         $branchId = $branch->id ?? TenantContext::getBranchId();
+        $tenantId = $branch->tenant_id ?? TenantContext::getTenantId();
         $startDate = $request->input('start_date', now()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
         $selectedStaff = trim((string) $request->input('staff', 'all'));
         if ($selectedStaff === '') {
             $selectedStaff = 'all';
         }
+        $selectedShift = trim((string) $request->input('shift', 'all'));
+        if ($selectedShift === '') {
+            $selectedShift = 'all';
+        }
         $activeTab = (string) $request->input('tab', 'transactions');
         if (! in_array($activeTab, ['transactions', 'products', 'staff'], true)) {
             $activeTab = 'transactions';
         }
 
+        $isCostLocked = AccessControlService::isCostLocked(auth()->user());
+
         $resolveStaffName = static function (Sale $sale): string {
-            $name = trim((string) ($sale->staff_name ?: ($sale->cashier?->name ?? '')));
+            $directStaff = trim((string) ($sale->staff_name ?? ''));
+            $shiftStaff = trim((string) ($sale->cashierShift?->staff_name ?? ''));
+            $cashierName = trim((string) ($sale->cashier?->name ?? ''));
+            $name = $directStaff !== '' ? $directStaff : ($shiftStaff !== '' ? $shiftStaff : $cashierName);
 
             return $name !== '' ? $name : 'Tanpa Nama';
         };
@@ -249,37 +261,66 @@ class ReportingController extends Controller
         $unfilteredSales = Sale::where('branch_id', $branchId)
             ->where('status', 'completed')
             ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"])
-            ->with(['cashier:id,name'])
-            ->get(['id', 'cashier_id', 'staff_name', 'work_shift_name', 'payment_method', 'grand_total']);
+            ->with(['cashier:id,name', 'cashierShift:id,staff_name'])
+            ->get(['id', 'user_id', 'cashier_shift_id', 'staff_name', 'work_shift_name', 'sale_date', 'payment_method', 'discount_amount', 'grand_total']);
 
-        $unfilteredItemStats = $unfilteredSales->isNotEmpty()
-            ? SaleItem::whereIn('sale_id', $unfilteredSales->pluck('id'))
+        $shiftOptions = $unfilteredSales
+            ->pluck('work_shift_name')
+            ->map(fn ($v): string => trim((string) $v))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $shiftScopedSales = $selectedShift === 'all'
+            ? $unfilteredSales
+            : $unfilteredSales->filter(fn (Sale $s): bool => trim((string) ($s->work_shift_name ?? '')) === $selectedShift)->values();
+
+        $unfilteredItemStats = $shiftScopedSales->isNotEmpty()
+            ? SaleItem::whereIn('sale_id', $shiftScopedSales->pluck('id'))
                 ->select('sale_id', DB::raw('SUM(quantity * cost_price) as total_hpp'), DB::raw('SUM(quantity) as total_qty'))
                 ->groupBy('sale_id')
                 ->get()
                 ->keyBy('sale_id')
             : collect();
 
-        $staffBreakdown = $unfilteredSales
+        $allPeriodOmzet = (float) $shiftScopedSales->sum('grand_total');
+
+        $staffBreakdown = $shiftScopedSales
             ->groupBy($resolveStaffName)
-            ->map(function ($group, string $staffName) use ($unfilteredItemStats): object {
+            ->map(function ($group, string $staffName) use ($unfilteredItemStats, $allPeriodOmzet): object {
                 $txCount = $group->count();
                 $omzet = (float) $group->sum('grand_total');
+                $discountTotal = (float) $group->sum('discount_amount');
                 $cashAmount = (float) $group->where('payment_method', 'cash')->sum('grand_total');
+                $qrisAmount = (float) $group->where('payment_method', 'qris')->sum('grand_total');
+                $otherAmount = max(0.0, $omzet - $cashAmount - $qrisAmount);
                 $nonCashAmount = $omzet - $cashAmount;
                 $hpp = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_hpp ?? 0));
                 $itemQty = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_qty ?? 0));
                 $margin = $omzet - $hpp;
                 $marginPct = $omzet > 0 ? round(($margin / $omzet) * 100, 1) : 0.0;
                 $avgBasket = $txCount > 0 ? round($omzet / $txCount, 0) : 0.0;
+                $sharePct = $allPeriodOmzet > 0 ? round(($omzet / $allPeriodOmzet) * 100, 1) : 0.0;
+                $shiftsLabel = $group->pluck('work_shift_name')
+                    ->map(fn ($v): string => trim((string) $v))
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->implode(', ');
 
                 return (object) [
                     'staff_name' => $staffName,
+                    'shifts_label' => $shiftsLabel !== '' ? $shiftsLabel : '-',
                     'tx_count' => $txCount,
                     'item_qty' => $itemQty,
+                    'discount_total' => $discountTotal,
                     'cash_amount' => $cashAmount,
+                    'qris_amount' => $qrisAmount,
+                    'other_amount' => $otherAmount,
                     'non_cash_amount' => $nonCashAmount,
                     'omzet' => $omzet,
+                    'share_pct' => $sharePct,
                     'hpp' => $hpp,
                     'margin' => $margin,
                     'margin_pct' => $marginPct,
@@ -289,10 +330,49 @@ class ReportingController extends Controller
             ->sortByDesc('omzet')
             ->values();
 
-        $staffOptions = $staffBreakdown->pluck('staff_name')->sort()->values();
+        $staffDailyBreakdown = $shiftScopedSales
+            ->when($selectedStaff !== 'all', fn ($c) => $c->filter(fn (Sale $s): bool => $resolveStaffName($s) === $selectedStaff))
+            ->groupBy(fn (Sale $s): string => $s->sale_date->toDateString().'|'.$resolveStaffName($s))
+            ->map(function ($group) use ($resolveStaffName, $unfilteredItemStats): object {
+                $first = $group->first();
+                $txCount = $group->count();
+                $omzet = (float) $group->sum('grand_total');
+                $hpp = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_hpp ?? 0));
+                $itemQty = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_qty ?? 0));
+                $margin = $omzet - $hpp;
 
-        $matchingSaleIds = $selectedStaff !== 'all'
-            ? $unfilteredSales->filter(fn (Sale $s): bool => $resolveStaffName($s) === $selectedStaff)->pluck('id')->all()
+                return (object) [
+                    'date' => $first->sale_date->toDateString(),
+                    'staff_name' => $resolveStaffName($first),
+                    'tx_count' => $txCount,
+                    'item_qty' => $itemQty,
+                    'omzet' => $omzet,
+                    'hpp' => $hpp,
+                    'margin' => $margin,
+                    'margin_pct' => $omzet > 0 ? round(($margin / $omzet) * 100, 1) : 0.0,
+                ];
+            })
+            ->sortBy([['date', 'desc'], ['omzet', 'desc']])
+            ->values();
+
+        $branchEmployees = Employee::where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->where('is_active', true)
+            ->pluck('name');
+
+        $staffOptions = $staffBreakdown->pluck('staff_name')
+            ->merge($branchEmployees)
+            ->map(fn ($v): string => trim((string) $v))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $matchingSaleIds = ($selectedStaff !== 'all' || $selectedShift !== 'all')
+            ? $shiftScopedSales
+                ->filter(fn (Sale $s): bool => $selectedStaff === 'all' || $resolveStaffName($s) === $selectedStaff)
+                ->pluck('id')
+                ->all()
             : null;
 
         $baseQuery = Sale::where('branch_id', $branchId)
@@ -313,7 +393,7 @@ class ReportingController extends Controller
             ->keyBy('payment_method');
 
         $salesList = (clone $baseQuery)
-            ->with(['customer', 'cashier', 'items.product.baseUnit'])
+            ->with(['customer', 'cashier', 'cashierShift', 'items.product.baseUnit'])
             ->latest('sale_date')
             ->get();
 
@@ -353,9 +433,13 @@ class ReportingController extends Controller
             'startDate',
             'endDate',
             'selectedStaff',
+            'selectedShift',
             'activeTab',
+            'isCostLocked',
             'staffOptions',
+            'shiftOptions',
             'staffBreakdown',
+            'staffDailyBreakdown',
             'totalSales',
             'totalHpp',
             'totalMargin',

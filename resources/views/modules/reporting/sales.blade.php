@@ -17,7 +17,9 @@
         'start_date' => $startDate,
         'end_date' => $endDate,
         'staff' => $selectedStaff,
+        'shift' => $selectedShift ?? 'all',
     ]);
+    $hideCost = (bool) ($isCostLocked ?? false);
 @endphp
 
 <div x-data="{ tab: @js($activeTab ?? 'transactions') }" class="space-y-4">
@@ -31,9 +33,12 @@
                 @if(($selectedStaff ?? 'all') !== 'all')
                     &bull; Staff: <span class="font-semibold text-emerald-700">{{ $selectedStaff }}</span>
                 @endif
+                @if(($selectedShift ?? 'all') !== 'all')
+                    &bull; Shift: <span class="font-semibold text-emerald-700">{{ $selectedShift }}</span>
+                @endif
             </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 print:hidden">
             <a href="{{ $excelUrl }}" class="px-3.5 py-2 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold">
                 Export Excel (.xls)
             </a>
@@ -44,14 +49,14 @@
     </div>
 
     <!-- Filter Ringkas -->
-    <div class="bg-white p-3.5 rounded-lg border border-slate-200">
+    <div class="bg-white p-3.5 rounded-lg border border-slate-200 print:hidden">
         <form method="GET" action="{{ route('reports.sales') }}" class="flex flex-wrap items-center gap-2.5 text-xs">
             <input type="hidden" name="tab" :value="tab">
-            <a href="{{ route('reports.sales', ['start_date' => date('Y-m-d'), 'end_date' => date('Y-m-d'), 'staff' => $selectedStaff, 'tab' => $activeTab]) }}"
+            <a href="{{ route('reports.sales', ['start_date' => date('Y-m-d'), 'end_date' => date('Y-m-d'), 'staff' => $selectedStaff, 'shift' => $selectedShift ?? 'all', 'tab' => $activeTab]) }}"
                 class="px-3 py-1.5 rounded-md border font-semibold {{ $startDate === date('Y-m-d') && $endDate === date('Y-m-d') ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50' }}">
                 Hari Ini
             </a>
-            <a href="{{ route('reports.sales', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => date('Y-m-d'), 'staff' => $selectedStaff, 'tab' => $activeTab]) }}"
+            <a href="{{ route('reports.sales', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => date('Y-m-d'), 'staff' => $selectedStaff, 'shift' => $selectedShift ?? 'all', 'tab' => $activeTab]) }}"
                 class="px-3 py-1.5 rounded-md border font-semibold {{ $startDate === now()->startOfMonth()->toDateString() && $endDate === date('Y-m-d') && $startDate !== $endDate ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50' }}">
                 Bulan Ini
             </a>
@@ -66,10 +71,18 @@
                     <option value="{{ $staffOpt }}" {{ ($selectedStaff ?? 'all') === $staffOpt ? 'selected' : '' }}>{{ $staffOpt }}</option>
                 @endforeach
             </select>
-            @if(($selectedStaff ?? 'all') !== 'all')
+            @if(($shiftOptions ?? collect())->isNotEmpty())
+                <select name="shift" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 font-medium">
+                    <option value="all" {{ ($selectedShift ?? 'all') === 'all' ? 'selected' : '' }}>Semua Shift</option>
+                    @foreach($shiftOptions as $shiftOpt)
+                        <option value="{{ $shiftOpt }}" {{ ($selectedShift ?? 'all') === $shiftOpt ? 'selected' : '' }}>{{ $shiftOpt }}</option>
+                    @endforeach
+                </select>
+            @endif
+            @if(($selectedStaff ?? 'all') !== 'all' || ($selectedShift ?? 'all') !== 'all')
                 <a href="{{ route('reports.sales', ['start_date' => $startDate, 'end_date' => $endDate, 'tab' => $activeTab]) }}"
                     class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100 font-medium">
-                    Reset Staff
+                    Reset Filter
                 </a>
             @endif
             <button type="submit" class="px-3.5 py-1.5 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 cursor-pointer">
@@ -78,23 +91,25 @@
         </form>
     </div>
 
-    <!-- 4 Kartu Ringkasan: Omzet, HPP, Margin, Metode Bayar -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <!-- Kartu Ringkasan: Omzet, HPP, Margin, Metode Bayar -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 {{ $hideCost ? 'lg:grid-cols-2' : 'lg:grid-cols-4' }} gap-3">
         <div class="bg-white p-4 rounded-lg border border-slate-200">
             <div class="text-[11px] font-semibold text-slate-500">Total Omzet Penjualan</div>
             <div class="text-xl font-extrabold text-slate-900 font-mono mt-1">Rp {{ number_format($totalSales, 0, ',', '.') }}</div>
             <div class="text-[11px] text-slate-500 mt-1">{{ $totalTransactions }} transaksi selesai</div>
         </div>
-        <div class="bg-white p-4 rounded-lg border border-slate-200">
-            <div class="text-[11px] font-semibold text-slate-500">Total HPP (Modal Terjual)</div>
-            <div class="text-xl font-extrabold text-rose-700 font-mono mt-1">Rp {{ number_format($totalHpp, 0, ',', '.') }}</div>
-            <div class="text-[11px] text-slate-500 mt-1">Harga pokok obat terjual</div>
-        </div>
-        <div class="bg-white p-4 rounded-lg border border-slate-200">
-            <div class="text-[11px] font-semibold text-slate-500">Laba Kotor (Margin)</div>
-            <div class="text-xl font-extrabold text-emerald-700 font-mono mt-1">Rp {{ number_format($totalMargin, 0, ',', '.') }}</div>
-            <div class="text-[11px] font-bold text-emerald-700 mt-1">Margin: {{ number_format($marginPercent, 1, ',', '.') }}%</div>
-        </div>
+        @if(! $hideCost)
+            <div class="bg-white p-4 rounded-lg border border-slate-200">
+                <div class="text-[11px] font-semibold text-slate-500">Total HPP (Modal Terjual)</div>
+                <div class="text-xl font-extrabold text-rose-700 font-mono mt-1">Rp {{ number_format($totalHpp, 0, ',', '.') }}</div>
+                <div class="text-[11px] text-slate-500 mt-1">Harga pokok obat terjual</div>
+            </div>
+            <div class="bg-white p-4 rounded-lg border border-slate-200">
+                <div class="text-[11px] font-semibold text-slate-500">Laba Kotor (Margin)</div>
+                <div class="text-xl font-extrabold text-emerald-700 font-mono mt-1">Rp {{ number_format($totalMargin, 0, ',', '.') }}</div>
+                <div class="text-[11px] font-bold text-emerald-700 mt-1">Margin: {{ number_format($marginPercent, 1, ',', '.') }}%</div>
+            </div>
+        @endif
         <div class="bg-white p-4 rounded-lg border border-slate-200">
             <div class="text-[11px] font-semibold text-slate-500">Rincian Pembayaran</div>
             <div class="mt-1.5 space-y-0.5 text-[11px] font-mono text-slate-700">
@@ -136,8 +151,10 @@
                         <th class="py-2.5 px-4">Staff / Kasir</th>
                         <th class="py-2.5 px-4 text-center">Metode</th>
                         <th class="py-2.5 px-4 text-right">Omzet</th>
-                        <th class="py-2.5 px-4 text-right">HPP</th>
-                        <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
+                        @if(! $hideCost)
+                            <th class="py-2.5 px-4 text-right">HPP</th>
+                            <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -164,7 +181,7 @@
                                 </div>
                             </td>
                             <td class="py-2.5 px-4">
-                                <div class="font-medium text-slate-800">{{ $sale->staff_name ?: ($sale->cashier?->name ?? '-') }}</div>
+                                <div class="font-medium text-slate-800">{{ $sale->staff_name ?: ($sale->cashierShift?->staff_name ?: ($sale->cashier?->name ?? '-')) }}</div>
                                 @if($sale->work_shift_name)
                                     <div class="text-[10px] text-slate-400">{{ $sale->work_shift_name }}</div>
                                 @endif
@@ -173,14 +190,16 @@
                                 <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-slate-100 text-slate-700">{{ $sale->payment_method }}</span>
                             </td>
                             <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($omzet, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($hpp, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
-                                Rp {{ number_format($margin, 0, ',', '.') }}
-                                <span class="text-[10px] text-slate-400 font-normal">({{ number_format($pct, 1, ',', '.') }}%)</span>
-                            </td>
+                            @if(! $hideCost)
+                                <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($hpp, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
+                                    Rp {{ number_format($margin, 0, ',', '.') }}
+                                    <span class="text-[10px] text-slate-400 font-normal">({{ number_format($pct, 1, ',', '.') }}%)</span>
+                                </td>
+                            @endif
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada transaksi pada periode ini.</td></tr>
+                        <tr><td colspan="{{ $hideCost ? 6 : 8 }}" class="py-8 text-center text-slate-400">Tidak ada transaksi pada periode ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -194,8 +213,10 @@
                         <th class="py-2.5 px-4">Nama Produk Obat</th>
                         <th class="py-2.5 px-4 text-center">Terjual</th>
                         <th class="py-2.5 px-4 text-right">Omzet</th>
-                        <th class="py-2.5 px-4 text-right">HPP</th>
-                        <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
+                        @if(! $hideCost)
+                            <th class="py-2.5 px-4 text-right">HPP</th>
+                            <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -210,88 +231,181 @@
                             <td class="py-2.5 px-4 font-bold text-slate-900">{{ $tp->product?->name ?? 'Produk' }}</td>
                             <td class="py-2.5 px-4 text-center font-mono font-bold">{{ (float) $tp->total_qty }} {{ $tp->product?->baseUnit?->code ?? '' }}</td>
                             <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($pOmzet, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($pHpp, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
-                                Rp {{ number_format($pMargin, 0, ',', '.') }}
-                                <span class="text-[10px] text-slate-400 font-normal">({{ number_format($pPct, 1, ',', '.') }}%)</span>
-                            </td>
+                            @if(! $hideCost)
+                                <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($pHpp, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
+                                    Rp {{ number_format($pMargin, 0, ',', '.') }}
+                                    <span class="text-[10px] text-slate-400 font-normal">({{ number_format($pPct, 1, ',', '.') }}%)</span>
+                                </td>
+                            @endif
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada data penjualan pada periode ini.</td></tr>
+                        <tr><td colspan="{{ $hideCost ? 3 : 5 }}" class="py-8 text-center text-slate-400">Belum ada data penjualan pada periode ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
 
         <!-- TAB 3: REKAP PENJUALAN PER STAFF -->
-        <div x-show="tab === 'staff'" x-cloak class="overflow-x-auto">
-            <table class="w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold">
-                    <tr>
-                        <th class="py-2.5 px-4 w-12 text-center">No</th>
-                        <th class="py-2.5 px-4">Nama Staff</th>
-                        <th class="py-2.5 px-4 text-center">Nota</th>
-                        <th class="py-2.5 px-4 text-center">Qty Terjual</th>
-                        <th class="py-2.5 px-4 text-right">Tunai</th>
-                        <th class="py-2.5 px-4 text-right">Non-Tunai</th>
-                        <th class="py-2.5 px-4 text-right">Total Omzet</th>
-                        <th class="py-2.5 px-4 text-right">HPP</th>
-                        <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
-                        <th class="py-2.5 px-4 text-right">Rata-rata / Nota</th>
-                        <th class="py-2.5 px-4 text-center">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-slate-700">
-                    @forelse($staffBreakdown as $idx => $row)
-                        @php
-                            $isSelected = ($selectedStaff ?? 'all') === $row->staff_name;
-                        @endphp
-                        <tr class="hover:bg-slate-50 {{ $isSelected ? 'bg-emerald-50/60' : '' }}">
-                            <td class="py-2.5 px-4 text-center font-mono text-slate-500">{{ $idx + 1 }}</td>
-                            <td class="py-2.5 px-4 font-bold text-slate-900">
-                                {{ $row->staff_name }}
-                                @if($isSelected)
-                                    <span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-semibold">Difilter</span>
-                                @endif
-                            </td>
-                            <td class="py-2.5 px-4 text-center font-mono font-bold">{{ $row->tx_count }}</td>
-                            <td class="py-2.5 px-4 text-center font-mono">{{ number_format($row->item_qty, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono text-slate-600">Rp {{ number_format($row->cash_amount, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono text-slate-600">Rp {{ number_format($row->non_cash_amount, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($row->omzet, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($row->hpp, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
-                                Rp {{ number_format($row->margin, 0, ',', '.') }}
-                                <span class="text-[10px] text-slate-400 font-normal">({{ number_format($row->margin_pct, 1, ',', '.') }}%)</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right font-mono text-slate-700">Rp {{ number_format($row->avg_basket, 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-center">
-                                <a href="{{ route('reports.sales', ['start_date' => $startDate, 'end_date' => $endDate, 'staff' => $row->staff_name, 'tab' => 'transactions']) }}"
-                                    class="inline-flex items-center px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700">
-                                    Lihat Nota
-                                </a>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="11" class="py-8 text-center text-slate-400">Belum ada data penjualan per staff pada periode ini.</td></tr>
-                    @endforelse
-                </tbody>
-                @if($staffBreakdown->isNotEmpty())
-                    <tfoot class="bg-slate-50 border-t border-slate-200 font-bold text-slate-900">
+        <div x-show="tab === 'staff'" x-cloak class="space-y-4 p-4">
+            @if($staffBreakdown->isNotEmpty())
+                @php
+                    $topByOmzet = $staffBreakdown->sortByDesc('omzet')->first();
+                    $topByTx = $staffBreakdown->sortByDesc('tx_count')->first();
+                    $topByBasket = $staffBreakdown->sortByDesc('avg_basket')->first();
+                @endphp
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div class="p-3 rounded-lg border border-emerald-200 bg-emerald-50/50">
+                        <div class="text-[11px] font-semibold text-emerald-700">Omzet Tertinggi</div>
+                        <div class="font-bold text-slate-900 mt-0.5">{{ $topByOmzet->staff_name }}</div>
+                        <div class="font-mono font-bold text-emerald-700 mt-0.5">Rp {{ number_format($topByOmzet->omzet, 0, ',', '.') }} ({{ number_format($topByOmzet->share_pct, 1, ',', '.') }}%)</div>
+                    </div>
+                    <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/70">
+                        <div class="text-[11px] font-semibold text-slate-500">Transaksi Terbanyak</div>
+                        <div class="font-bold text-slate-900 mt-0.5">{{ $topByTx->staff_name }}</div>
+                        <div class="font-mono font-bold text-slate-800 mt-0.5">{{ $topByTx->tx_count }} Nota ({{ number_format($topByTx->item_qty, 0, ',', '.') }} item)</div>
+                    </div>
+                    <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/70">
+                        <div class="text-[11px] font-semibold text-slate-500">Rata-rata / Nota Tertinggi</div>
+                        <div class="font-bold text-slate-900 mt-0.5">{{ $topByBasket->staff_name }}</div>
+                        <div class="font-mono font-bold text-slate-800 mt-0.5">Rp {{ number_format($topByBasket->avg_basket, 0, ',', '.') }}</div>
+                    </div>
+                </div>
+            @endif
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold">
                         <tr>
-                            <td colspan="2" class="py-2.5 px-4">Total Semua Staff ({{ $staffBreakdown->count() }} Staff)</td>
-                            <td class="py-2.5 px-4 text-center font-mono">{{ $staffBreakdown->sum('tx_count') }}</td>
-                            <td class="py-2.5 px-4 text-center font-mono">{{ number_format($staffBreakdown->sum('item_qty'), 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('cash_amount'), 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('non_cash_amount'), 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('omzet'), 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($staffBreakdown->sum('hpp'), 0, ',', '.') }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono text-emerald-700">Rp {{ number_format($staffBreakdown->sum('margin'), 0, ',', '.') }}</td>
-                            <td colspan="2"></td>
+                            <th class="py-2.5 px-3 w-10 text-center">No</th>
+                            <th class="py-2.5 px-3">Nama Staff</th>
+                            <th class="py-2.5 px-3">Shift</th>
+                            <th class="py-2.5 px-3 text-center">Nota</th>
+                            <th class="py-2.5 px-3 text-center">Qty Item</th>
+                            <th class="py-2.5 px-3 text-right">Tunai</th>
+                            <th class="py-2.5 px-3 text-right">QRIS</th>
+                            <th class="py-2.5 px-3 text-right">Lainnya</th>
+                            <th class="py-2.5 px-3 text-right">Diskon</th>
+                            <th class="py-2.5 px-3 text-right">Total Omzet</th>
+                            <th class="py-2.5 px-3 text-center">Kontribusi</th>
+                            @if(! $hideCost)
+                                <th class="py-2.5 px-3 text-right">HPP</th>
+                                <th class="py-2.5 px-3 text-right">Margin (Laba)</th>
+                            @endif
+                            <th class="py-2.5 px-3 text-right">Avg / Nota</th>
+                            <th class="py-2.5 px-3 text-center print:hidden">Aksi</th>
                         </tr>
-                    </tfoot>
-                @endif
-            </table>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-slate-700">
+                        @forelse($staffBreakdown as $idx => $row)
+                            @php
+                                $isSelected = ($selectedStaff ?? 'all') === $row->staff_name;
+                            @endphp
+                            <tr class="hover:bg-slate-50 {{ $isSelected ? 'bg-emerald-50/60' : '' }}">
+                                <td class="py-2.5 px-3 text-center font-mono text-slate-500">{{ $idx + 1 }}</td>
+                                <td class="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
+                                    {{ $row->staff_name }}
+                                    @if($isSelected)
+                                        <span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-semibold">Difilter</span>
+                                    @endif
+                                </td>
+                                <td class="py-2.5 px-3 text-[11px] text-slate-500">{{ $row->shifts_label }}</td>
+                                <td class="py-2.5 px-3 text-center font-mono font-bold">{{ $row->tx_count }}</td>
+                                <td class="py-2.5 px-3 text-center font-mono">{{ number_format($row->item_qty, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono text-slate-600">Rp {{ number_format($row->cash_amount, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono text-slate-600">Rp {{ number_format($row->qris_amount, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono text-slate-600">Rp {{ number_format($row->other_amount, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono text-amber-700">Rp {{ number_format($row->discount_total, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">Rp {{ number_format($row->omzet, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-center font-mono font-semibold text-emerald-700">{{ number_format($row->share_pct, 1, ',', '.') }}%</td>
+                                @if(! $hideCost)
+                                    <td class="py-2.5 px-3 text-right font-mono text-rose-700">Rp {{ number_format($row->hpp, 0, ',', '.') }}</td>
+                                    <td class="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
+                                        Rp {{ number_format($row->margin, 0, ',', '.') }}
+                                        <span class="text-[10px] text-slate-400 font-normal">({{ number_format($row->margin_pct, 1, ',', '.') }}%)</span>
+                                    </td>
+                                @endif
+                                <td class="py-2.5 px-3 text-right font-mono text-slate-700">Rp {{ number_format($row->avg_basket, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-center whitespace-nowrap print:hidden">
+                                    <div class="inline-flex items-center gap-1">
+                                        <a href="{{ route('reports.sales', ['start_date' => $startDate, 'end_date' => $endDate, 'staff' => $row->staff_name, 'shift' => $selectedShift ?? 'all', 'tab' => 'transactions']) }}"
+                                            class="inline-flex items-center px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700">
+                                            Nota
+                                        </a>
+                                        <a href="{{ route('reports.sales', ['start_date' => $startDate, 'end_date' => $endDate, 'staff' => $row->staff_name, 'shift' => $selectedShift ?? 'all', 'tab' => 'products']) }}"
+                                            class="inline-flex items-center px-2 py-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-800">
+                                            Produk
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="{{ $hideCost ? 13 : 15 }}" class="py-8 text-center text-slate-400">Belum ada data penjualan per staff pada periode ini.</td></tr>
+                        @endforelse
+                    </tbody>
+                    @if($staffBreakdown->isNotEmpty())
+                        <tfoot class="bg-slate-50 border-t border-slate-200 font-bold text-slate-900">
+                            <tr>
+                                <td colspan="3" class="py-2.5 px-3">Total Semua Staff ({{ $staffBreakdown->count() }} Staff)</td>
+                                <td class="py-2.5 px-3 text-center font-mono">{{ $staffBreakdown->sum('tx_count') }}</td>
+                                <td class="py-2.5 px-3 text-center font-mono">{{ number_format($staffBreakdown->sum('item_qty'), 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('cash_amount'), 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('qris_amount'), 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('other_amount'), 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono text-amber-700">Rp {{ number_format($staffBreakdown->sum('discount_total'), 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('omzet'), 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-center font-mono">100%</td>
+                                @if(! $hideCost)
+                                    <td class="py-2.5 px-3 text-right font-mono text-rose-700">Rp {{ number_format($staffBreakdown->sum('hpp'), 0, ',', '.') }}</td>
+                                    <td class="py-2.5 px-3 text-right font-mono text-emerald-700">Rp {{ number_format($staffBreakdown->sum('margin'), 0, ',', '.') }}</td>
+                                @endif
+                                <td colspan="2"></td>
+                            </tr>
+                        </tfoot>
+                    @endif
+                </table>
+            </div>
+
+            @if(($staffDailyBreakdown ?? collect())->isNotEmpty())
+                <div class="space-y-2">
+                    <div class="text-xs font-bold text-slate-800">Rincian Harian Per Staff {{ ($selectedStaff ?? 'all') !== 'all' ? "({$selectedStaff})" : '' }}</div>
+                    <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                                <tr>
+                                    <th class="py-2 px-3">Tanggal</th>
+                                    <th class="py-2 px-3">Nama Staff</th>
+                                    <th class="py-2 px-3 text-center">Nota</th>
+                                    <th class="py-2 px-3 text-center">Qty Item</th>
+                                    <th class="py-2 px-3 text-right">Omzet</th>
+                                    @if(! $hideCost)
+                                        <th class="py-2 px-3 text-right">HPP</th>
+                                        <th class="py-2 px-3 text-right">Margin (Laba)</th>
+                                    @endif
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-slate-700">
+                                @foreach($staffDailyBreakdown as $dRow)
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="py-2 px-3 font-mono text-slate-600">{{ \Carbon\Carbon::parse($dRow->date)->format('d/m/Y') }}</td>
+                                        <td class="py-2 px-3 font-semibold text-slate-900">{{ $dRow->staff_name }}</td>
+                                        <td class="py-2 px-3 text-center font-mono">{{ $dRow->tx_count }}</td>
+                                        <td class="py-2 px-3 text-center font-mono">{{ number_format($dRow->item_qty, 0, ',', '.') }}</td>
+                                        <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">Rp {{ number_format($dRow->omzet, 0, ',', '.') }}</td>
+                                        @if(! $hideCost)
+                                            <td class="py-2 px-3 text-right font-mono text-rose-700">Rp {{ number_format($dRow->hpp, 0, ',', '.') }}</td>
+                                            <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                                                Rp {{ number_format($dRow->margin, 0, ',', '.') }}
+                                                <span class="text-[10px] text-slate-400 font-normal">({{ number_format($dRow->margin_pct, 1, ',', '.') }}%)</span>
+                                            </td>
+                                        @endif
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 </div>
