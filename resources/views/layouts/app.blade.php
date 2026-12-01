@@ -22,9 +22,6 @@
     @if(file_exists(public_path('build/assets/instrument-sans-600-normal-B7fBEWYG.woff2')))
         <link rel="preload" as="font" type="font/woff2" href="{{ asset('build/assets/instrument-sans-600-normal-B7fBEWYG.woff2') }}" crossorigin>
     @endif
-    @if(file_exists(public_path('build/assets/app-BB0y99bO.css')))
-        <link rel="preload" as="style" href="{{ asset('build/assets/app-BB0y99bO.css') }}">
-    @endif
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         [x-cloak] { display: none !important; }
@@ -56,6 +53,16 @@
         html.dark input::placeholder, html.dark textarea::placeholder { color: #64748b !important; }
         html.dark thead, html.dark thead tr { background-color: #0f172a !important; }
         html.dark tbody tr:hover { background-color: rgba(51, 65, 85, 0.45) !important; }
+        /* Garis & latar dengan opacity (/50, /60, /80) yang belum tertangkap aturan di atas */
+        html.dark .border-slate-200\/50, html.dark .border-slate-200\/60, html.dark .border-slate-200\/70, html.dark .border-slate-200\/80,
+        html.dark .border-slate-100\/50, html.dark .border-slate-100\/80, html.dark .border-white { border-color: #334155 !important; }
+        html.dark .hover\:border-slate-300:hover, html.dark .hover\:border-slate-400:hover { border-color: #64748b !important; }
+        html.dark .bg-slate-50\/50, html.dark .bg-slate-50\/60, html.dark .bg-slate-50\/70, html.dark .bg-slate-50\/80,
+        html.dark .bg-white\/80, html.dark .bg-white\/90 { background-color: rgba(15, 23, 42, 0.6) !important; }
+        /* Track progress bar & elemen abu-abu terang */
+        html.dark .bg-slate-200 { background-color: #334155 !important; }
+        html.dark .bg-slate-300 { background-color: #475569 !important; }
+        html.dark .hover\:bg-slate-50:hover, html.dark .hover\:bg-slate-100:hover { background-color: rgba(51, 65, 85, 0.45) !important; }
 
         /* Global Searchable Select */
         .ss-wrap { position: relative; width: 100%; }
@@ -251,11 +258,10 @@
             { title: 'Laporan Laba Rugi & Neraca', url: '{{ route('reports.financial') }}', group: 'Laporan', hotkey: '' },
             { title: 'Penilaian KPI (Khusus Owner)', url: '{{ route('reports.kpi') }}', group: 'Laporan', hotkey: '' },
             { title: 'Target Bulanan & Lomba Cabang', url: '{{ route('targets.index') }}', group: 'Master Data', hotkey: '' },
-            { title: 'Pengaturan Toko: Struk, PPN & Kasir', url: '{{ route('settings.customization') }}#struk', group: 'Pengaturan', hotkey: '' },
-            { title: 'Pengaturan Toko: QRIS Pembayaran', url: '{{ route('settings.customization') }}#qris', group: 'Pengaturan', hotkey: '' },
-            { title: 'Pengaturan Toko: Template WhatsApp', url: '{{ route('settings.customization') }}#wa', group: 'Pengaturan', hotkey: '' },
-            { title: 'Pengaturan Toko: Potongan Telat (SDM)', url: '{{ route('settings.customization') }}#sdm', group: 'Pengaturan', hotkey: '' },
-            { title: 'Pengaturan Toko: Integrasi AI (Groq, Gemini, OpenAI)', url: '{{ route('settings.customization') }}#ai', group: 'Pengaturan', hotkey: '' },
+            { title: 'Pengaturan Struk & WA', url: '{{ route('settings.customization', ['tab' => 'struk']) }}', group: 'Pengaturan', hotkey: '' },
+            { title: 'Pengaturan Pajak & Payroll', url: '{{ route('settings.customization', ['tab' => 'pajak']) }}', group: 'Pengaturan', hotkey: '' },
+            { title: 'Pengaturan QRIS Dinamis', url: '{{ route('settings.customization', ['tab' => 'qris']) }}', group: 'Pengaturan', hotkey: '' },
+            { title: 'Pengaturan AI (Groq, Gemini, OpenAI)', url: '{{ route('settings.customization', ['tab' => 'ai']) }}', group: 'Pengaturan', hotkey: '' },
             { title: 'Hak Akses & Kunci Modal', url: '{{ route('settings.access_control') }}', group: 'Pengaturan', hotkey: '' },
             { title: 'Data Supplier (PBF)', url: '{{ route('suppliers.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Pelanggan & Pasien', url: '{{ route('customers.index') }}', group: 'Master Data', hotkey: '' },
@@ -738,8 +744,21 @@
                         </button>
                         <div x-show="openSubmenu.settings" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
                             @if($aclSvc::can($aclCurUser, 'settings.customization'))
-                            <a href="{{ route('settings.customization') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Pengaturan Toko
+                            <a href="{{ route('settings.customization', ['tab' => 'struk']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab', 'struk') === 'struk' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengaturan Struk &amp; WA
+                            </a>
+                            <a href="{{ route('settings.customization', ['tab' => 'pajak']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab') === 'pajak' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengaturan Pajak &amp; Payroll
+                            </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'settings.payment'))
+                            <a href="{{ route('settings.customization', ['tab' => 'qris']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab') === 'qris' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengaturan QRIS
+                            </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'settings.integrations'))
+                            <a href="{{ route('settings.customization', ['tab' => 'ai']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab') === 'ai' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengaturan AI
                             </a>
                             @endif
                             @if($aclSvc::can($aclCurUser, 'users.manage') && $aclMenuPref === 'full')
@@ -1097,7 +1116,7 @@
                     cachedOpts = null;
                     requestAnimationFrame(syncLabel);
                 });
-                optObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'data-price-tier', 'data-price-label'] });
+                optObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'disabled', 'data-price-tier', 'data-price-label'] });
 
                 trigger.addEventListener('click', function (e) {
                     e.stopPropagation();
