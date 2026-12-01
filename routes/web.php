@@ -36,6 +36,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::view('/panduan', 'modules.guide.index')->name('guide.index');
     Route::get('/dashboard/charts', [DashboardController::class, 'charts'])->middleware('perm:dashboard.charts')->name('dashboard.charts');
     Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('switch.branch');
     Route::post('/settings/menu-mode', [UserController::class, 'switchMenuMode'])->name('settings.menu_mode');

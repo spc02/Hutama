@@ -958,4 +958,19 @@ class FinancialAuditFixesTest extends TestCase
             'failed_count' => 0,
         ]);
     }
+
+    public function test_guide_book_page_is_accessible_for_owner_and_kasir(): void
+    {
+        $env = $this->seedEnvironment();
+
+        foreach ([$env['owner'], $env['kasir']] as $user) {
+            $this->actingAs($user)
+                ->withSession(['active_branch_id' => $env['branch']->id])
+                ->get(route('guide.index'))
+                ->assertOk()
+                ->assertSee('Buku Panduan Lengkap')
+                ->assertSee('14 Skenario Kejadian Nyata')
+                ->assertSee('Arti Kode Akun Bagan Akun (COA)');
+        }
+    }
 }

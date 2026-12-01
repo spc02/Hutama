@@ -264,7 +264,10 @@
             { title: 'Cuti & Izin Karyawan', url: '{{ route('hr.leaves') }}', group: 'HR', hotkey: '' },
             { title: 'Penggajian Karyawan (Payroll)', url: '{{ route('hr.payroll') }}', group: 'HR', hotkey: '' },
             { title: 'Data Karyawan', url: '{{ route('hr.employees') }}', group: 'HR', hotkey: '' },
-            { title: 'Audit Trail Aktivitas', url: '{{ route('audit.index') }}', group: 'Sistem', hotkey: '' }
+            { title: 'Audit Trail Aktivitas', url: '{{ route('audit.index') }}', group: 'Sistem', hotkey: '' },
+            { title: 'Stok Awal (Tanpa Faktur)', url: '{{ route('inventory.opening_stock') }}', group: 'Stok & Gudang', hotkey: '' },
+            { title: 'Broadcast Promo WhatsApp', url: '{{ route('marketing.vouchers', ['section' => 'broadcast-wa']) }}', group: 'Marketing', hotkey: '' },
+            { title: 'Buku Panduan & SOP Lengkap', url: '{{ route('guide.index') }}', group: 'Bantuan', hotkey: '' }
         ],
         get filteredMenus() {
             if (!this.searchQuery) return this.menus.slice(0, 10);
@@ -298,13 +301,13 @@
     ">
 
     <!-- Root App Layout: Guaranteed Full Height, Static Flex Flow (Zero Overlap) -->
-    <div class="flex h-screen w-screen overflow-hidden bg-slate-100">
+    <div class="flex h-screen w-screen overflow-hidden bg-slate-100 print:block print:h-auto print:w-auto print:overflow-visible print:bg-white">
         
         <!-- Desktop Sidebar (Collapsible) -->
         <aside x-show="!sidebarCollapsed"
                style="width: 288px; min-width: 288px;"
                :style="sidebarCollapsed ? 'display: none !important;' : 'width: 288px; min-width: 288px;'"
-               class="hidden md:flex w-72 h-screen bg-slate-950 text-slate-300 flex-col flex-shrink-0 border-r border-slate-800/80 select-none z-30">
+               class="hidden md:flex print:hidden w-72 h-screen bg-slate-950 text-slate-300 flex-col flex-shrink-0 border-r border-slate-800/80 select-none z-30">
             
             <div class="w-72 flex flex-col h-full flex-shrink-0">
                 <!-- 1. Brand Logo Header -->
@@ -750,6 +753,19 @@
                         </div>
                     </div>
                     @endif
+
+                    <!-- Direct Link: Buku Panduan & SOP -->
+                    <div class="pt-1 pb-4">
+                        <a href="{{ route('guide.index') }}"
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors font-medium group {{ request()->routeIs('guide.index') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-300 hover:text-white hover:bg-slate-900/80' }}">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="p-1 rounded-md bg-teal-500/15 text-teal-400 group-hover:bg-teal-500/25">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                                </span>
+                                <span class="font-semibold text-xs">Buku Panduan &amp; SOP</span>
+                            </div>
+                        </a>
+                    </div>
                 </nav>
 
                 <!-- Tampilan Menu Switcher: Sederhana vs Lengkap -->
@@ -819,9 +835,9 @@
         </div>
 
         <!-- Main Content Canvas (Strictly right beside desktop sidebar) -->
-        <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-slate-50">
+        <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-slate-50 print:h-auto print:overflow-visible print:bg-white">
             <!-- Topbar Header -->
-            <header class="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between flex-shrink-0 shadow-2xs z-10">
+            <header class="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between flex-shrink-0 shadow-2xs z-10 print:hidden">
                 <!-- Left: Hamburger (Mobile) & Breadcrumbs -->
                 <div class="flex items-center space-x-2.5">
                     <!-- Mobile Hamburger -->
@@ -932,7 +948,7 @@
             </header>
 
             <!-- Dynamic Body Content -->
-            <main class="flex-1 min-h-0 {{ request()->routeIs('sales.pos') ? 'flex flex-col overflow-hidden p-2.5' : 'overflow-y-auto p-4 sm:p-6 lg:p-7' }}">
+            <main class="flex-1 min-h-0 {{ request()->routeIs('sales.pos') ? 'flex flex-col overflow-hidden p-2.5' : 'overflow-y-auto p-4 sm:p-6 lg:p-7' }} print:overflow-visible print:p-0">
                 <!-- Toast Notifications -->
                 @if(session('success'))
                     <div x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 5000)"
