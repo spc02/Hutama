@@ -1076,4 +1076,29 @@ class FinancialAuditFixesTest extends TestCase
             ->assertOk()
             ->assertJson(['success' => true]);
     }
+
+    public function test_reset_transactions_command_with_products_limit_keeps_exact_count(): void
+    {
+        $env = $this->seedEnvironment();
+
+        for ($i = 1; $i <= 12; $i++) {
+            Product::withoutGlobalScopes()->create([
+                'tenant_id' => $env['tenant']->id,
+                'product_category_id' => $env['productA']->product_category_id,
+                'base_unit_id' => $env['unit']->id,
+                'code' => 'OBT-EXTRA-'.$i,
+                'name' => 'Obat Extra '.$i,
+                'buy_price' => 1000,
+                'sell_price' => 2000,
+                'min_stock' => 5,
+                'is_active' => true,
+            ]);
+        }
+
+        $this->assertEquals(14, Product::withoutGlobalScopes()->count());
+
+        $this->artisan('erp:reset-transactions', ['--force' => true, '--products' => 10])->assertExitCode(0);
+
+        $this->assertEquals(10, Product::withoutGlobalScopes()->count());
+    }
 }

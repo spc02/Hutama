@@ -8,7 +8,9 @@ use Illuminate\Support\Facades\Schema;
 
 class ResetTransactionsCommand extends Command
 {
-    protected $signature = 'erp:reset-transactions {--force : Jalankan tanpa konfirmasi interaktif}';
+    protected $signature = 'erp:reset-transactions
+                            {--force : Jalankan tanpa konfirmasi interaktif}
+                            {--products= : Batasi hanya menyisakan N produk dummy pertama (misal: --products=10)}';
 
     protected $description = 'Hapus seluruh transaksi penjualan, pembelian, stok batch/mutasi, dan jurnal akuntansi sambil mempertahankan master produk & akun.';
 
@@ -65,6 +67,9 @@ class ResetTransactionsCommand extends Command
             'document_sequences',
         ];
 
+        $keepProducts = $this->option('products') !== null ? max(0, (int) $this->option('products')) : null;
+        $trimmedInfo = '';
+
         Schema::disableForeignKeyConstraints();
 
         try {
@@ -75,11 +80,39 @@ class ResetTransactionsCommand extends Command
                     $cleared++;
                 }
             }
+
+            if ($keepProducts !== null && $keepProducts > 0 && Schema::hasTable('products')) {
+                $tenantIds = DB::table('products')->whereNull('deleted_at')->distinct()->pluck('tenant_id');
+                $keepIds = [];
+                foreach ($tenantIds as $tid) {
+                    $ids = DB::table('products')
+                        ->where('tenant_id', $tid)
+                        ->whereNull('deleted_at')
+                        ->orderBy('id')
+                        ->limit($keepProducts)
+                        ->pluck('id')
+                        ->all();
+                    $keepIds = array_merge($keepIds, $ids);
+                }
+
+                if (! empty($keepIds)) {
+                    if (Schema::hasTable('product_unit_conversions')) {
+                        DB::table('product_unit_conversions')
+                            ->whereNotIn('product_id', $keepIds)
+                            ->delete();
+                    }
+                    $deletedProducts = DB::table('products')
+                        ->whereNotIn('id', $keepIds)
+                        ->delete();
+                    $remainingCount = count($keepIds);
+                    $trimmedInfo = " Produk dirapikan: {$remainingCount} produk dipertahankan, {$deletedProducts} produk berlebih dihapus.";
+                }
+            }
         } finally {
             Schema::enableForeignKeyConstraints();
         }
 
-        $this->info("Reset selesai: {$cleared} tabel transaksi/stok/jurnal dikosongkan. Master produk, supplier, pelanggan, karyawan, cabang, dan COA tetap dipertahankan.");
+        $this->info("Reset selesai: {$cleared} tabel transaksi/stok/jurnal dikosongkan.{$trimmedInfo}");
 
         return self::SUCCESS;
     }
