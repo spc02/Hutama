@@ -978,6 +978,14 @@ class FinancialAuditFixesTest extends TestCase
     {
         $env = $this->seedEnvironment();
 
+        $branchB = Branch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'CBG-02',
+            'name' => 'Cabang Banyuwangi',
+            'is_main' => false,
+            'is_active' => true,
+        ]);
+
         foreach (['struk', 'pajak', 'qris', 'ai'] as $tab) {
             $this->actingAs($env['owner'])
                 ->withSession(['active_branch_id' => $env['branch']->id])
@@ -985,30 +993,59 @@ class FinancialAuditFixesTest extends TestCase
                 ->assertOk();
         }
 
-        // Save struk tab
+        // Save struk tab for branch A
         $this->actingAs($env['owner'])
             ->withSession(['active_branch_id' => $env['branch']->id])
             ->post(route('settings.customization.save'), [
                 'active_tab' => 'struk',
-                'receipt_header' => 'Header Apotek Hutama',
-                'receipt_footer' => 'Terima kasih',
+                'branch_id' => $env['branch']->id,
+                'receipt_header' => 'Header Grabag',
+                'receipt_footer' => 'Terima kasih Grabag',
                 'wa_promo_template' => 'Halo {nama}',
                 'wa_report_template' => 'Laporan {tanggal}',
             ])
-            ->assertRedirect(route('settings.customization', ['tab' => 'struk']));
+            ->assertRedirect(route('settings.customization', ['tab' => 'struk', 'branch_id' => $env['branch']->id]));
 
-        // Save pajak tab -> must NOT overwrite receipt_header
+        // Save pajak tab for branch A -> must NOT overwrite receipt_header
         $this->actingAs($env['owner'])
             ->withSession(['active_branch_id' => $env['branch']->id])
             ->post(route('settings.customization.save'), [
                 'active_tab' => 'pajak',
+                'branch_id' => $env['branch']->id,
                 'sales_ppn_rate' => 11,
                 'hr_late_deduction_per_day' => 15000,
             ])
-            ->assertRedirect(route('settings.customization', ['tab' => 'pajak']));
+            ->assertRedirect(route('settings.customization', ['tab' => 'pajak', 'branch_id' => $env['branch']->id]));
 
-        $this->assertEquals('Header Apotek Hutama', PharmacySetting::getValue($env['tenant']->id, 'receipt_header'));
+        // Save different settings for branch B
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('settings.customization.save'), [
+                'active_tab' => 'struk',
+                'branch_id' => $branchB->id,
+                'receipt_header' => 'Header Banyuwangi',
+                'receipt_footer' => 'Terima kasih BWI',
+                'wa_promo_template' => 'Promo BWI {nama}',
+                'wa_report_template' => 'Laporan BWI {tanggal}',
+            ])
+            ->assertRedirect(route('settings.customization', ['tab' => 'struk', 'branch_id' => $branchB->id]));
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('settings.customization.save'), [
+                'active_tab' => 'qris',
+                'branch_id' => $branchB->id,
+                'qris_static_payload' => '000201BANYUWANGI',
+            ])
+            ->assertRedirect(route('settings.customization', ['tab' => 'qris', 'branch_id' => $branchB->id]));
+
+        $this->assertEquals('Header Grabag', PharmacySetting::getValue($env['tenant']->id, 'receipt_header', $env['branch']->id));
         $this->assertEquals('11', PharmacySetting::getValue($env['tenant']->id, 'sales_ppn_rate', $env['branch']->id));
-        $this->assertEquals('15000', PharmacySetting::getValue($env['tenant']->id, 'hr_late_deduction_per_day'));
+        $this->assertEquals('15000', PharmacySetting::getValue($env['tenant']->id, 'hr_late_deduction_per_day', $env['branch']->id));
+        $this->assertEquals('', (string) PharmacySetting::getValue($env['tenant']->id, 'qris_static_payload', $env['branch']->id, ''));
+
+        $this->assertEquals('Header Banyuwangi', PharmacySetting::getValue($env['tenant']->id, 'receipt_header', $branchB->id));
+        $this->assertEquals('0', PharmacySetting::getValue($env['tenant']->id, 'sales_ppn_rate', $branchB->id, '0'));
+        $this->assertEquals('000201BANYUWANGI', PharmacySetting::getValue($env['tenant']->id, 'qris_static_payload', $branchB->id));
     }
 }

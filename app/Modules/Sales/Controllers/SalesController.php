@@ -696,7 +696,7 @@ class SalesController extends Controller
             ? PharmacySetting::getValue(
                 $tenantId,
                 'wa_promo_template',
-                null,
+                $branchId,
                 'Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}.'
             )
             : '';

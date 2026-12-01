@@ -287,17 +287,27 @@ class MasterBusinessController extends Controller
             $tab = 'struk';
         }
 
+        $canAllBranches = $user->is_super_admin || $user->hasPermissionToAccessAllBranches();
+        $branches = $canAllBranches
+            ? Branch::where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id')->get()
+            : $user->branches()->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id')->get();
+
+        $requestedBranchId = $request->query('branch_id') ? (int) $request->query('branch_id') : null;
+        $selectedBranchId = ($requestedBranchId && $branches->contains('id', $requestedBranchId))
+            ? $requestedBranchId
+            : (TenantContext::getBranchId() ?? $user->current_branch_id ?? $branches->first()?->id);
+
         $settings = [
-            'receipt_header' => PharmacySetting::getValue($tenantId, 'receipt_header', null, 'Melayani Dengan Hati & Profesional'),
-            'receipt_footer' => PharmacySetting::getValue($tenantId, 'receipt_footer', null, 'Terima kasih atas kepercayaan Anda. Semoga Lekas Sembuh & Sehat Selalu.'),
-            'wa_promo_template' => PharmacySetting::getValue($tenantId, 'wa_promo_template', null, 'Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}.'),
-            'wa_report_template' => PharmacySetting::getValue($tenantId, 'wa_report_template', null, 'Laporan Harian Apotek Hutama - Tanggal {tanggal}: Omzet {omzet}, Transaksi {trx}.'),
-            'sales_ppn_rate' => PharmacySetting::getValue($tenantId, 'sales_ppn_rate', TenantContext::getBranchId(), '0'),
-            'hr_late_deduction_per_day' => PharmacySetting::getValue($tenantId, 'hr_late_deduction_per_day', null, '0'),
+            'receipt_header' => PharmacySetting::getValue($tenantId, 'receipt_header', $selectedBranchId, 'Melayani Dengan Hati & Profesional'),
+            'receipt_footer' => PharmacySetting::getValue($tenantId, 'receipt_footer', $selectedBranchId, 'Terima kasih atas kepercayaan Anda. Semoga Lekas Sembuh & Sehat Selalu.'),
+            'wa_promo_template' => PharmacySetting::getValue($tenantId, 'wa_promo_template', $selectedBranchId, 'Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}.'),
+            'wa_report_template' => PharmacySetting::getValue($tenantId, 'wa_report_template', $selectedBranchId, 'Laporan Harian Apotek Hutama - Tanggal {tanggal}: Omzet {omzet}, Transaksi {trx}.'),
+            'sales_ppn_rate' => PharmacySetting::getValue($tenantId, 'sales_ppn_rate', $selectedBranchId, '0'),
+            'hr_late_deduction_per_day' => PharmacySetting::getValue($tenantId, 'hr_late_deduction_per_day', $selectedBranchId, '0'),
         ];
 
         if ($canPayment) {
-            $settings['qris_static_payload'] = PharmacySetting::getValue($tenantId, 'qris_static_payload', null, '');
+            $settings['qris_static_payload'] = PharmacySetting::getValue($tenantId, 'qris_static_payload', $selectedBranchId, '');
         }
 
         if ($canIntegrations) {
@@ -315,7 +325,7 @@ class MasterBusinessController extends Controller
             $settings['ai_provider_order'] = PharmacySetting::getValue($tenantId, 'ai_provider_order', null, 'groq,gemini,openai');
         }
 
-        return view('modules.business.customization', compact('settings', 'canPayment', 'canIntegrations', 'tab'));
+        return view('modules.business.customization', compact('settings', 'canPayment', 'canIntegrations', 'tab', 'branches', 'selectedBranchId'));
     }
 
     public function saveCustomization(SaveCustomizationRequest $request): RedirectResponse
@@ -326,23 +336,34 @@ class MasterBusinessController extends Controller
         $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
+        $canAllBranches = $user->is_super_admin || $user->hasPermissionToAccessAllBranches();
+        $allowedBranchIds = $canAllBranches
+            ? Branch::where('tenant_id', $tenantId)->pluck('id')->all()
+            : $user->branches()->where('tenant_id', $tenantId)->pluck('id')->all();
+
+        $requestedBranchId = ! empty($validated['branch_id']) ? (int) $validated['branch_id'] : null;
+        if ($requestedBranchId && ! in_array($requestedBranchId, $allowedBranchIds, true)) {
+            abort(403, 'Anda tidak memiliki akses ke cabang yang dipilih.');
+        }
+
+        $targetBranchId = $requestedBranchId ?? TenantContext::getBranchId() ?? $user->current_branch_id;
 
         foreach (['receipt_header', 'receipt_footer', 'wa_promo_template', 'wa_report_template'] as $key) {
             if (array_key_exists($key, $validated)) {
-                PharmacySetting::setValue($tenantId, $key, trim((string) ($validated[$key] ?? '')));
+                PharmacySetting::setValue($tenantId, $key, trim((string) ($validated[$key] ?? '')), $targetBranchId);
             }
         }
 
         if (array_key_exists('sales_ppn_rate', $validated) && $validated['sales_ppn_rate'] !== null && $validated['sales_ppn_rate'] !== '') {
-            PharmacySetting::setValue($tenantId, 'sales_ppn_rate', (string) max(0, (float) $validated['sales_ppn_rate']), TenantContext::getBranchId());
+            PharmacySetting::setValue($tenantId, 'sales_ppn_rate', (string) max(0, (float) $validated['sales_ppn_rate']), $targetBranchId);
         }
 
         if (array_key_exists('hr_late_deduction_per_day', $validated) && $validated['hr_late_deduction_per_day'] !== null && $validated['hr_late_deduction_per_day'] !== '') {
-            PharmacySetting::setValue($tenantId, 'hr_late_deduction_per_day', (string) max(0, (float) $validated['hr_late_deduction_per_day']));
+            PharmacySetting::setValue($tenantId, 'hr_late_deduction_per_day', (string) max(0, (float) $validated['hr_late_deduction_per_day']), $targetBranchId);
         }
 
         if ($canPayment && array_key_exists('qris_static_payload', $validated)) {
-            PharmacySetting::setValue($tenantId, 'qris_static_payload', trim((string) ($validated['qris_static_payload'] ?? '')));
+            PharmacySetting::setValue($tenantId, 'qris_static_payload', trim((string) ($validated['qris_static_payload'] ?? '')), $targetBranchId);
         }
 
         if ($canIntegrations) {
@@ -361,9 +382,15 @@ class MasterBusinessController extends Controller
             }
         }
 
-        $redirectParams = ! empty($validated['active_tab']) ? ['tab' => $validated['active_tab']] : [];
+        $redirectParams = [];
+        if (! empty($validated['active_tab'])) {
+            $redirectParams['tab'] = $validated['active_tab'];
+        }
+        if ($requestedBranchId) {
+            $redirectParams['branch_id'] = $requestedBranchId;
+        }
 
-        return redirect()->route('settings.customization', $redirectParams)->with('success', 'Pengaturan berhasil disimpan.');
+        return redirect()->route('settings.customization', $redirectParams)->with('success', 'Pengaturan cabang berhasil disimpan.');
     }
 
     // --- MASTER SHIFT KERJA (MAKSIMAL 3 SHIFT) ---

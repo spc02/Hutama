@@ -427,11 +427,10 @@ class HrController extends Controller
             return back()->with('error', 'Belum ada data karyawan aktif. Silakan tambahkan karyawan terlebih dahulu.');
         }
 
-        $latePenaltyPerDay = max(0.0, (float) (PharmacySetting::getValue($tenantId, 'hr_late_deduction_per_day', null, '0') ?? 0));
-
         $createdCount = 0;
-        DB::transaction(function () use ($employees, $periodMonth, $tenantId, $user, $latePenaltyPerDay, &$createdCount) {
+        DB::transaction(function () use ($employees, $periodMonth, $tenantId, $user, &$createdCount) {
             foreach ($employees as $emp) {
+                $latePenaltyPerDay = max(0.0, (float) (PharmacySetting::getValue($tenantId, 'hr_late_deduction_per_day', $emp->branch_id, '0') ?? 0));
                 $presentDays = HrAttendance::where('employee_id', $emp->id)
                     ->where('attendance_date', 'like', "{$periodMonth}%")
                     ->whereIn('status', ['hadir', 'terlambat'])

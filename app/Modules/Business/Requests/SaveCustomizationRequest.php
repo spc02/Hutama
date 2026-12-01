@@ -39,6 +39,7 @@ class SaveCustomizationRequest extends FormRequest
     {
         return [
             'active_tab' => ['nullable', 'string', 'in:struk,pajak,qris,ai'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'receipt_header' => ['nullable', 'string', 'max:255'],
             'receipt_footer' => ['nullable', 'string', 'max:500'],
             'qris_static_payload' => ['nullable', 'string', 'max:1000'],

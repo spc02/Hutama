@@ -5,38 +5,65 @@
 @section('content')
 @php
     $initialTab = $tab ?? 'struk';
+    $selectedBranch = $branches->firstWhere('id', $selectedBranchId);
 @endphp
 <div class="max-w-3xl mx-auto space-y-4" x-data="{ activeTab: @js($initialTab) }">
-    <div>
-        <h1 class="text-lg font-bold text-slate-900">Pengaturan Sistem Apotek Hutama</h1>
-        <p class="text-xs text-slate-500">Pilih kategori pengaturan di bawah ini. Setiap tab memiliki formulir terpisah dan tidak menimpa pengaturan tab lainnya.</p>
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+            <h1 class="text-lg font-bold text-slate-900">Pengaturan Sistem Apotek Hutama</h1>
+            <p class="text-xs text-slate-500">Pengaturan Struk &amp; WA, Pajak &amp; Payroll, serta QRIS berlaku terpisah per masing-masing cabang.</p>
+        </div>
+
+        @if($branches->count() > 0)
+        <div x-show="activeTab !== 'ai'" class="flex items-center gap-2 text-xs bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs">
+            <span class="font-semibold text-slate-600 whitespace-nowrap">Cabang:</span>
+            <select @change="window.location.href = '{{ route('settings.customization') }}?tab=' + encodeURIComponent(activeTab) + '&branch_id=' + $event.target.value"
+                class="font-bold text-slate-900 bg-transparent focus:outline-none cursor-pointer">
+                @foreach($branches as $b)
+                    <option value="{{ $b->id }}" {{ (int) $selectedBranchId === (int) $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        @endif
+    </div>
+
+    <div x-show="activeTab !== 'ai'" class="px-3.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between">
+        <span>Sedang mengatur cabang: <strong>{{ $selectedBranch?->name ?? 'Cabang Aktif' }}</strong></span>
+        <span class="text-[11px] text-emerald-700">Perubahan hanya berlaku untuk cabang ini</span>
+    </div>
+    <div x-show="activeTab === 'ai'" x-cloak class="px-3.5 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs">
+        Pengaturan API AI berlaku untuk seluruh cabang perusahaan agar scan foto faktur PBF berjalan seragam.
     </div>
 
     <!-- Tab Bar -->
     <div class="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2 text-xs">
-        <button type="button" @click="activeTab = 'struk'"
+        <a href="{{ route('settings.customization', ['tab' => 'struk', 'branch_id' => $selectedBranchId]) }}"
+            @click.prevent="activeTab = 'struk'"
             :class="activeTab === 'struk' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
             class="px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer">
             1. Struk &amp; WA
-        </button>
-        <button type="button" @click="activeTab = 'pajak'"
+        </a>
+        <a href="{{ route('settings.customization', ['tab' => 'pajak', 'branch_id' => $selectedBranchId]) }}"
+            @click.prevent="activeTab = 'pajak'"
             :class="activeTab === 'pajak' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
             class="px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer">
             2. Pajak &amp; Payroll
-        </button>
+        </a>
         @if($canPayment)
-        <button type="button" @click="activeTab = 'qris'"
+        <a href="{{ route('settings.customization', ['tab' => 'qris', 'branch_id' => $selectedBranchId]) }}"
+            @click.prevent="activeTab = 'qris'"
             :class="activeTab === 'qris' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
             class="px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer">
             3. Pengaturan QRIS
-        </button>
+        </a>
         @endif
         @if($canIntegrations)
-        <button type="button" @click="activeTab = 'ai'"
+        <a href="{{ route('settings.customization', ['tab' => 'ai', 'branch_id' => $selectedBranchId]) }}"
+            @click.prevent="activeTab = 'ai'"
             :class="activeTab === 'ai' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
             class="px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer">
             {{ $canPayment ? '4.' : '3.' }} Pengaturan AI
-        </button>
+        </a>
         @endif
     </div>
 
@@ -45,6 +72,7 @@
         <form action="{{ route('settings.customization.save') }}" method="POST" class="space-y-4 text-xs">
             @csrf
             <input type="hidden" name="active_tab" value="struk">
+            <input type="hidden" name="branch_id" value="{{ $selectedBranchId }}">
 
             <div class="border-b border-slate-200 pb-4 space-y-3">
                 <h2 class="text-sm font-bold text-slate-800">Desain Struk Kasir Thermal</h2>
@@ -85,6 +113,7 @@
         <form action="{{ route('settings.customization.save') }}" method="POST" class="space-y-4 text-xs">
             @csrf
             <input type="hidden" name="active_tab" value="pajak">
+            <input type="hidden" name="branch_id" value="{{ $selectedBranchId }}">
 
             <div>
                 <h2 class="text-sm font-bold text-slate-800">Pengaturan Pajak POS &amp; Potongan Payroll</h2>
@@ -120,6 +149,7 @@
         <form action="{{ route('settings.customization.save') }}" method="POST" class="space-y-4 text-xs">
             @csrf
             <input type="hidden" name="active_tab" value="qris">
+            <input type="hidden" name="branch_id" value="{{ $selectedBranchId }}">
 
             <div>
                 <h2 class="text-sm font-bold text-slate-800">QRIS Dinamis Otomatis (0% MDR Injector)</h2>
