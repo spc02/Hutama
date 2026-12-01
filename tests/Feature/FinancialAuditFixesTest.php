@@ -821,4 +821,28 @@ class FinancialAuditFixesTest extends TestCase
 
         $this->assertEquals($batchValuation, $invLedgerBalance);
     }
+
+    public function test_reset_transactions_command_clears_stock_and_transactions_but_keeps_products(): void
+    {
+        $env = $this->seedEnvironment();
+
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'RST-01',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 10,
+            'current_stock' => 10,
+            'status' => 'active',
+        ]);
+
+        $this->artisan('erp:reset-transactions', ['--force' => true])->assertExitCode(0);
+
+        $this->assertEquals(0, ProductBatch::withoutGlobalScopes()->count());
+        $this->assertEquals(0, JournalEntry::withoutGlobalScopes()->count());
+        $this->assertEquals(2, Product::withoutGlobalScopes()->count());
+        $this->assertEquals(1, Supplier::withoutGlobalScopes()->count());
+    }
 }
