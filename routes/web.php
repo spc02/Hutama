@@ -155,6 +155,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/marketing/vouchers/create', [SalesController::class, 'createVoucher'])->name('marketing.vouchers.create');
         Route::post('/marketing/vouchers', [SalesController::class, 'storeVoucher'])->name('marketing.vouchers.store');
         Route::post('/marketing/vouchers/{voucher}/toggle', [SalesController::class, 'toggleVoucher'])->name('marketing.vouchers.toggle');
+        Route::post('/marketing/broadcast-wa', [SalesController::class, 'sendBroadcastWa'])->name('marketing.broadcast_wa.store');
     });
     Route::middleware('perm:sales.view')->group(function () {
         Route::get('/sales', [SalesController::class, 'index'])->name('sales.index');

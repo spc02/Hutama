@@ -177,98 +177,107 @@
     @endif
 
     @if(($section ?? 'voucher') === 'broadcast-wa')
-    <!-- Kirim Promo ke Pelanggan via WhatsApp -->
-    <div id="broadcast-wa" class="bg-white rounded-lg border border-slate-200 p-5 space-y-3 scroll-mt-4">
+    @php
+        $latestBroadcast = session('latest_broadcast_id')
+            ? $broadcastHistory->firstWhere('id', session('latest_broadcast_id'))
+            : null;
+    @endphp
+    <!-- Kirim Broadcast -->
+    <div id="broadcast-wa" class="bg-white rounded-xl border border-slate-200 p-5 space-y-4 shadow-xs scroll-mt-4">
         <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-slate-900">Kirim Promo Voucher ke Pelanggan via WhatsApp</h2>
+            <h2 class="text-sm font-bold text-slate-900">Kirim Broadcast</h2>
             <a href="{{ route('settings.customization') }}" class="text-xs text-blue-600 hover:underline">Ubah Template Default</a>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div>
-                <label class="block font-semibold text-slate-700 mb-1">Pilih Voucher yang Dipromosikan</label>
-                <select id="waPromoVoucher" onchange="buildWaPromoLinks()" class="w-full px-3 py-2 rounded border border-slate-300 bg-white">
-                    @foreach($vouchers->where('is_active', true) as $av)
-                        <option value="{{ $av->code }}"
-                            data-name="{{ $av->name }}"
-                            data-disc="{{ $av->discount_type === 'percent' ? number_format($av->discount_value, 0) . '%' : 'Rp ' . number_format($av->discount_value, 0, ',', '.') }}"
-                            data-until="{{ $av->valid_until ? $av->valid_until->format('d/m/Y') : 'Akhir Bulan' }}">
-                            {{ $av->code }} - {{ $av->name }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label class="block font-semibold text-slate-700 mb-1">Template Pesan WA</label>
-                <input type="text" id="waPromoTemplateInput" value="{{ $waTemplate }}" oninput="buildWaPromoLinks()"
-                    class="w-full px-3 py-2 rounded border border-slate-300">
-            </div>
-        </div>
 
-        <div class="border border-slate-200 rounded overflow-hidden">
-            <table class="w-full text-left text-xs">
-                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] uppercase">
+        <form method="POST" action="{{ route('marketing.broadcast_wa.store') }}" class="space-y-4 text-xs"
+            x-data="{ target: '{{ $waMemberCount > 0 ? 'members' : 'all' }}', memberCount: {{ $waMemberCount }}, allCount: {{ $waAllCount }}, msg: '' }">
+            @csrf
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                <div class="md:col-span-4 space-y-1.5">
+                    <label for="broadcastTargetGroup" class="flex items-center gap-1 font-semibold text-slate-700">
+                        <span>Kirim ke</span>
+                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-full border border-slate-300 text-[10px] text-slate-400" title="Pilih target pelanggan yang memiliki nomor WhatsApp aktif">i</span>
+                    </label>
+                    <select id="broadcastTargetGroup" name="target_group" x-model="target"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-1 focus:ring-emerald-600 focus:outline-none">
+                        <option value="members">Member saja ({{ $waMemberCount }} pelanggan ber-WA)</option>
+                        <option value="all">Semua pelanggan ber-WA ({{ $waAllCount }})</option>
+                    </select>
+                </div>
+
+                <div class="md:col-span-8 space-y-1.5">
+                    <label for="broadcastMessage" class="flex items-center gap-1 font-semibold text-slate-700">
+                        <span>Pesan</span>
+                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-full border border-slate-300 text-[10px] text-slate-400" title="Gunakan {nama} untuk menyisipkan nama pelanggan otomatis">i</span>
+                    </label>
+                    <textarea id="broadcastMessage" name="message" rows="4" required x-model="msg"
+                        placeholder="Halo {nama}! Weekend Sale di toko kami — diskon 20% semua item Sabtu-Minggu ini. Ditunggu ya!"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-1 focus:ring-emerald-600 focus:outline-none">{{ old('message') }}</textarea>
+                </div>
+            </div>
+
+            <div>
+                <button type="submit"
+                    :disabled="(target === 'members' ? memberCount : allCount) === 0 || msg.trim() === ''"
+                    :class="((target === 'members' ? memberCount : allCount) === 0 || msg.trim() === '') ? 'bg-emerald-600/50 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer'"
+                    class="px-4 py-2 rounded-lg text-white font-semibold text-xs transition">
+                    Kirim Broadcast
+                </button>
+            </div>
+        </form>
+
+        @if($latestBroadcast && !empty($latestBroadcast->recipients))
+            <div class="border-t border-slate-200 pt-3 space-y-2">
+                <div class="text-xs font-semibold text-emerald-700">Tautan WhatsApp Siap Kirim ({{ count($latestBroadcast->recipients) }} penerima):</div>
+                <div class="flex flex-wrap gap-2">
+                    @foreach($latestBroadcast->recipients as $rec)
+                        <a href="{{ $rec['wa_url'] }}" target="_blank"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold">
+                            <span>WA: {{ $rec['name'] }}</span>
+                            <span class="font-mono text-[10px] text-emerald-600">({{ $rec['phone'] }})</span>
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+    </div>
+
+    <!-- Riwayat Broadcast -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200">
+            <h2 class="text-sm font-bold text-slate-900">Riwayat Broadcast</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-[11px] uppercase">
                     <tr>
-                        <th class="px-4 py-2">Nama Pelanggan</th>
-                        <th class="px-4 py-2">Level</th>
-                        <th class="px-4 py-2">No WhatsApp</th>
-                        <th class="px-4 py-2 text-right">Kirim WA</th>
+                        <th class="py-2.5 px-4">Waktu</th>
+                        <th class="py-2.5 px-4">Target</th>
+                        <th class="py-2.5 px-4">Pesan</th>
+                        <th class="py-2.5 px-4 text-center">Terkirim</th>
+                        <th class="py-2.5 px-4 text-center">Gagal</th>
+                        <th class="py-2.5 px-4">Oleh</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse($customers as $c)
-                        <tr>
-                            <td class="px-4 py-2 font-semibold">{{ $c->name }}</td>
-                            <td class="px-4 py-2 uppercase text-[11px]">{{ $c->member_level }}</td>
-                            <td class="px-4 py-2 font-mono">{{ $c->phone ?? '-' }}</td>
-                            <td class="px-4 py-2 text-right">
-                                @if($c->phone)
-                                    <a href="#" target="_blank"
-                                        class="wa-blast-link inline-block px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px]"
-                                        data-name="{{ $c->name }}"
-                                        data-phone="{{ preg_replace('/[^0-9]/', '', $c->phone) }}">
-                                        Kirim Promo WA
-                                    </a>
-                                @else
-                                    <span class="text-slate-400">No HP kosong</span>
-                                @endif
-                            </td>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    @forelse($broadcastHistory as $bh)
+                        <tr class="hover:bg-slate-50/75">
+                            <td class="py-2.5 px-4 font-mono text-slate-500 whitespace-nowrap">{{ $bh->created_at?->format('d/m/Y H:i') }}</td>
+                            <td class="py-2.5 px-4 font-medium">{{ $bh->target_label }}</td>
+                            <td class="py-2.5 px-4 max-w-md truncate" title="{{ $bh->message }}">{{ $bh->message }}</td>
+                            <td class="py-2.5 px-4 text-center font-mono font-bold text-emerald-700">{{ $bh->sent_count }}</td>
+                            <td class="py-2.5 px-4 text-center font-mono font-bold {{ $bh->failed_count > 0 ? 'text-rose-600' : 'text-slate-400' }}">{{ $bh->failed_count }}</td>
+                            <td class="py-2.5 px-4 text-slate-600">{{ $bh->user?->name ?? '-' }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-4 py-4 text-center text-slate-400">Belum ada data pelanggan member.</td>
+                            <td colspan="6" class="py-8 text-center text-slate-400">Belum ada broadcast.</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </div>
-</div>
-<script>
-    function formatWaPhone(raw) {
-        if (!raw) return '';
-        return raw.startsWith('0') ? '62' + raw.slice(1) : raw;
-    }
-    function buildWaPromoLinks() {
-        const sel = document.getElementById('waPromoVoucher');
-        const opt = sel?.options[sel.selectedIndex];
-        const tmpl = document.getElementById('waPromoTemplateInput').value;
-        const code = opt ? opt.value : 'PROMO';
-        const name = opt ? opt.dataset.name : 'Promo Apotek';
-        const disc = opt ? opt.dataset.disc : 'Spesial';
-        const until = opt ? opt.dataset.until : '-';
-
-        document.querySelectorAll('.wa-blast-link').forEach(link => {
-            const phone = formatWaPhone(link.dataset.phone);
-            const msg = tmpl
-                .replaceAll('{nama_pelanggan}', link.dataset.name)
-                .replaceAll('{kode_voucher}', code)
-                .replaceAll('{nama_promo}', name)
-                .replaceAll('{diskon}', disc)
-                .replaceAll('{berlaku_sampai}', until);
-            link.href = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
-        });
-    }
-    document.addEventListener('DOMContentLoaded', buildWaPromoLinks);
-</script>
     @endif
+</div>
 @endsection

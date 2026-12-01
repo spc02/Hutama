@@ -21,6 +21,7 @@ use App\Modules\Sales\Models\MissedSale;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleReturn;
 use App\Modules\Sales\Models\Voucher;
+use App\Modules\Sales\Models\WaBroadcast;
 use App\Modules\Sales\Requests\CheckoutRequest;
 use App\Modules\Sales\Requests\CloseShiftRequest;
 use App\Modules\Sales\Requests\HoldCartRequest;
@@ -760,7 +761,110 @@ class SalesController extends Controller
                 ->values();
         }
 
-        return view('modules.sales.vouchers', compact('section', 'vouchers', 'customers', 'waTemplate', 'expiryPromoRecommendations'));
+        $waMemberCount = 0;
+        $waAllCount = 0;
+        $broadcastHistory = collect();
+
+        if ($section === 'broadcast-wa') {
+            $baseWaQuery = Customer::where('is_active', true)
+                ->whereNotNull('phone')
+                ->where('phone', '!=', '');
+
+            $waAllCount = (clone $baseWaQuery)->count();
+            $waMemberCount = (clone $baseWaQuery)
+                ->whereNotIn('member_level', ['reguler', 'umum', ''])
+                ->count();
+            $broadcastHistory = WaBroadcast::with('user:id,name')->latest()->limit(20)->get();
+        }
+
+        return view('modules.sales.vouchers', compact(
+            'section',
+            'vouchers',
+            'customers',
+            'waTemplate',
+            'expiryPromoRecommendations',
+            'waMemberCount',
+            'waAllCount',
+            'broadcastHistory'
+        ));
+    }
+
+    public function sendBroadcastWa(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target_group' => ['required', 'in:members,all'],
+            'message' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $user = auth()->user();
+        $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
+        $branchId = TenantContext::getBranchId() ?? $user->current_branch_id;
+
+        $query = Customer::where('is_active', true)
+            ->whereNotNull('phone')
+            ->where('phone', '!=', '');
+
+        if ($validated['target_group'] === 'members') {
+            $query->whereNotIn('member_level', ['reguler', 'umum', '']);
+        }
+
+        $customers = $query->orderBy('name')->get(['id', 'name', 'phone', 'member_level']);
+
+        if ($customers->isEmpty()) {
+            return redirect()
+                ->route('marketing.vouchers', ['section' => 'broadcast-wa'])
+                ->with('error', 'Tidak ada pelanggan ber-WhatsApp pada target yang dipilih.');
+        }
+
+        $recipients = [];
+        $sentCount = 0;
+        $failedCount = 0;
+
+        foreach ($customers as $c) {
+            $digits = preg_replace('/[^0-9]/', '', (string) $c->phone);
+            if (strlen($digits) < 9) {
+                $failedCount++;
+
+                continue;
+            }
+            if (str_starts_with($digits, '0')) {
+                $digits = '62'.substr($digits, 1);
+            }
+
+            $personalized = str_replace(
+                ['{nama}', '{nama_pelanggan}'],
+                [$c->name, $c->name],
+                $validated['message']
+            );
+
+            $recipients[] = [
+                'name' => $c->name,
+                'phone' => $digits,
+                'wa_url' => 'https://wa.me/'.$digits.'?text='.rawurlencode($personalized),
+            ];
+            $sentCount++;
+        }
+
+        $targetLabel = $validated['target_group'] === 'members'
+            ? "Member saja ({$sentCount} pelanggan ber-WA)"
+            : "Semua pelanggan ber-WA ({$sentCount})";
+
+        $broadcast = WaBroadcast::create([
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'user_id' => $user->id,
+            'target_group' => $validated['target_group'],
+            'target_label' => $targetLabel,
+            'message' => $validated['message'],
+            'sent_count' => $sentCount,
+            'failed_count' => $failedCount,
+            'recipients' => $recipients,
+        ]);
+
+        return redirect()
+            ->route('marketing.vouchers', ['section' => 'broadcast-wa'])
+            ->with('success', "Broadcast WA disiapkan untuk {$sentCount} pelanggan.")
+            ->with('latest_broadcast_id', $broadcast->id);
     }
 
     public function createVoucher(Request $request): View

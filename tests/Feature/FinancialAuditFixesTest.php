@@ -9,6 +9,7 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\Customer;
 use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\HR\Models\Employee;
@@ -910,5 +911,51 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertEquals(60000, $capBalance);
         $this->assertDatabaseHas('product_batches', ['batch_number' => 'AWAL-A1', 'current_stock' => 10]);
         $this->assertDatabaseHas('product_batches', ['batch_number' => 'AWAL-B1', 'current_stock' => 5]);
+    }
+
+    public function test_wa_broadcast_page_and_send_history(): void
+    {
+        $env = $this->seedEnvironment();
+
+        Customer::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'CST-M1',
+            'name' => 'Siti Member',
+            'phone' => '081234567890',
+            'member_level' => 'gold',
+            'is_active' => true,
+        ]);
+
+        Customer::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'CST-R1',
+            'name' => 'Budi Reguler',
+            'phone' => '081298765432',
+            'member_level' => 'reguler',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('marketing.vouchers', ['section' => 'broadcast-wa']))
+            ->assertOk()
+            ->assertSee('Member saja (1 pelanggan ber-WA)')
+            ->assertSee('Semua pelanggan ber-WA (2)');
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('marketing.broadcast_wa.store'), [
+                'target_group' => 'all',
+                'message' => 'Halo {nama}! Promo akhir pekan.',
+            ])
+            ->assertRedirect(route('marketing.vouchers', ['section' => 'broadcast-wa']))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('wa_broadcasts', [
+            'tenant_id' => $env['tenant']->id,
+            'target_group' => 'all',
+            'sent_count' => 2,
+            'failed_count' => 0,
+        ]);
     }
 }
