@@ -1386,4 +1386,128 @@ class FinancialAuditFixesTest extends TestCase
             ->assertSee($env['productB']->name)
             ->assertDontSee($env['productA']->name);
     }
+
+    public function test_stock_opname_supports_ed_correction_fefo_filter_and_add_different_ed_batch(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $expiredDate = now()->subDays(10)->toDateString();
+        $nearDate = now()->addDays(30)->toDateString();
+        $newFoundDate = now()->addYears(2)->toDateString();
+
+        $batchNear = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'ED-NEAR',
+            'expired_date' => $nearDate,
+            'buy_price' => 3000,
+            'initial_stock' => 8,
+            'current_stock' => 8,
+            'status' => 'active',
+        ]);
+
+        $batchExpired = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'ED-EXP',
+            'expired_date' => $expiredDate,
+            'buy_price' => 3000,
+            'initial_stock' => 4,
+            'current_stock' => 4,
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.store'), [
+                'opname_date' => now()->toDateString(),
+                'notes' => 'Uji ED Opname',
+            ]);
+
+        $opname = StockOpname::withoutGlobalScopes()->where('notes', 'Uji ED Opname')->firstOrFail();
+
+        // 1. FEFO order: expired batch appears before near-expired batch
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('inventory.opname.show', $opname))
+            ->assertOk()
+            ->assertSeeInOrder(['ED-EXP', 'ED-NEAR']);
+
+        // 2. ED status filters isolate expired vs near_expired
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('inventory.opname.show', ['opname' => $opname, 'ed_status' => 'expired']))
+            ->assertOk()
+            ->assertSee('ED-EXP')
+            ->assertDontSee('ED-NEAR');
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('inventory.opname.show', ['opname' => $opname, 'ed_status' => 'near_expired']))
+            ->assertOk()
+            ->assertSee('ED-NEAR')
+            ->assertDontSee('ED-EXP');
+
+        // 3. Add a newly found batch with different ED during opname
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.add_batch', $opname), [
+                'product_id' => $env['productA']->id,
+                'batch_number' => 'ED-BARU',
+                'expired_date' => $newFoundDate,
+                'physical_stock' => 7,
+            ])
+            ->assertSessionHas('success');
+
+        $foundBatch = ProductBatch::withoutGlobalScopes()
+            ->where('branch_id', $env['branch']->id)
+            ->where('batch_number', 'ED-BARU')
+            ->firstOrFail();
+        $this->assertEquals(0.0, (float) $foundBatch->current_stock);
+
+        // 4. Correct ED & batch number on existing item and approve session
+        $nearOpnameItem = $opname->items()->where('product_batch_id', $batchNear->id)->firstOrFail();
+        $foundOpnameItem = $opname->items()->where('product_batch_id', $foundBatch->id)->firstOrFail();
+        $expOpnameItem = $opname->items()->where('product_batch_id', $batchExpired->id)->firstOrFail();
+
+        $correctedDate = now()->addMonths(8)->toDateString();
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.reconcile', $opname), [
+                'action' => 'approve',
+                'items' => [
+                    [
+                        'id' => $nearOpnameItem->id,
+                        'physical_stock' => 8,
+                        'batch_number' => 'ED-NEAR-REV',
+                        'expired_date' => $correctedDate,
+                    ],
+                    [
+                        'id' => $expOpnameItem->id,
+                        'physical_stock' => 4,
+                        'batch_number' => 'ED-EXP',
+                        'expired_date' => $expiredDate,
+                    ],
+                    [
+                        'id' => $foundOpnameItem->id,
+                        'physical_stock' => 7,
+                        'batch_number' => 'ED-BARU',
+                        'expired_date' => $newFoundDate,
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('inventory.opname'));
+
+        $batchNear->refresh();
+        $foundBatch->refresh();
+        $nearOpnameItem->refresh();
+
+        $this->assertEquals('ED-NEAR-REV', $batchNear->batch_number);
+        $this->assertEquals($correctedDate, $batchNear->expired_date->toDateString());
+        $this->assertStringContainsString('Koreksi ED', (string) $nearOpnameItem->reason);
+        $this->assertEquals(7.0, (float) $foundBatch->current_stock);
+    }
 }

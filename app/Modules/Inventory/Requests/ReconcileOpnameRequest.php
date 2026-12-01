@@ -27,6 +27,8 @@ class ReconcileOpnameRequest extends FormRequest
                 Rule::exists('stock_opname_items', 'id')->where('stock_opname_id', $opnameId),
             ],
             'items.*.physical_stock' => ['required', 'numeric', 'min:0'],
+            'items.*.batch_number' => ['nullable', 'string', 'max:100'],
+            'items.*.expired_date' => ['nullable', 'date'],
             'items.*.reason' => ['nullable', 'string', 'max:255'],
         ];
     }

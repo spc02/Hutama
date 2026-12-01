@@ -23,6 +23,7 @@ use App\Modules\Inventory\Requests\StoreTransferRequest;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Inventory\Services\TransferService;
 use App\Modules\Product\Models\Product;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -219,28 +220,47 @@ class InventoryController extends Controller
         if ($selectedRack === '') {
             $selectedRack = 'all';
         }
+        $edStatus = trim((string) $request->query('ed_status', 'all'));
+        if (! in_array($edStatus, ['all', 'expired', 'near_expired'], true)) {
+            $edStatus = 'all';
+        }
         $onlyDiff = $request->boolean('only_diff');
 
-        // Hitung daftar rak dalam sesi opname ini untuk tab / filter per rak
-        $rackRows = StockOpnameItem::query()
+        // Hitung daftar rak & status Exp Date dalam sesi opname ini
+        $todayStr = now()->toDateString();
+        $nearLimitStr = now()->addDays(90)->toDateString();
+
+        $metaRows = StockOpnameItem::query()
             ->where('stock_opname_items.stock_opname_id', $opname->id)
             ->leftJoin('products', 'stock_opname_items.product_id', '=', 'products.id')
-            ->get(['products.rack_location']);
+            ->leftJoin('product_batches', 'stock_opname_items.product_batch_id', '=', 'product_batches.id')
+            ->get(['products.rack_location', 'product_batches.expired_date']);
 
         $rackCounts = [];
         $noRackCount = 0;
-        foreach ($rackRows as $rackRow) {
-            $rackName = trim((string) ($rackRow->rack_location ?? ''));
+        $expiredItemsCount = 0;
+        $nearExpiredItemsCount = 0;
+        foreach ($metaRows as $metaRow) {
+            $rackName = trim((string) ($metaRow->rack_location ?? ''));
             if ($rackName === '') {
                 $noRackCount++;
             } else {
                 $rackCounts[$rackName] = ($rackCounts[$rackName] ?? 0) + 1;
+            }
+            $edVal = $metaRow->expired_date ? substr((string) $metaRow->expired_date, 0, 10) : null;
+            if ($edVal !== null) {
+                if ($edVal < $todayStr) {
+                    $expiredItemsCount++;
+                } elseif ($edVal <= $nearLimitStr) {
+                    $nearExpiredItemsCount++;
+                }
             }
         }
         uksort($rackCounts, 'strnatcasecmp');
 
         $itemsQuery = $opname->items()
             ->leftJoin('products', 'stock_opname_items.product_id', '=', 'products.id')
+            ->leftJoin('product_batches', 'stock_opname_items.product_batch_id', '=', 'product_batches.id')
             ->select('stock_opname_items.*')
             ->with(['product.baseUnit', 'batch']);
 
@@ -253,15 +273,20 @@ class InventoryController extends Controller
             $itemsQuery->where('products.rack_location', $selectedRack);
         }
 
+        if ($edStatus === 'expired') {
+            $itemsQuery->whereDate('product_batches.expired_date', '<', $todayStr);
+        } elseif ($edStatus === 'near_expired') {
+            $itemsQuery->whereDate('product_batches.expired_date', '>=', $todayStr)
+                ->whereDate('product_batches.expired_date', '<=', $nearLimitStr);
+        }
+
         if ($search !== '') {
             $itemsQuery->where(function ($query) use ($search): void {
                 $query->where('products.name', 'like', "%{$search}%")
                     ->orWhere('products.code', 'like', "%{$search}%")
                     ->orWhere('products.barcode', 'like', "%{$search}%")
                     ->orWhere('products.rack_location', 'like', "%{$search}%")
-                    ->orWhereHas('batch', function ($batchQuery) use ($search): void {
-                        $batchQuery->where('batch_number', 'like', "%{$search}%");
-                    });
+                    ->orWhere('product_batches.batch_number', 'like', "%{$search}%");
             });
         }
 
@@ -273,23 +298,32 @@ class InventoryController extends Controller
             ->orderByRaw("CASE WHEN products.rack_location IS NULL OR TRIM(products.rack_location) = '' THEN 1 ELSE 0 END ASC")
             ->orderBy('products.rack_location', 'asc')
             ->orderBy('products.name', 'asc')
+            ->orderByRaw('CASE WHEN product_batches.expired_date IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('product_batches.expired_date', 'asc')
             ->orderBy('stock_opname_items.id', 'asc')
             ->paginate(50)
             ->withQueryString();
 
         $totalItemsCount = $opname->items()->count();
         $changedItemsCount = $opname->items()->where('difference', '!=', 0)->count();
+        $productOptions = $opname->status === 'draft'
+            ? Product::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'rack_location', 'buy_price'])
+            : collect();
 
         return view('modules.inventory.opname_show', compact(
             'opname',
             'items',
             'search',
             'selectedRack',
+            'edStatus',
             'rackCounts',
             'noRackCount',
+            'expiredItemsCount',
+            'nearExpiredItemsCount',
             'onlyDiff',
             'totalItemsCount',
-            'changedItemsCount'
+            'changedItemsCount',
+            'productOptions'
         ));
     }
 
@@ -313,9 +347,41 @@ class InventoryController extends Controller
                 $physical = (float) $inputItem['physical_stock'];
                 $diff = $physical - $item->system_stock;
                 $customReason = trim((string) ($inputItem['reason'] ?? ''));
-                $reason = $customReason !== ''
-                    ? $customReason
-                    : ($diff != 0 ? 'Penyesuaian hasil opname fisik' : 'Sesuai fisik');
+
+                $edNote = '';
+                if ($item->product_batch_id) {
+                    $batch = ProductBatch::where('branch_id', $opname->branch_id)
+                        ->lockForUpdate()
+                        ->find($item->product_batch_id);
+                    if ($batch) {
+                        $batchUpdates = [];
+                        $newBatchNumber = trim((string) ($inputItem['batch_number'] ?? ''));
+                        if ($newBatchNumber !== '' && $newBatchNumber !== $batch->batch_number) {
+                            $batchUpdates['batch_number'] = $newBatchNumber;
+                        }
+                        $newExpiredDate = trim((string) ($inputItem['expired_date'] ?? ''));
+                        $oldExpiredDate = $batch->expired_date?->toDateString();
+                        if ($newExpiredDate !== '' && $newExpiredDate !== $oldExpiredDate) {
+                            $batchUpdates['expired_date'] = $newExpiredDate;
+                            $oldEdLabel = $oldExpiredDate ? Carbon::parse($oldExpiredDate)->format('d/m/Y') : '-';
+                            $newEdLabel = Carbon::parse($newExpiredDate)->format('d/m/Y');
+                            $edNote = "Koreksi ED ({$oldEdLabel} -> {$newEdLabel})";
+                        }
+                        if ($batchUpdates !== []) {
+                            $batch->update($batchUpdates);
+                        }
+                    }
+                }
+
+                if ($customReason !== '') {
+                    $reason = $customReason;
+                } elseif ($edNote !== '' && $diff != 0) {
+                    $reason = "Penyesuaian stok & {$edNote}";
+                } elseif ($edNote !== '') {
+                    $reason = $edNote;
+                } else {
+                    $reason = $diff != 0 ? 'Penyesuaian hasil opname fisik' : 'Sesuai fisik';
+                }
 
                 $item->update([
                     'physical_stock' => $physical,
@@ -367,10 +433,85 @@ class InventoryController extends Controller
         });
 
         if ($action === 'save_draft') {
-            return back()->with('success', 'Draft halaman ini berhasil disimpan.');
+            return back()->with('success', 'Draft halaman ini (beserta koreksi Exp Date) berhasil disimpan.');
         }
 
         return redirect()->route('inventory.opname')->with('success', "Sesi Stock Opname {$opname->opname_number} berhasil direkonsiliasi dan disetujui.");
+    }
+
+    public function addOpnameBatch(Request $request, StockOpname $opname): RedirectResponse
+    {
+        $branchId = TenantContext::getBranchId();
+        abort_if((int) $opname->branch_id !== (int) $branchId, 403, 'Sesi Stock Opname bukan milik cabang aktif.');
+
+        if ($opname->status === 'approved') {
+            return redirect()->route('inventory.opname.show', $opname)
+                ->with('error', "Sesi Stock Opname {$opname->opname_number} sudah disetujui dan tidak dapat ditambah batch.");
+        }
+
+        $validated = $request->validate([
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'batch_number' => ['nullable', 'string', 'max:100'],
+            'expired_date' => ['required', 'date'],
+            'physical_stock' => ['required', 'numeric', 'min:0'],
+            'buy_price' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $product = Product::findOrFail($validated['product_id']);
+        $batchNumber = trim((string) ($validated['batch_number'] ?? ''));
+        if ($batchNumber === '') {
+            $batchNumber = 'OPN-'.date('Ymd').'-'.strtoupper(substr(uniqid(), -4));
+        }
+
+        $duplicateInSession = $opname->items()
+            ->where('product_id', $product->id)
+            ->whereHas('batch', function ($bq) use ($batchNumber, $validated): void {
+                $bq->where('batch_number', $batchNumber)
+                    ->whereDate('expired_date', $validated['expired_date']);
+            })
+            ->exists();
+
+        if ($duplicateInSession) {
+            return back()->withInput()->with('error', "Batch {$batchNumber} dengan Exp Date tersebut sudah ada di sesi opname ini.");
+        }
+
+        DB::transaction(function () use ($opname, $product, $batchNumber, $validated): void {
+            $batch = ProductBatch::where('tenant_id', $opname->tenant_id)
+                ->where('branch_id', $opname->branch_id)
+                ->where('product_id', $product->id)
+                ->where('batch_number', $batchNumber)
+                ->whereDate('expired_date', $validated['expired_date'])
+                ->first();
+
+            if (! $batch) {
+                $batch = ProductBatch::create([
+                    'tenant_id' => $opname->tenant_id,
+                    'branch_id' => $opname->branch_id,
+                    'product_id' => $product->id,
+                    'batch_number' => $batchNumber,
+                    'expired_date' => $validated['expired_date'],
+                    'buy_price' => (float) ($validated['buy_price'] ?? $product->buy_price ?? 0),
+                    'initial_stock' => 0,
+                    'current_stock' => 0,
+                    'status' => 'active',
+                ]);
+            }
+
+            $physical = (float) $validated['physical_stock'];
+            $systemStock = (float) $batch->current_stock;
+
+            StockOpnameItem::create([
+                'stock_opname_id' => $opname->id,
+                'product_id' => $product->id,
+                'product_batch_id' => $batch->id,
+                'system_stock' => $systemStock,
+                'physical_stock' => $physical,
+                'difference' => $physical - $systemStock,
+                'reason' => 'Temuan batch / Exp Date berbeda saat opname',
+            ]);
+        });
+
+        return back()->with('success', "Batch ED baru untuk {$product->name} ({$batchNumber}) berhasil ditambahkan ke sesi opname.");
     }
 
     public function adjustments(): View
