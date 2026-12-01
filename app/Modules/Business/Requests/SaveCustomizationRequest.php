@@ -38,6 +38,7 @@ class SaveCustomizationRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'active_tab' => ['nullable', 'string', 'in:struk,pajak,qris,ai'],
             'receipt_header' => ['nullable', 'string', 'max:255'],
             'receipt_footer' => ['nullable', 'string', 'max:500'],
             'qris_static_payload' => ['nullable', 'string', 'max:1000'],

@@ -267,13 +267,25 @@ class MasterBusinessController extends Controller
             ->with('success', "Target penjualan bulan {$yearMonth} berhasil disimpan.");
     }
 
-    // --- KUSTOMISASI LANJUTAN (STRUK, QRIS STATIS, TEMPLATE WA) ---
-    public function customization(): View
+    // --- KUSTOMISASI LANJUTAN (STRUK & WA, PAJAK & PAYROLL, QRIS, AI) ---
+    public function customization(Request $request): View
     {
         $user = auth()->user();
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $canPayment = AccessControlService::can($user, 'settings.payment');
         $canIntegrations = AccessControlService::can($user, 'settings.integrations');
+
+        $allowedTabs = ['struk', 'pajak'];
+        if ($canPayment) {
+            $allowedTabs[] = 'qris';
+        }
+        if ($canIntegrations) {
+            $allowedTabs[] = 'ai';
+        }
+        $tab = (string) $request->query('tab', 'struk');
+        if (! in_array($tab, $allowedTabs, true)) {
+            $tab = 'struk';
+        }
 
         $settings = [
             'receipt_header' => PharmacySetting::getValue($tenantId, 'receipt_header', null, 'Melayani Dengan Hati & Profesional'),
@@ -303,7 +315,7 @@ class MasterBusinessController extends Controller
             $settings['ai_provider_order'] = PharmacySetting::getValue($tenantId, 'ai_provider_order', null, 'groq,gemini,openai');
         }
 
-        return view('modules.business.customization', compact('settings', 'canPayment', 'canIntegrations'));
+        return view('modules.business.customization', compact('settings', 'canPayment', 'canIntegrations', 'tab'));
     }
 
     public function saveCustomization(SaveCustomizationRequest $request): RedirectResponse
@@ -316,7 +328,9 @@ class MasterBusinessController extends Controller
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
 
         foreach (['receipt_header', 'receipt_footer', 'wa_promo_template', 'wa_report_template'] as $key) {
-            PharmacySetting::setValue($tenantId, $key, trim((string) ($validated[$key] ?? '')));
+            if (array_key_exists($key, $validated)) {
+                PharmacySetting::setValue($tenantId, $key, trim((string) ($validated[$key] ?? '')));
+            }
         }
 
         if (array_key_exists('sales_ppn_rate', $validated) && $validated['sales_ppn_rate'] !== null && $validated['sales_ppn_rate'] !== '') {
@@ -347,7 +361,9 @@ class MasterBusinessController extends Controller
             }
         }
 
-        return redirect()->route('settings.customization')->with('success', 'Pengaturan kustomisasi berhasil disimpan.');
+        $redirectParams = ! empty($validated['active_tab']) ? ['tab' => $validated['active_tab']] : [];
+
+        return redirect()->route('settings.customization', $redirectParams)->with('success', 'Pengaturan berhasil disimpan.');
     }
 
     // --- MASTER SHIFT KERJA (MAKSIMAL 3 SHIFT) ---

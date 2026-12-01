@@ -194,10 +194,10 @@
             stock: {{ request()->routeIs('inventory.*') ? 'true' : 'false' }},
             purchasing: {{ request()->routeIs('purchasing.*') ? 'true' : 'false' }},
             accounting: {{ request()->routeIs('accounting.*') ? 'true' : 'false' }},
-            master: {{ request()->routeIs('suppliers.*', 'customers.*', 'doctors.*', 'pharmacists.*', 'branches.*', 'users.*', 'work_shifts.*') ? 'true' : 'false' }},
+            master: {{ request()->routeIs('suppliers.*', 'customers.*', 'doctors.*', 'pharmacists.*', 'branches.*', 'work_shifts.*') ? 'true' : 'false' }},
             hr: {{ request()->routeIs('hr.*') ? 'true' : 'false' }},
             reports: {{ request()->routeIs('reports.*', 'audit.*') ? 'true' : 'false' }},
-            settings: {{ request()->routeIs('settings.*') ? 'true' : 'false' }}
+            settings: {{ request()->routeIs('settings.*', 'users.*') ? 'true' : 'false' }}
         },
         toggleSubmenu(menu) {
             const nextState = !this.openSubmenu[menu];
@@ -250,16 +250,18 @@
             { title: 'Laporan Laba Rugi & Neraca', url: '{{ route('reports.financial') }}', group: 'Laporan', hotkey: '' },
             { title: 'Penilaian KPI (Khusus Owner)', url: '{{ route('reports.kpi') }}', group: 'Laporan', hotkey: '' },
             { title: 'Target Bulanan & Lomba Cabang', url: '{{ route('targets.index') }}', group: 'Master Data', hotkey: '' },
-            { title: 'Kustomisasi Struk, QRIS & WA', url: '{{ route('settings.customization') }}', group: 'Master Data', hotkey: '' },
-            { title: 'Setting API AI (Groq, Gemini, OpenAI)', url: '{{ route('settings.customization') }}#ai-pool', group: 'Sistem', hotkey: '' },
-            { title: 'Pusat Hak Akses & Kunci Modal', url: '{{ route('settings.access_control') }}', group: 'Sistem', hotkey: '' },
+            { title: 'Pengaturan Struk & WA', url: '{{ route('settings.customization', ['tab' => 'struk']) }}', group: 'Pengaturan', hotkey: '' },
+            { title: 'Pengaturan Pajak & Payroll', url: '{{ route('settings.customization', ['tab' => 'pajak']) }}', group: 'Pengaturan', hotkey: '' },
+            { title: 'Pengaturan QRIS Dinamis', url: '{{ route('settings.customization', ['tab' => 'qris']) }}', group: 'Pengaturan', hotkey: '' },
+            { title: 'Pengaturan AI (Groq, Gemini, OpenAI)', url: '{{ route('settings.customization', ['tab' => 'ai']) }}', group: 'Pengaturan', hotkey: '' },
+            { title: 'Hak Akses & Kunci Modal', url: '{{ route('settings.access_control') }}', group: 'Pengaturan', hotkey: '' },
             { title: 'Data Supplier (PBF)', url: '{{ route('suppliers.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Pelanggan & Pasien', url: '{{ route('customers.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Dokter & Tenaga Medis', url: '{{ route('doctors.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Apoteker (SIPA)', url: '{{ route('pharmacists.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Master Shift (Maks. 3 Shift)', url: '{{ route('work_shifts.index') }}', group: 'Master Data', hotkey: '' },
             { title: 'Outlet Cabang Apotek', url: '{{ route('branches.index') }}', group: 'Master Data', hotkey: '' },
-            { title: 'Pengguna & Hak Akses', url: '{{ route('users.index') }}', group: 'Master Data', hotkey: '' },
+            { title: 'Pengguna & Role', url: '{{ route('users.index') }}', group: 'Pengaturan', hotkey: '' },
             { title: 'Absensi Karyawan', url: '{{ route('hr.attendances') }}', group: 'HR', hotkey: '' },
             { title: 'Cuti & Izin Karyawan', url: '{{ route('hr.leaves') }}', group: 'HR', hotkey: '' },
             { title: 'Penggajian Karyawan (Payroll)', url: '{{ route('hr.payroll') }}', group: 'HR', hotkey: '' },
@@ -594,7 +596,7 @@
                     @endif
 
                     <!-- 5. Dropdown Accordion: Master Bisnis -->
-                    @if($aclSvc::can($aclCurUser, 'master.contacts') || $aclSvc::can($aclCurUser, 'master.shifts') || $aclSvc::can($aclCurUser, 'master.branches') || $aclSvc::can($aclCurUser, 'users.manage'))
+                    @if($aclSvc::can($aclCurUser, 'master.contacts') || $aclSvc::can($aclCurUser, 'master.shifts') || $aclSvc::can($aclCurUser, 'master.branches'))
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('master')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -635,11 +637,6 @@
                             </a>
                             <a href="{{ route('targets.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('targets.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Target Bulanan Cabang
-                            </a>
-                            @endif
-                            @if($aclSvc::can($aclCurUser, 'users.manage') && $aclMenuPref === 'full')
-                            <a href="{{ route('users.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('users.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Pengguna & Role
                             </a>
                             @endif
                         </div>
@@ -721,8 +718,8 @@
                     </div>
                     @endif
 
-                    <!-- 7. Dropdown Accordion: Pengaturan (Setting AI & Setting Struk) -->
-                    @if($aclSvc::can($aclCurUser, 'settings.customization') || $aclSvc::can($aclCurUser, 'settings.access_control'))
+                    <!-- 7. Dropdown Accordion: Pengaturan (Toko, Pengguna, Hak Akses) -->
+                    @if($aclSvc::can($aclCurUser, 'settings.customization') || $aclSvc::can($aclCurUser, 'settings.access_control') || ($aclSvc::can($aclCurUser, 'users.manage') && $aclMenuPref === 'full'))
                     <div class="space-y-0.5 pb-4">
                         <button type="button" @click="toggleSubmenu('settings')"
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -735,14 +732,27 @@
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.settings ? 'rotate-180 text-indigo-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.settings" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
-                            @if($aclSvc::can($aclCurUser, 'settings.integrations'))
-                            <a href="{{ route('settings.customization') }}#ai-pool" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Setting API AI
+                            @if($aclSvc::can($aclCurUser, 'settings.customization'))
+                            <a href="{{ route('settings.customization', ['tab' => 'struk']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab', 'struk') === 'struk' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengaturan Struk &amp; WA
+                            </a>
+                            <a href="{{ route('settings.customization', ['tab' => 'pajak']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab') === 'pajak' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengaturan Pajak &amp; Payroll
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'settings.customization'))
-                            <a href="{{ route('settings.customization') }}#struk" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') ? 'text-slate-300 hover:text-white hover:bg-slate-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Setting Struk &amp; WA
+                            @if($aclSvc::can($aclCurUser, 'settings.payment'))
+                            <a href="{{ route('settings.customization', ['tab' => 'qris']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab') === 'qris' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengaturan QRIS
+                            </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'settings.integrations'))
+                            <a href="{{ route('settings.customization', ['tab' => 'ai']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab') === 'ai' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengaturan AI
+                            </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'users.manage') && $aclMenuPref === 'full')
+                            <a href="{{ route('users.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('users.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pengguna &amp; Role
                             </a>
                             @endif
                             @if($aclSvc::can($aclCurUser, 'settings.access_control'))

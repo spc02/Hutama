@@ -973,4 +973,42 @@ class FinancialAuditFixesTest extends TestCase
                 ->assertSee('Arti Kode Akun Bagan Akun (COA)');
         }
     }
+
+    public function test_separated_settings_tabs_preserve_other_tab_values(): void
+    {
+        $env = $this->seedEnvironment();
+
+        foreach (['struk', 'pajak', 'qris', 'ai'] as $tab) {
+            $this->actingAs($env['owner'])
+                ->withSession(['active_branch_id' => $env['branch']->id])
+                ->get(route('settings.customization', ['tab' => $tab]))
+                ->assertOk();
+        }
+
+        // Save struk tab
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('settings.customization.save'), [
+                'active_tab' => 'struk',
+                'receipt_header' => 'Header Apotek Hutama',
+                'receipt_footer' => 'Terima kasih',
+                'wa_promo_template' => 'Halo {nama}',
+                'wa_report_template' => 'Laporan {tanggal}',
+            ])
+            ->assertRedirect(route('settings.customization', ['tab' => 'struk']));
+
+        // Save pajak tab -> must NOT overwrite receipt_header
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('settings.customization.save'), [
+                'active_tab' => 'pajak',
+                'sales_ppn_rate' => 11,
+                'hr_late_deduction_per_day' => 15000,
+            ])
+            ->assertRedirect(route('settings.customization', ['tab' => 'pajak']));
+
+        $this->assertEquals('Header Apotek Hutama', PharmacySetting::getValue($env['tenant']->id, 'receipt_header'));
+        $this->assertEquals('11', PharmacySetting::getValue($env['tenant']->id, 'sales_ppn_rate', $env['branch']->id));
+        $this->assertEquals('15000', PharmacySetting::getValue($env['tenant']->id, 'hr_late_deduction_per_day'));
+    }
 }
