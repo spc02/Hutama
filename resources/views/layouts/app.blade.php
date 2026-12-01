@@ -839,13 +839,6 @@
                         <span class="text-[11px]" x-text="sidebarCollapsed ? 'Buka Menu' : 'Sembunyikan Menu'"></span>
                     </button>
 
-                    <!-- Breadcrumbs -->
-                    <div class="hidden sm:flex items-center space-x-2 text-xs text-slate-500 font-medium">
-                        <span class="text-slate-400">ERP Apotek</span>
-                        <span class="text-slate-300">/</span>
-                        <span class="text-slate-800 font-semibold">@yield('title', 'Halaman')</span>
-                    </div>
-
                     <!-- Quick Command Search Trigger -->
                     <button type="button" @click="commandPalette = true; $nextTick(() => $refs.searchInput.focus())"
                         class="hidden lg:flex items-center px-3 py-1.5 rounded-md bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-400 hover:text-slate-600 text-xs transition-colors w-56 justify-between ml-2">
