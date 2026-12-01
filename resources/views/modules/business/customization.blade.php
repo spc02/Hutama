@@ -4,41 +4,44 @@
 
 @section('content')
 @php
-    $activeTab = $tab ?? 'struk';
+    $initialTab = $tab ?? 'struk';
 @endphp
-<div class="max-w-3xl mx-auto space-y-4">
+<div class="max-w-3xl mx-auto space-y-4" x-data="{ activeTab: @js($initialTab) }">
     <div>
         <h1 class="text-lg font-bold text-slate-900">Pengaturan Sistem Apotek Hutama</h1>
-        <p class="text-xs text-slate-500">Pilih kategori pengaturan di bawah ini. Setiap tab disimpan secara terpisah tanpa menimpa pengaturan tab lain.</p>
+        <p class="text-xs text-slate-500">Pilih kategori pengaturan di bawah ini. Setiap tab memiliki formulir terpisah dan tidak menimpa pengaturan tab lainnya.</p>
     </div>
 
     <!-- Tab Bar -->
     <div class="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2 text-xs">
-        <a href="{{ route('settings.customization', ['tab' => 'struk']) }}"
-            class="px-3.5 py-1.5 rounded-lg font-semibold transition {{ $activeTab === 'struk' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' }}">
+        <button type="button" @click="activeTab = 'struk'"
+            :class="activeTab === 'struk' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
+            class="px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer">
             1. Struk &amp; WA
-        </a>
-        <a href="{{ route('settings.customization', ['tab' => 'pajak']) }}"
-            class="px-3.5 py-1.5 rounded-lg font-semibold transition {{ $activeTab === 'pajak' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' }}">
+        </button>
+        <button type="button" @click="activeTab = 'pajak'"
+            :class="activeTab === 'pajak' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
+            class="px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer">
             2. Pajak &amp; Payroll
-        </a>
+        </button>
         @if($canPayment)
-        <a href="{{ route('settings.customization', ['tab' => 'qris']) }}"
-            class="px-3.5 py-1.5 rounded-lg font-semibold transition {{ $activeTab === 'qris' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' }}">
+        <button type="button" @click="activeTab = 'qris'"
+            :class="activeTab === 'qris' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
+            class="px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer">
             3. Pengaturan QRIS
-        </a>
+        </button>
         @endif
         @if($canIntegrations)
-        <a href="{{ route('settings.customization', ['tab' => 'ai']) }}"
-            class="px-3.5 py-1.5 rounded-lg font-semibold transition {{ $activeTab === 'ai' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50' }}">
+        <button type="button" @click="activeTab = 'ai'"
+            :class="activeTab === 'ai' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'"
+            class="px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer">
             {{ $canPayment ? '4.' : '3.' }} Pengaturan AI
-        </a>
+        </button>
         @endif
     </div>
 
     <!-- TAB 1: STRUK & WHATSAPP -->
-    @if($activeTab === 'struk')
-    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+    <div x-show="activeTab === 'struk'" x-cloak class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
         <form action="{{ route('settings.customization.save') }}" method="POST" class="space-y-4 text-xs">
             @csrf
             <input type="hidden" name="active_tab" value="struk">
@@ -76,11 +79,9 @@
             </div>
         </form>
     </div>
-    @endif
 
     <!-- TAB 2: PAJAK & PAYROLL -->
-    @if($activeTab === 'pajak')
-    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+    <div x-show="activeTab === 'pajak'" x-cloak class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
         <form action="{{ route('settings.customization.save') }}" method="POST" class="space-y-4 text-xs">
             @csrf
             <input type="hidden" name="active_tab" value="pajak">
@@ -112,11 +113,10 @@
             </div>
         </form>
     </div>
-    @endif
 
     <!-- TAB 3: QRIS DINAMIS -->
-    @if($activeTab === 'qris' && $canPayment)
-    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+    @if($canPayment)
+    <div x-show="activeTab === 'qris'" x-cloak class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
         <form action="{{ route('settings.customization.save') }}" method="POST" class="space-y-4 text-xs">
             @csrf
             <input type="hidden" name="active_tab" value="qris">
@@ -142,8 +142,8 @@
     @endif
 
     <!-- TAB 4: PENGATURAN AI -->
-    @if($activeTab === 'ai' && $canIntegrations)
-    <div id="ai-pool" class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+    @if($canIntegrations)
+    <div id="ai-pool" x-show="activeTab === 'ai'" x-cloak class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
         <form action="{{ route('settings.customization.save') }}" method="POST" class="space-y-4 text-xs">
             @csrf
             <input type="hidden" name="active_tab" value="ai">
