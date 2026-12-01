@@ -22,9 +22,6 @@
     @if(file_exists(public_path('build/assets/instrument-sans-600-normal-B7fBEWYG.woff2')))
         <link rel="preload" as="font" type="font/woff2" href="{{ asset('build/assets/instrument-sans-600-normal-B7fBEWYG.woff2') }}" crossorigin>
     @endif
-    @if(file_exists(public_path('build/assets/app-BB0y99bO.css')))
-        <link rel="preload" as="style" href="{{ asset('build/assets/app-BB0y99bO.css') }}">
-    @endif
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         [x-cloak] { display: none !important; }
