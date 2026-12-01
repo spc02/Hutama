@@ -16,6 +16,7 @@ use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\HrAttendance;
 use App\Modules\HR\Models\HrPayroll;
 use App\Modules\Inventory\Models\ProductBatch;
+use App\Modules\Inventory\Models\StockOpname;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
@@ -1305,5 +1306,84 @@ class FinancialAuditFixesTest extends TestCase
             ->assertSee('Rekap Per Staff', false)
             ->assertSee('INV-STAFF-1', false)
             ->assertDontSee('INV-STAFF-3', false);
+    }
+
+    public function test_stock_opname_and_products_support_rack_filtering_and_sorting(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $env['productA']->update(['rack_location' => 'Rak B-02']);
+        $env['productB']->update(['rack_location' => 'Rak A-01']);
+
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'B-RAKB',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 10,
+            'current_stock' => 10,
+            'status' => 'active',
+        ]);
+
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productB']->id,
+            'batch_number' => 'B-RAKA',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 6000,
+            'initial_stock' => 15,
+            'current_stock' => 15,
+            'status' => 'active',
+        ]);
+
+        // 1. Open Stock Opname scoped specifically to Rak A-01
+        $resScoped = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.store'), [
+                'opname_date' => now()->toDateString(),
+                'rack_location' => 'Rak A-01',
+            ]);
+
+        $scopedOpname = StockOpname::withoutGlobalScopes()->where('notes', 'Opname Rak: Rak A-01')->firstOrFail();
+        $resScoped->assertRedirect(route('inventory.opname.show', $scopedOpname));
+        $this->assertEquals(1, $scopedOpname->items()->count());
+        $this->assertEquals($env['productB']->id, $scopedOpname->items()->first()->product_id);
+
+        // 2. Open full Stock Opname: sorted by rack_location (Rak A-01 before Rak B-02) and filterable per rack
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.store'), [
+                'opname_date' => now()->toDateString(),
+                'rack_location' => 'all',
+                'notes' => 'Semua Rak',
+            ]);
+
+        $fullOpname = StockOpname::withoutGlobalScopes()->where('notes', 'Semua Rak')->firstOrFail();
+
+        $resFull = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('inventory.opname.show', $fullOpname));
+
+        $resFull->assertOk()
+            ->assertSeeInOrder([$env['productB']->name, $env['productA']->name]);
+
+        $resFiltered = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('inventory.opname.show', ['opname' => $fullOpname, 'rack' => 'Rak B-02']));
+
+        $resFiltered->assertOk()
+            ->assertSee($env['productA']->name)
+            ->assertDontSee('B-RAKA');
+
+        // 3. Master Produk shows rack badge & filters by rack_location
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('products.index', ['rack_location' => 'Rak A-01']))
+            ->assertOk()
+            ->assertSee($env['productB']->name)
+            ->assertDontSee($env['productA']->name);
     }
 }

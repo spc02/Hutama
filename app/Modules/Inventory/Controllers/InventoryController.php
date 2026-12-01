@@ -102,7 +102,28 @@ class InventoryController extends Controller
 
     public function createOpname(): View
     {
-        return view('modules.inventory.opname_create');
+        $tenantId = TenantContext::getTenantId();
+        $branchId = TenantContext::getBranchId();
+
+        $activeBatches = ProductBatch::where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->where('current_stock', '>', 0)
+            ->with('product:id,rack_location')
+            ->get(['id', 'product_id']);
+
+        $rackCounts = [];
+        $noRackCount = 0;
+        foreach ($activeBatches as $batch) {
+            $rack = trim((string) ($batch->product?->rack_location ?? ''));
+            if ($rack === '') {
+                $noRackCount++;
+            } else {
+                $rackCounts[$rack] = ($rackCounts[$rack] ?? 0) + 1;
+            }
+        }
+        uksort($rackCounts, 'strnatcasecmp');
+
+        return view('modules.inventory.opname_create', compact('rackCounts', 'noRackCount'));
     }
 
     public function storeOpname(StoreOpnameRequest $request): RedirectResponse
@@ -113,8 +134,41 @@ class InventoryController extends Controller
         $branchId = TenantContext::getBranchId();
         $userId = auth()->id();
 
-        $createdOpname = DB::transaction(function () use ($validated, $tenantId, $branchId, $userId) {
+        $rackFilter = trim((string) ($validated['rack_location'] ?? 'all'));
+        if ($rackFilter === '') {
+            $rackFilter = 'all';
+        }
+
+        $batchesQuery = ProductBatch::where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->where('current_stock', '>', 0);
+
+        if ($rackFilter === '__empty__') {
+            $batchesQuery->whereHas('product', function ($pq): void {
+                $pq->whereNull('rack_location')->orWhere('rack_location', '');
+            });
+        } elseif ($rackFilter !== 'all') {
+            $batchesQuery->whereHas('product', function ($pq) use ($rackFilter): void {
+                $pq->where('rack_location', $rackFilter);
+            });
+        }
+
+        $batches = $batchesQuery->get(['id', 'product_id', 'current_stock']);
+
+        if ($rackFilter !== 'all' && $batches->isEmpty()) {
+            return redirect()->route('inventory.opname.create')
+                ->withInput()
+                ->with('error', 'Tidak ada stok batch aktif pada rak yang dipilih untuk di-opname.');
+        }
+
+        $createdOpname = DB::transaction(function () use ($validated, $tenantId, $branchId, $userId, $batches, $rackFilter) {
             $opnameNumber = DocumentNumberGenerator::generate('stock_opname', $tenantId, $branchId, 'OPN');
+
+            $notes = trim((string) ($validated['notes'] ?? ''));
+            if ($rackFilter !== 'all') {
+                $rackLabel = $rackFilter === '__empty__' ? 'Belum Diatur Rak' : $rackFilter;
+                $notes = $notes !== '' ? "[Rak: {$rackLabel}] {$notes}" : "Opname Rak: {$rackLabel}";
+            }
 
             $opname = StockOpname::create([
                 'tenant_id' => $tenantId,
@@ -123,14 +177,8 @@ class InventoryController extends Controller
                 'opname_date' => $validated['opname_date'],
                 'user_id' => $userId,
                 'status' => 'draft',
-                'notes' => $validated['notes'] ?? null,
+                'notes' => $notes !== '' ? $notes : null,
             ]);
-
-            // Snapshot current active batches in this branch
-            $batches = ProductBatch::where('tenant_id', $tenantId)
-                ->where('branch_id', $branchId)
-                ->where('current_stock', '>', 0)
-                ->get(['id', 'product_id', 'current_stock']);
 
             $now = now();
             $rows = [];
@@ -156,7 +204,7 @@ class InventoryController extends Controller
         });
 
         return redirect()->route('inventory.opname.show', $createdOpname)
-            ->with('success', 'Sesi Stock Opname berhasil dibuka. Silakan input hasil perhitungan fisik rak.');
+            ->with('success', 'Sesi Stock Opname berhasil dibuka. Daftar barang sudah diurutkan per rak untuk mempermudah cek fisik.');
     }
 
     public function showOpname(Request $request, StockOpname $opname): View
@@ -167,26 +215,68 @@ class InventoryController extends Controller
         $opname->load(['user', 'approver', 'branch']);
 
         $search = trim((string) $request->query('q', ''));
+        $selectedRack = trim((string) $request->query('rack', 'all'));
+        if ($selectedRack === '') {
+            $selectedRack = 'all';
+        }
         $onlyDiff = $request->boolean('only_diff');
 
-        $itemsQuery = $opname->items()->with(['product.baseUnit', 'batch']);
+        // Hitung daftar rak dalam sesi opname ini untuk tab / filter per rak
+        $rackRows = StockOpnameItem::query()
+            ->where('stock_opname_items.stock_opname_id', $opname->id)
+            ->leftJoin('products', 'stock_opname_items.product_id', '=', 'products.id')
+            ->get(['products.rack_location']);
+
+        $rackCounts = [];
+        $noRackCount = 0;
+        foreach ($rackRows as $rackRow) {
+            $rackName = trim((string) ($rackRow->rack_location ?? ''));
+            if ($rackName === '') {
+                $noRackCount++;
+            } else {
+                $rackCounts[$rackName] = ($rackCounts[$rackName] ?? 0) + 1;
+            }
+        }
+        uksort($rackCounts, 'strnatcasecmp');
+
+        $itemsQuery = $opname->items()
+            ->leftJoin('products', 'stock_opname_items.product_id', '=', 'products.id')
+            ->select('stock_opname_items.*')
+            ->with(['product.baseUnit', 'batch']);
+
+        if ($selectedRack === '__empty__') {
+            $itemsQuery->where(function ($query): void {
+                $query->whereNull('products.rack_location')
+                    ->orWhere('products.rack_location', '');
+            });
+        } elseif ($selectedRack !== 'all') {
+            $itemsQuery->where('products.rack_location', $selectedRack);
+        }
 
         if ($search !== '') {
-            $itemsQuery->where(function ($query) use ($search) {
-                $query->whereHas('product', function ($productQuery) use ($search) {
-                    $productQuery->where('name', 'like', "%{$search}%")
-                        ->orWhere('sku', 'like', "%{$search}%");
-                })->orWhereHas('batch', function ($batchQuery) use ($search) {
-                    $batchQuery->where('batch_number', 'like', "%{$search}%");
-                });
+            $itemsQuery->where(function ($query) use ($search): void {
+                $query->where('products.name', 'like', "%{$search}%")
+                    ->orWhere('products.code', 'like', "%{$search}%")
+                    ->orWhere('products.barcode', 'like', "%{$search}%")
+                    ->orWhere('products.rack_location', 'like', "%{$search}%")
+                    ->orWhereHas('batch', function ($batchQuery) use ($search): void {
+                        $batchQuery->where('batch_number', 'like', "%{$search}%");
+                    });
             });
         }
 
         if ($onlyDiff) {
-            $itemsQuery->where('difference', '!=', 0);
+            $itemsQuery->where('stock_opname_items.difference', '!=', 0);
         }
 
-        $items = $itemsQuery->orderBy('id')->paginate(50)->withQueryString();
+        $items = $itemsQuery
+            ->orderByRaw("CASE WHEN products.rack_location IS NULL OR TRIM(products.rack_location) = '' THEN 1 ELSE 0 END ASC")
+            ->orderBy('products.rack_location', 'asc')
+            ->orderBy('products.name', 'asc')
+            ->orderBy('stock_opname_items.id', 'asc')
+            ->paginate(50)
+            ->withQueryString();
+
         $totalItemsCount = $opname->items()->count();
         $changedItemsCount = $opname->items()->where('difference', '!=', 0)->count();
 
@@ -194,6 +284,9 @@ class InventoryController extends Controller
             'opname',
             'items',
             'search',
+            'selectedRack',
+            'rackCounts',
+            'noRackCount',
             'onlyDiff',
             'totalItemsCount',
             'changedItemsCount'

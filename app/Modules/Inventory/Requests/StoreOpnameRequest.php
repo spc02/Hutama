@@ -16,6 +16,7 @@ class StoreOpnameRequest extends FormRequest
     {
         return [
             'opname_date' => ['required', 'date'],
+            'rack_location' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:255'],
         ];
     }

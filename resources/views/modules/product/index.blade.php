@@ -28,10 +28,10 @@
 
     <!-- Filters & Search -->
     <div class="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs">
-        <form method="GET" action="{{ route('products.index') }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+        <form method="GET" action="{{ route('products.index') }}" class="grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
             <div class="sm:col-span-2">
                 <input type="text" name="search" value="{{ request('search') }}" 
-                    placeholder="Cari nama obat, kode, barcode, zat aktif..." 
+                    placeholder="Cari nama obat, kode, barcode, rak..." 
                     class="w-full px-3 py-1.5 rounded border border-slate-300 text-xs focus:ring-1 focus:ring-slate-500 focus:outline-none">
             </div>
             <div>
@@ -40,6 +40,15 @@
                     @foreach($categories as $cat)
                         <option value="{{ $cat->id }}" {{ request('category_id') == $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>
                     @endforeach
+                </select>
+            </div>
+            <div>
+                <select name="rack_location" onchange="this.form.submit()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs focus:ring-1 focus:ring-slate-500 focus:outline-none">
+                    <option value="">-- Semua Rak --</option>
+                    @foreach(($rackOptions ?? collect()) as $rackOpt)
+                        <option value="{{ $rackOpt }}" {{ request('rack_location') === $rackOpt ? 'selected' : '' }}>{{ $rackOpt }}</option>
+                    @endforeach
+                    <option value="__empty__" {{ request('rack_location') === '__empty__' ? 'selected' : '' }}>Belum Diatur Rak</option>
                 </select>
             </div>
             <div class="flex items-center space-x-2">
@@ -89,9 +98,20 @@
                             </td>
                             <td class="py-2.5 px-3">
                                 <div class="font-bold text-slate-900">{{ $p->name }}</div>
-                                @if($p->generic_name)
-                                    <div class="text-[11px] text-slate-500 italic">{{ $p->generic_name }}</div>
-                                @endif
+                                <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                    @if($p->generic_name)
+                                        <span class="text-[11px] text-slate-500 italic">{{ $p->generic_name }}</span>
+                                    @endif
+                                    @if($p->rack_location)
+                                        <span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-semibold">
+                                            {{ $p->rack_location }}
+                                        </span>
+                                    @else
+                                        <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-[10px]">
+                                            Belum ada rak
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
                             @if($showCat)<td class="py-2.5 px-3 text-slate-600">{{ $p->category?->name ?? '-' }}</td>@endif
                             @if($showBuy)<td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($p->buy_price, 0, ',', '.') }}</td>@endif

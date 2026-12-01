@@ -45,7 +45,8 @@ class ProductController extends Controller
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('code', 'like', "%{$search}%")
                     ->orWhere('barcode', 'like', "%{$search}%")
-                    ->orWhere('generic_name', 'like', "%{$search}%");
+                    ->orWhere('generic_name', 'like', "%{$search}%")
+                    ->orWhere('rack_location', 'like', "%{$search}%");
             });
         }
 
@@ -53,11 +54,26 @@ class ProductController extends Controller
             $query->where('product_category_id', $categoryId);
         }
 
-        $products = $query->latest()->paginate(15);
+        $rackLocation = trim((string) $request->input('rack_location', ''));
+        if ($rackLocation === '__empty__') {
+            $query->where(function ($q): void {
+                $q->whereNull('rack_location')->orWhere('rack_location', '');
+            });
+        } elseif ($rackLocation !== '') {
+            $query->where('rack_location', $rackLocation);
+        }
+
+        $products = $query->latest()->paginate(15)->withQueryString();
         $categories = ProductCategory::select('id', 'name')->orderBy('name')->get();
         $units = ProductUnit::select('id', 'code', 'name')->orderBy('name')->get();
+        $rackOptions = Product::whereNotNull('rack_location')
+            ->where('rack_location', '!=', '')
+            ->distinct()
+            ->pluck('rack_location')
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
 
-        return view('modules.product.index', compact('products', 'categories', 'units'));
+        return view('modules.product.index', compact('products', 'categories', 'units', 'rackOptions'));
     }
 
     public function create(): View
