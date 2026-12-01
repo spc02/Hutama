@@ -190,7 +190,8 @@
             dashboard: {{ request()->routeIs('dashboard*') ? 'true' : 'false' }},
             sales: {{ request()->routeIs('sales.*', 'prescriptions.*', 'shifts.*') ? 'true' : 'false' }},
             marketing: {{ request()->routeIs('marketing.*') ? 'true' : 'false' }},
-            inventory: {{ request()->routeIs('products.*', 'inventory.*') ? 'true' : 'false' }},
+            inventory: {{ request()->routeIs('products.*') ? 'true' : 'false' }},
+            stock: {{ request()->routeIs('inventory.*') ? 'true' : 'false' }},
             purchasing: {{ request()->routeIs('purchasing.*') ? 'true' : 'false' }},
             accounting: {{ request()->routeIs('accounting.*') ? 'true' : 'false' }},
             master: {{ request()->routeIs('suppliers.*', 'customers.*', 'doctors.*', 'pharmacists.*', 'branches.*', 'users.*', 'work_shifts.*') ? 'true' : 'false' }},
@@ -453,50 +454,51 @@
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.inventory ? 'rotate-180 text-blue-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.inventory" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
-                            <a href="{{ route('products.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.index', 'products.create', 'products.edit') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                            <a href="{{ route('products.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.index', 'products.create', 'products.edit', 'products.import*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Daftar Produk
-                            </a>
-                            <a href="{{ route('products.min_max') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.min_max*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Rekom Min/Max
-                            </a>
-                            <a href="{{ route('products.import') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.import*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Import Produk
                             </a>
                             <a href="{{ route('products.pricing') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.pricing*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Manajemen Harga
                             </a>
-                            <a href="{{ route('inventory.adjustments') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.adjustments*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Penyesuaian Stok
+                            <a href="{{ route('products.min_max') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.min_max*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Rekom Min/Max
                             </a>
-                            <a href="{{ route('inventory.opname') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.opname*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Stok Opname
-                            </a>
-                            <a href="{{ route('products.hpp_correction') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.hpp_correction*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                            <a href="{{ route('products.hpp_correction') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.hpp_correction*', 'products.hpp_history*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Koreksi HPP
-                            </a>
-                            <a href="{{ route('products.hpp_history') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.hpp_history*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Riwayat Koreksi HPP
                             </a>
                             <a href="{{ route('products.consignment') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.consignment*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Konsinyasi
                             </a>
-                            <a href="{{ route('products.units') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.units*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Satuan
+                            <a href="{{ route('products.units') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.units*', 'products.categories*', 'products.margin_categories*', 'products.classes*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kategori &amp; Satuan
                             </a>
-                            <a href="{{ route('products.margin_categories') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.margin_categories*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Kategori Margin
-                            </a>
-                            <a href="{{ route('products.categories') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.categories*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Kategori Produk
-                            </a>
-                            <a href="{{ route('products.classes') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.classes*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Kelas Produk
-                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Dropdown Accordion: Stok & Gudang -->
+                    <div class="space-y-0.5">
+                        <button type="button" @click="toggleSubmenu('stock')" 
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="p-1 rounded-md bg-cyan-500/10 text-cyan-400 group-hover:bg-cyan-500/20">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+                                </span>
+                                <span class="font-semibold text-xs">Stok &amp; Gudang</span>
+                            </div>
+                            <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.stock ? 'rotate-180 text-cyan-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+                        <div x-show="openSubmenu.stock" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
                             <a href="{{ route('inventory.batches') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.batches*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Batch &amp; Expired (FEFO)
                             </a>
                             <a href="{{ route('inventory.stock_card') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.stock_card*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Kartu Stok Mutasi
+                            </a>
+                            <a href="{{ route('inventory.opname') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.opname*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Stok Opname
+                            </a>
+                            <a href="{{ route('inventory.adjustments') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.adjustments*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Penyesuaian Stok
                             </a>
                             <a href="{{ route('inventory.transfers') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.transfers*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Mutasi Antar-Cabang

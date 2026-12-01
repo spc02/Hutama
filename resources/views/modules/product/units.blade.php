@@ -6,6 +6,7 @@
         <h1 class="text-lg font-bold text-slate-900">Master Satuan Produk</h1>
         <p class="text-xs text-slate-500">Kelola satuan kemasan obat &amp; alkes (Box, Strip, Tablet, Botol, Tube, Pcs).</p>
     </div>
+    @include('modules.product.partials.reference_tabs')
     <form method="POST" action="{{ route('products.units.store') }}" class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-end">
         @csrf
         <div>

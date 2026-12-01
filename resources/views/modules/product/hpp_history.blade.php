@@ -9,6 +9,7 @@
         </div>
         <a href="{{ route('products.hpp_correction') }}" class="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">+ Koreksi HPP Baru</a>
     </div>
+    @include('modules.product.partials.hpp_tabs')
     <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse">

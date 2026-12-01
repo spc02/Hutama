@@ -6,6 +6,7 @@
         <h1 class="text-lg font-bold text-slate-900">Master Kategori Produk</h1>
         <p class="text-xs text-slate-500">Pengelompokan produk obat, vitamin, alkes, perlengkapan bayi, dll.</p>
     </div>
+    @include('modules.product.partials.reference_tabs')
     <form method="POST" action="{{ route('products.categories.store') }}" class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-end">
         @csrf
         <div>

@@ -6,6 +6,7 @@
         <h1 class="text-lg font-bold text-slate-900">Koreksi HPP Produk / Batch</h1>
         <p class="text-xs text-slate-500">Sesuaikan Harga Pokok Penjualan (HPP) produk/batch jika ada selisih modal faktur. Perubahan tercatat di Riwayat Koreksi HPP.</p>
     </div>
+    @include('modules.product.partials.hpp_tabs')
     <form method="POST" action="{{ route('products.hpp_correction.store') }}" class="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4 text-xs">
         @csrf
         <div>

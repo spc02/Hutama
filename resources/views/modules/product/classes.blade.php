@@ -15,6 +15,11 @@
 <div class="space-y-4">
     <div>
         <h1 class="text-lg font-bold text-slate-900">Kelas / Golongan Produk</h1>
+        <p class="text-xs text-slate-500">Penggolongan obat sesuai regulasi BPOM &amp; Farmasi.</p>
+    </div>
+    @include('modules.product.partials.reference_tabs')
+    <div>
+        <h1 class="text-lg font-bold text-slate-900">Kelas / Golongan Produk</h1>
         <p class="text-xs text-slate-500">Klasifikasi golongan obat sesuai regulasi kefarmasian (Bebas, Keras, Narkotika, Psikotropika, Prekursor).</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs">

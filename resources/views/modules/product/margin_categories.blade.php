@@ -6,6 +6,7 @@
         <h1 class="text-lg font-bold text-slate-900">Kategori &amp; Analisis Margin Produk</h1>
         <p class="text-xs text-slate-500">Pantau persentase margin produk untuk menjaga profitabilitas penjualan apotek.</p>
     </div>
+    @include('modules.product.partials.reference_tabs')
     <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse">
