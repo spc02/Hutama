@@ -1,0 +1,824 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Core\Support\TenantContext;
+use App\Models\User;
+use App\Modules\Accounting\Models\ChartOfAccount;
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Models\JournalEntryLine;
+use App\Modules\Accounting\Services\AccountingService;
+use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\PharmacySetting;
+use App\Modules\Business\Models\Supplier;
+use App\Modules\HR\Models\Employee;
+use App\Modules\HR\Models\HrAttendance;
+use App\Modules\HR\Models\HrPayroll;
+use App\Modules\Inventory\Models\ProductBatch;
+use App\Modules\Product\Models\Product;
+use App\Modules\Product\Models\ProductCategory;
+use App\Modules\Product\Models\ProductUnit;
+use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\PurchaseInvoiceItem;
+use App\Modules\Purchasing\Models\PurchaseReturn;
+use App\Modules\Sales\Models\CashierShift;
+use App\Modules\Sales\Models\Sale;
+use App\Modules\Sales\Models\SaleItem;
+use App\Modules\Sales\Models\SaleReturn;
+use App\Modules\Tenant\Models\Tenant;
+use App\Modules\User\Models\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class FinancialAuditFixesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function seedEnvironment(): array
+    {
+        $tenant = Tenant::create([
+            'name' => 'Apotek Hutama Audit',
+            'slug' => 'apotek-hutama-audit',
+            'status' => 'active',
+        ]);
+
+        AccountingService::seedDefaultChartOfAccounts($tenant->id);
+
+        $branch = Branch::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id,
+            'code' => 'CBG-01',
+            'name' => 'Cabang Utama',
+            'is_main' => true,
+            'is_active' => true,
+        ]);
+
+        $ownerRole = Role::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Owner',
+            'slug' => 'tenant-owner',
+            'is_system' => true,
+        ]);
+
+        $kasirRole = Role::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Kasir',
+            'slug' => 'kasir',
+            'is_system' => true,
+        ]);
+
+        $owner = User::create([
+            'tenant_id' => $tenant->id,
+            'current_branch_id' => $branch->id,
+            'name' => 'Owner Test',
+            'email' => 'owner@hutama.test',
+            'password' => bcrypt('password123'),
+            'status' => 'active',
+        ]);
+        $owner->roles()->attach($ownerRole->id);
+        $owner->branches()->attach($branch->id, ['is_default' => true]);
+
+        $kasir = User::create([
+            'tenant_id' => $tenant->id,
+            'current_branch_id' => $branch->id,
+            'name' => 'Kasir Test',
+            'email' => 'kasir@hutama.test',
+            'password' => bcrypt('password123'),
+            'status' => 'active',
+        ]);
+        $kasir->roles()->attach($kasirRole->id);
+        $kasir->branches()->attach($branch->id, ['is_default' => true]);
+
+        $cat = ProductCategory::withoutGlobalScopes()->create(['tenant_id' => $tenant->id, 'name' => 'Umum']);
+        $unit = ProductUnit::withoutGlobalScopes()->create(['tenant_id' => $tenant->id, 'code' => 'TAB', 'name' => 'Tablet']);
+
+        $productA = Product::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id,
+            'product_category_id' => $cat->id,
+            'base_unit_id' => $unit->id,
+            'code' => 'OBT-A',
+            'name' => 'Paracetamol 500mg',
+            'buy_price' => 3000,
+            'sell_price' => 5000,
+            'min_stock' => 5,
+            'is_active' => true,
+        ]);
+
+        $productB = Product::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id,
+            'product_category_id' => $cat->id,
+            'base_unit_id' => $unit->id,
+            'code' => 'OBT-B',
+            'name' => 'Amoxicillin 500mg',
+            'buy_price' => 6000,
+            'sell_price' => 10000,
+            'min_stock' => 5,
+            'is_active' => true,
+        ]);
+
+        $supplier = Supplier::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id,
+            'code' => 'SUP-01',
+            'name' => 'PT Kimia Farma',
+            'payment_term_days' => 30,
+            'is_active' => true,
+        ]);
+
+        return compact('tenant', 'branch', 'owner', 'kasir', 'unit', 'productA', 'productB', 'supplier');
+    }
+
+    public function test_f03_purchase_return_rejects_foreign_invoice_item_and_product_mismatch(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $batchA = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'BATCH-A1',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 20,
+            'current_stock' => 20,
+            'status' => 'active',
+        ]);
+
+        $invoice1 = PurchaseInvoice::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'supplier_id' => $env['supplier']->id,
+            'user_id' => $env['owner']->id,
+            'invoice_number' => 'FAK-001',
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'subtotal' => 60000,
+            'grand_total' => 60000,
+            'amount_paid' => 0,
+            'balance_due' => 60000,
+            'payment_status' => 'unpaid',
+            'status' => 'received',
+        ]);
+
+        $item1 = PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice1->id,
+            'product_id' => $env['productA']->id,
+            'unit_id' => $env['unit']->id,
+            'conversion_factor' => 1,
+            'batch_number' => 'BATCH-A1',
+            'expired_date' => $batchA->expired_date,
+            'quantity' => 20,
+            'base_quantity' => 20,
+            'buy_price' => 3000,
+            'hpp_per_base_unit' => 3000,
+            'subtotal' => 60000,
+        ]);
+
+        $invoice2 = PurchaseInvoice::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'supplier_id' => $env['supplier']->id,
+            'user_id' => $env['owner']->id,
+            'invoice_number' => 'FAK-002',
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'subtotal' => 60000,
+            'grand_total' => 60000,
+            'amount_paid' => 0,
+            'balance_due' => 60000,
+            'payment_status' => 'unpaid',
+            'status' => 'received',
+        ]);
+
+        $item2 = PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice2->id,
+            'product_id' => $env['productB']->id,
+            'unit_id' => $env['unit']->id,
+            'conversion_factor' => 1,
+            'batch_number' => 'BATCH-B1',
+            'expired_date' => now()->addYear()->toDateString(),
+            'quantity' => 10,
+            'base_quantity' => 10,
+            'buy_price' => 6000,
+            'hpp_per_base_unit' => 6000,
+            'subtotal' => 60000,
+        ]);
+
+        // 1. Item belonging to invoice2 cannot be returned against invoice1
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('purchasing.returns.store'), [
+                'purchase_invoice_id' => $invoice1->id,
+                'return_date' => now()->toDateString(),
+                'reason' => 'Produk di luar faktur',
+                'items' => [
+                    ['purchase_invoice_item_id' => $item2->id, 'quantity' => 1],
+                ],
+            ])
+            ->assertSessionHas('error');
+
+        // 2. Mismatched product_id for item1 is rejected
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('purchasing.returns.store'), [
+                'purchase_invoice_id' => $invoice1->id,
+                'return_date' => now()->toDateString(),
+                'reason' => 'Produk tidak sesuai',
+                'items' => [
+                    ['purchase_invoice_item_id' => $item1->id, 'product_id' => $env['productB']->id, 'quantity' => 1],
+                ],
+            ])
+            ->assertSessionHas('error');
+
+        $this->assertEquals(0, PurchaseReturn::withoutGlobalScopes()->count());
+        $this->assertEquals(20, $batchA->fresh()->current_stock);
+    }
+
+    public function test_f03_purchase_return_ignores_fake_buy_price_and_rejects_excess_quantity(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $batch = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'BATCH-A2',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 10,
+            'current_stock' => 10,
+            'status' => 'active',
+        ]);
+
+        $invoice = PurchaseInvoice::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'supplier_id' => $env['supplier']->id,
+            'user_id' => $env['owner']->id,
+            'invoice_number' => 'FAK-003',
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'subtotal' => 30000,
+            'grand_total' => 30000,
+            'amount_paid' => 0,
+            'balance_due' => 30000,
+            'payment_status' => 'unpaid',
+            'status' => 'received',
+        ]);
+
+        $invoiceItem = PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice->id,
+            'product_id' => $env['productA']->id,
+            'unit_id' => $env['unit']->id,
+            'conversion_factor' => 1,
+            'batch_number' => 'BATCH-A2',
+            'expired_date' => $batch->expired_date,
+            'quantity' => 10,
+            'base_quantity' => 10,
+            'buy_price' => 3000,
+            'hpp_per_base_unit' => 3000,
+            'subtotal' => 30000,
+        ]);
+
+        // Tampered buy_price = 999999 must be ignored; server uses 3000 * 4 = 12000
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('purchasing.returns.store'), [
+                'purchase_invoice_id' => $invoice->id,
+                'return_date' => now()->toDateString(),
+                'reason' => 'Kemasan rusak',
+                'items' => [
+                    ['purchase_invoice_item_id' => $invoiceItem->id, 'quantity' => 4, 'buy_price' => 999999],
+                ],
+            ])
+            ->assertRedirect(route('purchasing.returns'));
+
+        $this->assertEquals(18000, (float) $invoice->fresh()->balance_due);
+        $this->assertEquals(6, (float) $batch->fresh()->current_stock);
+        $this->assertDatabaseHas('purchase_returns', [
+            'purchase_invoice_id' => $invoice->id,
+            'total_return_amount' => 12000,
+        ]);
+
+        // Remaining returnable is 10 - 4 = 6; requesting 7 must be rejected
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('purchasing.returns.store'), [
+                'purchase_invoice_id' => $invoice->id,
+                'return_date' => now()->toDateString(),
+                'reason' => 'Retur berlebih',
+                'items' => [
+                    ['purchase_invoice_item_id' => $invoiceItem->id, 'quantity' => 7],
+                ],
+            ])
+            ->assertSessionHas('error');
+
+        $this->assertEquals(6, (float) $batch->fresh()->current_stock);
+        $this->assertEquals(1, PurchaseReturn::withoutGlobalScopes()->where('purchase_invoice_id', $invoice->id)->count());
+    }
+
+    public function test_f02_sale_exchange_ignores_fake_unit_price_and_posts_balanced_journal(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $batchA = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'PCT-01',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 20,
+            'current_stock' => 18,
+            'status' => 'active',
+        ]);
+
+        $batchB = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productB']->id,
+            'batch_number' => 'AMX-01',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 6000,
+            'initial_stock' => 20,
+            'current_stock' => 20,
+            'status' => 'active',
+        ]);
+
+        $shift = CashierShift::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'shift_name' => 'Pagi',
+            'started_at' => now(),
+            'starting_cash' => 100000,
+            'expected_cash' => 100000,
+            'status' => 'open',
+        ]);
+
+        $sale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'cashier_shift_id' => $shift->id,
+            'user_id' => $env['kasir']->id,
+            'invoice_number' => 'INV-F02-001',
+            'sale_date' => now(),
+            'subtotal' => 10000,
+            'grand_total' => 10000,
+            'amount_paid' => 10000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+        ]);
+
+        $saleItem = SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $env['productA']->id,
+            'product_batch_id' => $batchA->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 2,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'subtotal' => 10000,
+        ]);
+
+        // Kasir tampers replacement unit_price = 0; server must use productB sell_price = 10000
+        // Return 1 * 5000 = 5000; Replacement 2 * 10000 = 20000; price_difference = +15000
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('sales.returns.store'), [
+                'sale_id' => $sale->id,
+                'compensation_type' => 'goods',
+                'difference_payment_method' => 'cash',
+                'reason' => 'Tukar ke Amoxicillin',
+                'items' => [
+                    ['sale_item_id' => $saleItem->id, 'quantity' => 1],
+                ],
+                'replacement_items' => [
+                    ['product_id' => $env['productB']->id, 'quantity' => 2, 'unit_price' => 0],
+                ],
+            ])
+            ->assertRedirect(route('sales.returns'));
+
+        $saleReturn = SaleReturn::withoutGlobalScopes()->where('sale_id', $sale->id)->firstOrFail();
+        $this->assertEquals(5000, (float) $saleReturn->total_amount);
+        $this->assertEquals(20000, (float) $saleReturn->replacement_total);
+        $this->assertEquals(15000, (float) $saleReturn->price_difference);
+        $this->assertEquals(15000, (float) $shift->fresh()->cash_in);
+
+        $journal = JournalEntry::withoutGlobalScopes()
+            ->where('reference_type', 'SaleReturn')
+            ->where('reference_id', $saleReturn->id)
+            ->firstOrFail();
+
+        $this->assertEquals(
+            round((float) $journal->lines()->sum('debit'), 2),
+            round((float) $journal->lines()->sum('credit'), 2)
+        );
+    }
+
+    public function test_f05_hpp_correction_posts_balanced_journal_and_audit_trail(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $batch = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'HPP-01',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 10,
+            'current_stock' => 10,
+            'status' => 'active',
+        ]);
+
+        // Increase HPP from 3000 to 3500 on 10 stock -> +5000 inventory adjustment
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('products.hpp_correction.store'), [
+                'product_id' => $env['productA']->id,
+                'product_batch_id' => $batch->id,
+                'new_hpp' => 3500,
+                'reason' => 'Koreksi faktur PBF',
+            ])
+            ->assertRedirect(route('products.hpp_history'));
+
+        $this->assertEquals(3500, (float) $batch->fresh()->buy_price);
+        $this->assertDatabaseHas('hpp_corrections', [
+            'product_id' => $env['productA']->id,
+            'product_batch_id' => $batch->id,
+            'old_hpp' => 3000,
+            'new_hpp' => 3500,
+            'reason' => 'Koreksi faktur PBF',
+            'user_id' => $env['owner']->id,
+        ]);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'tenant_id' => $env['tenant']->id,
+            'module' => 'Product',
+            'action' => 'hpp_correction',
+            'user_id' => $env['owner']->id,
+        ]);
+
+        $journal = JournalEntry::withoutGlobalScopes()
+            ->where('reference_type', 'HppCorrection')
+            ->firstOrFail();
+
+        $this->assertEquals(5000, (float) $journal->total_debit);
+        $this->assertEquals(5000, (float) $journal->total_credit);
+
+        $invAccount = ChartOfAccount::where('tenant_id', $env['tenant']->id)->where('code', '1-1004')->firstOrFail();
+        $invDebit = (float) JournalEntryLine::where('journal_entry_id', $journal->id)
+            ->where('chart_of_account_id', $invAccount->id)
+            ->sum('debit');
+        $this->assertEquals(5000, $invDebit);
+    }
+
+    public function test_f12_payroll_late_deduction_journal_and_prevent_double_payment(): void
+    {
+        $env = $this->seedEnvironment();
+
+        PharmacySetting::setValue($env['tenant']->id, 'hr_late_deduction_per_day', '25000');
+
+        $employee = Employee::create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'employee_code' => 'KRY-001',
+            'name' => 'Alya',
+            'position' => 'Kasir',
+            'default_shift' => 'Pagi',
+            'base_salary' => 2000000,
+            'allowance' => 300000,
+            'is_active' => true,
+        ]);
+
+        $period = now()->format('Y-m');
+        HrAttendance::create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => now()->startOfMonth()->toDateString(),
+            'status' => 'terlambat',
+            'late_minutes' => 15,
+        ]);
+        HrAttendance::create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => now()->startOfMonth()->addDay()->toDateString(),
+            'status' => 'terlambat',
+            'late_minutes' => 10,
+        ]);
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('hr.payroll.generate'), [
+                'period_month' => $period,
+                'branch_id' => (string) $env['branch']->id,
+            ])
+            ->assertRedirect();
+
+        $payroll = HrPayroll::where('employee_id', $employee->id)->where('period_month', $period)->firstOrFail();
+        // 2,000,000 + 300,000 - (2 * 25,000) = 2,250,000
+        $this->assertEquals(2, $payroll->late_days);
+        $this->assertEquals(50000, (float) $payroll->late_deduction);
+        $this->assertEquals(2250000, (float) $payroll->net_salary);
+
+        // First payment -> succeeds and posts journal
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('hr.payroll.paid', $payroll))
+            ->assertSessionHas('success');
+
+        $this->assertEquals('paid', $payroll->fresh()->status);
+        $this->assertEquals(1, JournalEntry::withoutGlobalScopes()->where('reference_type', 'HrPayroll')->where('reference_id', $payroll->id)->count());
+
+        $journal = JournalEntry::withoutGlobalScopes()->where('reference_type', 'HrPayroll')->where('reference_id', $payroll->id)->firstOrFail();
+        $this->assertEquals(2250000, (float) $journal->total_debit);
+        $this->assertEquals(2250000, (float) $journal->total_credit);
+
+        // Second payment -> rejected and no duplicate journal
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('hr.payroll.paid', $payroll))
+            ->assertSessionHas('error');
+
+        $this->assertEquals(1, JournalEntry::withoutGlobalScopes()->where('reference_type', 'HrPayroll')->where('reference_id', $payroll->id)->count());
+    }
+
+    public function test_f17_checkout_ignores_client_tax_amount_and_computes_from_ppn_setting(): void
+    {
+        $env = $this->seedEnvironment();
+
+        PharmacySetting::setValue($env['tenant']->id, 'sales_ppn_rate', '11', $env['branch']->id);
+
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productB']->id,
+            'batch_number' => 'PPN-01',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 6000,
+            'initial_stock' => 20,
+            'current_stock' => 20,
+            'status' => 'active',
+        ]);
+
+        CashierShift::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'shift_name' => 'Pagi',
+            'started_at' => now(),
+            'starting_cash' => 100000,
+            'expected_cash' => 100000,
+            'status' => 'open',
+        ]);
+
+        // 2 * 10,000 = 20,000; 11% PPN = 2,200; grand_total = 22,200
+        // Client sends fake tax_amount = 0
+        $res = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->postJson(route('sales.checkout'), [
+                'items' => [
+                    ['product_id' => $env['productB']->id, 'quantity' => 2],
+                ],
+                'tax_amount' => 0,
+                'payment_method' => 'cash',
+                'amount_paid' => 25000,
+            ])
+            ->assertOk();
+
+        $sale = Sale::withoutGlobalScopes()->findOrFail($res->json('sale_id'));
+        $this->assertEquals(20000, (float) $sale->subtotal);
+        $this->assertEquals(2200, (float) $sale->tax_amount);
+        $this->assertEquals(22200, (float) $sale->grand_total);
+    }
+
+    public function test_f18_ledger_and_journals_display_rupiah_format(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $accountingService = app(AccountingService::class);
+        TenantContext::setTenant($env['tenant']);
+        TenantContext::setBranch($env['branch']);
+
+        $accountingService->postJournal(
+            description: 'Setoran Modal Awal',
+            lines: [
+                ['account_code' => '1-1001', 'debit' => 500000, 'credit' => 0, 'memo' => 'Kas Masuk'],
+                ['account_code' => '3-1001', 'debit' => 0, 'credit' => 500000, 'memo' => 'Modal'],
+            ],
+            tenantId: $env['tenant']->id,
+            branchId: $env['branch']->id
+        );
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('accounting.journals'))
+            ->assertOk()
+            ->assertSee('Rp 500.000');
+
+        $cashAccount = ChartOfAccount::where('tenant_id', $env['tenant']->id)->where('code', '1-1001')->firstOrFail();
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('accounting.ledger', ['account_id' => $cashAccount->id]))
+            ->assertOk()
+            ->assertSee('Rp 500.000');
+    }
+
+    public function test_end_to_end_financial_integrity_inventory_equals_batch_valuation_and_debit_equals_credit(): void
+    {
+        $env = $this->seedEnvironment();
+
+        // 1. Purchase Invoice from PBF (10 pcs productA @ 3,000 + 10 pcs productB @ 6,000 = 90,000)
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('purchasing.invoices.store'), [
+                'supplier_id' => $env['supplier']->id,
+                'supplier_invoice_number' => 'FP-E2E-001',
+                'invoice_date' => now()->toDateString(),
+                'receiving_location' => 'Gudang Utama',
+                'payment_type' => 'kredit',
+                'due_date' => now()->addDays(30)->toDateString(),
+                'is_paid_cash' => 0,
+                'items' => [
+                    [
+                        'product_id' => $env['productA']->id,
+                        'unit_id' => $env['unit']->id,
+                        'conversion_factor' => 1,
+                        'batch_number' => 'E2E-A1',
+                        'expired_date' => now()->addYear()->toDateString(),
+                        'quantity' => 10,
+                        'buy_price' => 3000,
+                        'discount_percentage' => 0,
+                        'tax_percentage' => 0,
+                    ],
+                    [
+                        'product_id' => $env['productB']->id,
+                        'unit_id' => $env['unit']->id,
+                        'conversion_factor' => 1,
+                        'batch_number' => 'E2E-B1',
+                        'expired_date' => now()->addYear()->toDateString(),
+                        'quantity' => 10,
+                        'buy_price' => 6000,
+                        'discount_percentage' => 0,
+                        'tax_percentage' => 0,
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('purchasing.invoices'));
+
+        $invoice = PurchaseInvoice::withoutGlobalScopes()->where('supplier_invoice_number', 'FP-E2E-001')->firstOrFail();
+        $invItemA = $invoice->items()->where('product_id', $env['productA']->id)->firstOrFail();
+
+        // 2. Return 2 pcs productA to PBF (2 * 3,000 = 6,000)
+        $this->actingAs($env['owner'])
+            ->post(route('purchasing.returns.store'), [
+                'purchase_invoice_id' => $invoice->id,
+                'return_date' => now()->toDateString(),
+                'reason' => 'Kemasan penyok',
+                'items' => [
+                    ['purchase_invoice_item_id' => $invItemA->id, 'quantity' => 2],
+                ],
+            ])
+            ->assertRedirect(route('purchasing.returns'));
+
+        // 3. Pay remaining AP (90,000 - 6,000 = 84,000)
+        $this->actingAs($env['owner'])
+            ->post(route('purchasing.payables.pay', $invoice->id), [
+                'amount' => 84000,
+                'payment_date' => now()->toDateString(),
+                'payment_method' => 'cash',
+                'notes' => 'Pelunasan E2E',
+            ])
+            ->assertRedirect(route('purchasing.payables'));
+
+        // 4. Open shift & POS Sale (sell 4 pcs productA @ 5,000 = 20,000)
+        CashierShift::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'shift_name' => 'Pagi',
+            'started_at' => now(),
+            'starting_cash' => 500000,
+            'expected_cash' => 500000,
+            'status' => 'open',
+        ]);
+
+        $saleRes = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->postJson(route('sales.checkout'), [
+                'items' => [['product_id' => $env['productA']->id, 'quantity' => 4]],
+                'payment_method' => 'cash',
+                'amount_paid' => 20000,
+            ])
+            ->assertOk();
+
+        $sale = Sale::withoutGlobalScopes()->findOrFail($saleRes->json('sale_id'));
+        $saleItem = $sale->items()->firstOrFail();
+
+        // 5. Sale Return (money: 1 pc productA)
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('sales.returns.store'), [
+                'sale_id' => $sale->id,
+                'compensation_type' => 'money',
+                'refund_method' => 'cash',
+                'reason' => 'Pasien batal 1',
+                'items' => [
+                    ['sale_item_id' => $saleItem->id, 'quantity' => 1],
+                ],
+            ])
+            ->assertRedirect(route('sales.returns'));
+
+        // 6. Sale Exchange (goods: return 1 pc productA @ 5,000, take 1 pc productB @ 10,000)
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('sales.returns.store'), [
+                'sale_id' => $sale->id,
+                'compensation_type' => 'goods',
+                'difference_payment_method' => 'cash',
+                'reason' => 'Tukar obat',
+                'items' => [
+                    ['sale_item_id' => $saleItem->id, 'quantity' => 1],
+                ],
+                'replacement_items' => [
+                    ['product_id' => $env['productB']->id, 'quantity' => 1],
+                ],
+            ])
+            ->assertRedirect(route('sales.returns'));
+
+        // 7. HPP Correction on batch E2E-A1 (3,000 -> 3,200 on remaining stock)
+        $batchA = ProductBatch::withoutGlobalScopes()
+            ->where('tenant_id', $env['tenant']->id)
+            ->where('batch_number', 'E2E-A1')
+            ->firstOrFail();
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('products.hpp_correction.store'), [
+                'product_id' => $env['productA']->id,
+                'product_batch_id' => $batchA->id,
+                'new_hpp' => 3200,
+                'reason' => 'Penyesuaian harga beli E2E',
+            ])
+            ->assertRedirect(route('products.hpp_history'));
+
+        // 8. Generate & Pay Payroll
+        $emp = Employee::create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'employee_code' => 'KRY-E2E',
+            'name' => 'Titi',
+            'position' => 'Kasir',
+            'default_shift' => 'Pagi',
+            'base_salary' => 1500000,
+            'allowance' => 100000,
+            'is_active' => true,
+        ]);
+
+        $period = now()->format('Y-m');
+        $this->actingAs($env['owner'])
+            ->post(route('hr.payroll.generate'), ['period_month' => $period, 'branch_id' => (string) $env['branch']->id])
+            ->assertRedirect();
+
+        $payroll = HrPayroll::where('employee_id', $emp->id)->where('period_month', $period)->firstOrFail();
+        $this->actingAs($env['owner'])
+            ->post(route('hr.payroll.paid', $payroll))
+            ->assertSessionHas('success');
+
+        // FINAL INTEGRITY CHECKS:
+        // A. Total Debit === Total Credit across all journal lines
+        $totalDebit = round((float) JournalEntryLine::query()->sum('debit'), 2);
+        $totalCredit = round((float) JournalEntryLine::query()->sum('credit'), 2);
+        $this->assertGreaterThan(0, $totalDebit);
+        $this->assertEquals($totalDebit, $totalCredit);
+
+        // B. Every individual JournalEntry is balanced
+        foreach (JournalEntry::withoutGlobalScopes()->get() as $entry) {
+            $this->assertEquals(
+                round((float) $entry->lines()->sum('debit'), 2),
+                round((float) $entry->lines()->sum('credit'), 2),
+                "Journal {$entry->entry_number} ({$entry->description}) is unbalanced"
+            );
+        }
+
+        // C. Inventory account (1-1004) ledger balance === sum(current_stock * buy_price) across all batches
+        $invCoa = ChartOfAccount::where('tenant_id', $env['tenant']->id)->where('code', '1-1004')->firstOrFail();
+        $invLedgerBalance = round(
+            (float) JournalEntryLine::where('chart_of_account_id', $invCoa->id)->sum('debit')
+            - (float) JournalEntryLine::where('chart_of_account_id', $invCoa->id)->sum('credit'),
+            2
+        );
+
+        $batchValuation = round(
+            (float) ProductBatch::withoutGlobalScopes()
+                ->where('tenant_id', $env['tenant']->id)
+                ->get()
+                ->sum(fn ($b) => (float) $b->current_stock * (float) $b->buy_price),
+            2
+        );
+
+        $this->assertEquals($batchValuation, $invLedgerBalance);
+    }
+}

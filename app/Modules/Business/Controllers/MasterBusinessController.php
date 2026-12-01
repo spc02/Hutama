@@ -280,6 +280,8 @@ class MasterBusinessController extends Controller
             'receipt_footer' => PharmacySetting::getValue($tenantId, 'receipt_footer', null, 'Terima kasih atas kepercayaan Anda. Semoga Lekas Sembuh & Sehat Selalu.'),
             'wa_promo_template' => PharmacySetting::getValue($tenantId, 'wa_promo_template', null, 'Halo {nama_pelanggan}, ada Promo Apotek Hutama! Gunakan kode voucher {kode_voucher} ({nama_promo}) untuk potongan {diskon}. Berlaku s/d {berlaku_sampai}.'),
             'wa_report_template' => PharmacySetting::getValue($tenantId, 'wa_report_template', null, 'Laporan Harian Apotek Hutama - Tanggal {tanggal}: Omzet {omzet}, Transaksi {trx}.'),
+            'sales_ppn_rate' => PharmacySetting::getValue($tenantId, 'sales_ppn_rate', TenantContext::getBranchId(), '0'),
+            'hr_late_deduction_per_day' => PharmacySetting::getValue($tenantId, 'hr_late_deduction_per_day', null, '0'),
         ];
 
         if ($canPayment) {
@@ -315,6 +317,14 @@ class MasterBusinessController extends Controller
 
         foreach (['receipt_header', 'receipt_footer', 'wa_promo_template', 'wa_report_template'] as $key) {
             PharmacySetting::setValue($tenantId, $key, trim((string) ($validated[$key] ?? '')));
+        }
+
+        if (array_key_exists('sales_ppn_rate', $validated) && $validated['sales_ppn_rate'] !== null && $validated['sales_ppn_rate'] !== '') {
+            PharmacySetting::setValue($tenantId, 'sales_ppn_rate', (string) max(0, (float) $validated['sales_ppn_rate']), TenantContext::getBranchId());
+        }
+
+        if (array_key_exists('hr_late_deduction_per_day', $validated) && $validated['hr_late_deduction_per_day'] !== null && $validated['hr_late_deduction_per_day'] !== '') {
+            PharmacySetting::setValue($tenantId, 'hr_late_deduction_per_day', (string) max(0, (float) $validated['hr_late_deduction_per_day']));
         }
 
         if ($canPayment && array_key_exists('qris_static_payload', $validated)) {
@@ -355,7 +365,7 @@ class MasterBusinessController extends Controller
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
 
         if (WorkShift::where('tenant_id', $tenantId)->count() >= WorkShift::MAX_SHIFTS) {
-            return back()->with('error', 'Maksimal hanya boleh ' . WorkShift::MAX_SHIFTS . ' shift kerja. Silakan ubah atau hapus shift yang sudah ada.');
+            return back()->with('error', 'Maksimal hanya boleh '.WorkShift::MAX_SHIFTS.' shift kerja. Silakan ubah atau hapus shift yang sudah ada.');
         }
 
         $validated = $request->validate([

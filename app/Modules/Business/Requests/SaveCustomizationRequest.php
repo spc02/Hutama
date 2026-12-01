@@ -43,6 +43,8 @@ class SaveCustomizationRequest extends FormRequest
             'qris_static_payload' => ['nullable', 'string', 'max:1000'],
             'wa_promo_template' => ['nullable', 'string', 'max:1000'],
             'wa_report_template' => ['nullable', 'string', 'max:1000'],
+            'sales_ppn_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'hr_late_deduction_per_day' => ['nullable', 'numeric', 'min:0'],
             'groq_api_key' => ['nullable', 'string', 'max:2000'],
             'groq_text_model' => ['nullable', 'string', 'max:150'],
             'groq_vision_model' => ['nullable', 'string', 'max:150'],

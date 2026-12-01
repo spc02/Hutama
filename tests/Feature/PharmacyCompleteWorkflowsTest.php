@@ -253,7 +253,8 @@ class PharmacyCompleteWorkflowsTest extends TestCase
         $this->assertEquals('paid', $invoice->payment_status);
         $this->assertEquals(0, $invoice->balance_due);
 
-        // 5. Purchase return (resolving batch via batch_number when product_batch_id is null)
+        // 5. Purchase return (resolving batch via invoice item)
+        $invoiceItem = $invoice->items()->firstOrFail();
         $this->actingAs($this->user)->get(route('purchasing.returns'))->assertStatus(200);
         $this->actingAs($this->user)->get(route('purchasing.returns.create'))->assertStatus(200);
         $returnResponse = $this->actingAs($this->user)->post(route('purchasing.returns.store'), [
@@ -262,11 +263,8 @@ class PharmacyCompleteWorkflowsTest extends TestCase
             'reason' => 'Kemasan rusak',
             'items' => [
                 [
-                    'product_id' => $this->product->id,
-                    'product_batch_id' => '',
-                    'batch_number' => $batchNo,
+                    'purchase_invoice_item_id' => $invoiceItem->id,
                     'quantity' => 2,
-                    'buy_price' => 10000,
                 ],
             ],
         ]);

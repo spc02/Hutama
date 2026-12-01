@@ -50,10 +50,10 @@
                                     </td>
                                     <td class="py-1.5 px-2 text-slate-500">{{ $line->memo ?? '-' }}</td>
                                     <td class="py-1.5 px-2 text-right font-mono font-medium {{ $line->debit > 0 ? 'text-slate-900' : 'text-slate-300' }}">
-                                        {{ $line->debit > 0 ? number_format($line->debit, 0, ',', '.') : '-' }}
+                                        {{ $line->debit > 0 ? 'Rp ' . number_format($line->debit, 0, ',', '.') : '-' }}
                                     </td>
                                     <td class="py-1.5 px-2 text-right font-mono font-medium {{ $line->credit > 0 ? 'text-slate-900' : 'text-slate-300' }}">
-                                        {{ $line->credit > 0 ? number_format($line->credit, 0, ',', '.') : '-' }}
+                                        {{ $line->credit > 0 ? 'Rp ' . number_format($line->credit, 0, ',', '.') : '-' }}
                                     </td>
                                 </tr>
                             @endforeach

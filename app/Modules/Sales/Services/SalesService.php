@@ -8,6 +8,7 @@ use App\Core\Support\TenantContext;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\AuditLog\Models\ActivityLog;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Business\Models\WorkShift;
 use App\Modules\HR\Models\HrAttendance;
 use App\Modules\Inventory\Models\ProductBatch;
@@ -52,13 +53,18 @@ class SalesService
                 throw new BusinessRuleException('Cabang aktif belum dipilih.');
             }
 
-            // Optional active cashier shift (branches without shift open/close can checkout directly)
+            // Active cashier shift is required for POS checkout
             $shift = CashierShift::where('tenant_id', $tenantId)
                 ->where('branch_id', $branchId)
                 ->where('user_id', $user->id)
                 ->where('status', 'open')
+                ->lockForUpdate()
                 ->latest()
                 ->first();
+
+            if (! $shift) {
+                throw new BusinessRuleException('Anda wajib membuka Shift Kasir terlebih dahulu sebelum melakukan transaksi POS.');
+            }
 
             $items = $data['items'] ?? [];
             if (empty($items)) {
@@ -146,7 +152,6 @@ class SalesService
             if ($manualDiscount > $subtotal + 0.01) {
                 throw new BusinessRuleException('Diskon faktur tidak boleh melebihi subtotal.');
             }
-            $taxAmount = (float) ($data['tax_amount'] ?? 0);
             $voucherCode = trim((string) ($data['voucher_code'] ?? ''));
             $appliedVoucher = null;
             $voucherDiscount = 0.0;
@@ -158,7 +163,10 @@ class SalesService
             }
 
             $discountAmount = min($subtotal, max(0, $manualDiscount + $voucherDiscount));
-            $grandTotal = max(0, $subtotal - $discountAmount + $taxAmount);
+            $ppnRate = max(0.0, (float) (PharmacySetting::getValue($tenantId, 'sales_ppn_rate', $branchId, '0') ?? 0));
+            $taxableBase = max(0.0, $subtotal - $discountAmount);
+            $taxAmount = round($taxableBase * ($ppnRate / 100), 2);
+            $grandTotal = max(0, $taxableBase + $taxAmount);
             $paymentMethod = $data['payment_method'] ?? 'cash';
             $paymentDetails = [];
             $dueDate = null;
@@ -462,14 +470,21 @@ class SalesService
             $preparedReplacementItems = [];
             $replacementTotal = 0.0;
             $totalCostIssued = 0.0;
+            $canOverridePrice = AccessControlService::can(auth()->user(), 'sales.price_override');
 
             if ($compensationType === 'goods' && $replacementItemsInput->isNotEmpty()) {
                 foreach ($replacementItemsInput as $repItem) {
                     $repProduct = Product::with('baseUnit')->where('tenant_id', $tenantId)->findOrFail($repItem['product_id']);
                     $repQty = (float) $repItem['quantity'];
-                    $repPrice = array_key_exists('unit_price', $repItem) && $repItem['unit_price'] !== null && $repItem['unit_price'] !== ''
-                        ? (float) $repItem['unit_price']
-                        : (float) $repProduct->sell_price;
+                    $repPrice = (float) $repProduct->sell_price;
+
+                    if ($canOverridePrice && array_key_exists('unit_price', $repItem) && $repItem['unit_price'] !== null && $repItem['unit_price'] !== '') {
+                        $requestedPrice = (float) $repItem['unit_price'];
+                        if ($requestedPrice < 0) {
+                            throw new BusinessRuleException("Harga satuan pengganti untuk {$repProduct->name} tidak boleh negatif.");
+                        }
+                        $repPrice = $requestedPrice;
+                    }
                     $repSubtotal = round($repQty * $repPrice, 2);
 
                     $consumedBatches = $this->inventoryService->deductStockFefo(
@@ -504,14 +519,16 @@ class SalesService
                 ? round($replacementTotal - $totalRefund, 2)
                 : 0.0;
 
-            if ($compensationType === 'money') {
-                $previousRefundTotal = (float) SaleReturn::where('sale_id', $sale->id)->sum('total_amount');
-                $maxRefundable = $sale->payment_method === 'credit'
-                    ? (float) $sale->amount_paid
-                    : min((float) $sale->grand_total, (float) $sale->amount_paid);
-                if ($previousRefundTotal + $totalRefund > $maxRefundable + 0.01) {
-                    throw new BusinessRuleException('Total refund melebihi nominal pembayaran faktur.');
-                }
+            $previousRefundTotal = (float) SaleReturn::where('sale_id', $sale->id)->sum('total_amount');
+            $maxRefundable = $sale->payment_method === 'credit'
+                ? (float) $sale->amount_paid
+                : min((float) $sale->grand_total, (float) $sale->amount_paid);
+            $cashOutAmount = $compensationType === 'money'
+                ? $totalRefund
+                : ($priceDifference < 0 ? abs($priceDifference) : 0.0);
+
+            if ($cashOutAmount > 0 && ($previousRefundTotal + $cashOutAmount > $maxRefundable + 0.01)) {
+                throw new BusinessRuleException('Total refund melebihi nominal pembayaran faktur.');
             }
 
             $saleReturn = SaleReturn::create([
@@ -570,15 +587,18 @@ class SalesService
                     $journalLines[] = ['account_code' => '5-1001', 'debit' => $totalCostIssued, 'credit' => 0, 'memo' => "HPP Barang Pengganti {$saleReturn->return_number}"];
                     $journalLines[] = ['account_code' => '1-1004', 'debit' => 0, 'credit' => $totalCostIssued, 'memo' => "Stok Barang Pengganti Keluar {$saleReturn->return_number}"];
                 }
-                if (abs($priceDifference) > 0.01) {
+                if (! empty($preparedReplacementItems)) {
                     $diffAccount = $diffPayMethod === 'cash' ? '1-1001' : '1-1002';
-                    if ($priceDifference > 0) {
+                    if ($totalRefund > 0) {
+                        $journalLines[] = ['account_code' => '4-1001', 'debit' => $totalRefund, 'credit' => 0, 'memo' => "Retur Penjualan Tukar Barang {$saleReturn->return_number}"];
+                    }
+                    if ($replacementTotal > 0) {
+                        $journalLines[] = ['account_code' => '4-1001', 'debit' => 0, 'credit' => $replacementTotal, 'memo' => "Penjualan Barang Pengganti {$saleReturn->return_number}"];
+                    }
+                    if ($priceDifference > 0.01) {
                         $journalLines[] = ['account_code' => $diffAccount, 'debit' => $priceDifference, 'credit' => 0, 'memo' => "Tambahan Bayar Tukar Barang {$saleReturn->return_number}"];
-                        $journalLines[] = ['account_code' => '4-1001', 'debit' => 0, 'credit' => $priceDifference, 'memo' => "Selisih Penjualan Tukar Barang {$saleReturn->return_number}"];
-                    } else {
-                        $absDiff = abs($priceDifference);
-                        $journalLines[] = ['account_code' => '4-1001', 'debit' => $absDiff, 'credit' => 0, 'memo' => "Selisih Retur Tukar Barang {$saleReturn->return_number}"];
-                        $journalLines[] = ['account_code' => $diffAccount, 'debit' => 0, 'credit' => $absDiff, 'memo' => "Kembalian Selisih Tukar Barang {$saleReturn->return_number}"];
+                    } elseif ($priceDifference < -0.01) {
+                        $journalLines[] = ['account_code' => $diffAccount, 'debit' => 0, 'credit' => abs($priceDifference), 'memo' => "Kembalian Selisih Tukar Barang {$saleReturn->return_number}"];
                     }
                 }
             } else {

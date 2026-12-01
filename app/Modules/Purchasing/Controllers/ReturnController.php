@@ -12,7 +12,9 @@ use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Product\Models\Product;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\PurchaseInvoiceItem;
 use App\Modules\Purchasing\Models\PurchaseReturn;
+use App\Modules\Purchasing\Models\PurchaseReturnItem;
 use App\Modules\Purchasing\Requests\StoreReturnRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -96,25 +98,46 @@ class ReturnController extends Controller
 
                 foreach ($itemsToReturn as $item) {
                     $qty = (float) $item['quantity'];
-                    $price = (float) $item['buy_price'];
-                    $subtotal = $qty * $price;
+
+                    $invoiceItem = PurchaseInvoiceItem::where('purchase_invoice_id', $invoice->id)
+                        ->lockForUpdate()
+                        ->find($item['purchase_invoice_item_id']);
+
+                    if (! $invoiceItem) {
+                        throw new BusinessRuleException('Item faktur tidak ditemukan pada faktur pembelian yang dipilih.');
+                    }
+
+                    if (! empty($item['product_id']) && (int) $item['product_id'] !== (int) $invoiceItem->product_id) {
+                        throw new BusinessRuleException('Produk yang dipilih tidak sesuai dengan faktur pembelian.');
+                    }
+
+                    $alreadyReturnedQty = (float) PurchaseReturnItem::where('purchase_invoice_item_id', $invoiceItem->id)
+                        ->lockForUpdate()
+                        ->sum('quantity');
+
+                    $receivedQty = (float) ($invoiceItem->base_quantity > 0 ? $invoiceItem->base_quantity : $invoiceItem->quantity);
+                    $remainingReturnable = max(0.0, $receivedQty - $alreadyReturnedQty);
+
+                    if ($qty > $remainingReturnable + 0.0001) {
+                        $productName = $invoiceItem->product?->name ?? 'Obat';
+                        throw new BusinessRuleException("Jumlah retur untuk {$productName} melebihi sisa yang dapat diretur (maksimal: {$remainingReturnable}).");
+                    }
+
+                    $price = (float) ($invoiceItem->hpp_per_base_unit > 0 ? $invoiceItem->hpp_per_base_unit : $invoiceItem->buy_price);
+                    $subtotal = round($qty * $price, 2);
 
                     $batchQuery = ProductBatch::where('tenant_id', $tenantId)
                         ->where('branch_id', $branchId)
                         ->lockForUpdate();
 
-                    if (! empty($item['product_batch_id'])) {
-                        $batch = (clone $batchQuery)->where('id', $item['product_batch_id'])->first();
-                    } else {
-                        $batch = (clone $batchQuery)
-                            ->where('product_id', $item['product_id'])
-                            ->when(! empty($item['batch_number']), fn ($q) => $q->where('batch_number', $item['batch_number']))
-                            ->first();
-                    }
+                    $batch = (clone $batchQuery)
+                        ->where('product_id', $invoiceItem->product_id)
+                        ->when(! empty($invoiceItem->batch_number), fn ($q) => $q->where('batch_number', $invoiceItem->batch_number))
+                        ->first();
 
                     if (! $batch || $batch->current_stock < $qty) {
                         $sisa = $batch ? (float) $batch->current_stock : 0;
-                        $batchLabel = $batch->batch_number ?? ($item['batch_number'] ?? '-');
+                        $batchLabel = $batch->batch_number ?? ($invoiceItem->batch_number ?? '-');
                         throw new BusinessRuleException("Stok batch {$batchLabel} tidak mencukupi untuk diretur (sisa stok saat ini: {$sisa}, diminta retur: {$qty}).");
                     }
 
@@ -125,7 +148,7 @@ class ReturnController extends Controller
                     StockMovement::create([
                         'tenant_id' => $tenantId,
                         'branch_id' => $branchId,
-                        'product_id' => $item['product_id'],
+                        'product_id' => $invoiceItem->product_id,
                         'product_batch_id' => $batch->id,
                         'movement_type' => 'out',
                         'quantity_in' => 0,
@@ -140,7 +163,8 @@ class ReturnController extends Controller
 
                     $totalAmount += $subtotal;
                     $preparedItems[] = [
-                        'product_id' => $item['product_id'],
+                        'purchase_invoice_item_id' => $invoiceItem->id,
+                        'product_id' => $invoiceItem->product_id,
                         'product_batch_id' => $batch->id,
                         'quantity' => $qty,
                         'buy_price' => $price,

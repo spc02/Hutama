@@ -44,8 +44,8 @@
                             <td class="py-2.5 px-3 font-mono text-slate-500">{{ $l->entry->entry_date->format('d/m/Y') }}</td>
                             <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $l->entry->entry_number }}</td>
                             <td class="py-2.5 px-3 font-medium">{{ $l->memo ?? $l->entry->description }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold">{{ $l->debit > 0 ? number_format($l->debit, 0, ',', '.') : '-' }}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold">{{ $l->credit > 0 ? number_format($l->credit, 0, ',', '.') : '-' }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono font-bold">{{ $l->debit > 0 ? 'Rp ' . number_format($l->debit, 0, ',', '.') : '-' }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono font-bold">{{ $l->credit > 0 ? 'Rp ' . number_format($l->credit, 0, ',', '.') : '-' }}</td>
                         </tr>
                     @empty
                         <tr>

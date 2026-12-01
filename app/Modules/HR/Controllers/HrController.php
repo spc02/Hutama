@@ -4,7 +4,9 @@ namespace App\Modules\HR\Controllers;
 
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Business\Models\WorkShift;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\HrAttendance;
@@ -14,10 +16,15 @@ use App\Modules\User\Services\AccessControlService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class HrController extends Controller
 {
+    public function __construct(
+        protected AccountingService $accountingService
+    ) {}
+
     private function resolveBranchScope(Request $request): array
     {
         $user = auth()->user();
@@ -167,7 +174,7 @@ class HrController extends Controller
             $employee = Employee::firstOrCreate(
                 ['tenant_id' => $tenantId, 'branch_id' => $branchId, 'name' => $name],
                 [
-                    'employee_code' => 'KRY-' . str_pad((string) (Employee::where('tenant_id', $tenantId)->count() + 1), 3, '0', STR_PAD_LEFT),
+                    'employee_code' => 'KRY-'.str_pad((string) (Employee::where('tenant_id', $tenantId)->count() + 1), 3, '0', STR_PAD_LEFT),
                     'position' => 'Kasir',
                     'default_shift' => $resolvedShiftName,
                     'base_salary' => 0,
@@ -420,54 +427,64 @@ class HrController extends Controller
             return back()->with('error', 'Belum ada data karyawan aktif. Silakan tambahkan karyawan terlebih dahulu.');
         }
 
+        $latePenaltyPerDay = max(0.0, (float) (PharmacySetting::getValue($tenantId, 'hr_late_deduction_per_day', null, '0') ?? 0));
+
         $createdCount = 0;
-        foreach ($employees as $emp) {
-            $presentDays = HrAttendance::where('employee_id', $emp->id)
-                ->where('attendance_date', 'like', "{$periodMonth}%")
-                ->whereIn('status', ['hadir', 'terlambat'])
-                ->count();
+        DB::transaction(function () use ($employees, $periodMonth, $tenantId, $user, $latePenaltyPerDay, &$createdCount) {
+            foreach ($employees as $emp) {
+                $presentDays = HrAttendance::where('employee_id', $emp->id)
+                    ->where('attendance_date', 'like', "{$periodMonth}%")
+                    ->whereIn('status', ['hadir', 'terlambat'])
+                    ->count();
 
-            $lateDays = HrAttendance::where('employee_id', $emp->id)
-                ->where('attendance_date', 'like', "{$periodMonth}%")
-                ->where('status', 'terlambat')
-                ->count();
+                $lateDays = HrAttendance::where('employee_id', $emp->id)
+                    ->where('attendance_date', 'like', "{$periodMonth}%")
+                    ->where('status', 'terlambat')
+                    ->count();
 
-            $existing = HrPayroll::where('employee_id', $emp->id)
-                ->where('period_month', $periodMonth)
-                ->first();
+                $lateDeduction = round($lateDays * $latePenaltyPerDay, 2);
 
-            if ($existing) {
-                if ($existing->status === 'draft') {
-                    $net = (float) $emp->base_salary + (float) $emp->allowance + (float) $existing->bonus_overtime - (float) $existing->deduction_kasbon;
-                    $existing->update([
-                        'base_salary' => $emp->base_salary,
-                        'allowance' => $emp->allowance,
-                        'present_days' => $presentDays,
-                        'late_days' => $lateDays,
-                        'net_salary' => max(0, $net),
-                    ]);
+                $existing = HrPayroll::where('employee_id', $emp->id)
+                    ->where('period_month', $periodMonth)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing) {
+                    if ($existing->status === 'draft') {
+                        $net = (float) $emp->base_salary + (float) $emp->allowance + (float) $existing->bonus_overtime - (float) $existing->deduction_kasbon - $lateDeduction;
+                        $existing->update([
+                            'base_salary' => $emp->base_salary,
+                            'allowance' => $emp->allowance,
+                            'late_deduction' => $lateDeduction,
+                            'present_days' => $presentDays,
+                            'late_days' => $lateDays,
+                            'net_salary' => max(0, $net),
+                        ]);
+                    }
+
+                    continue;
                 }
-                continue;
-            }
 
-            $net = (float) $emp->base_salary + (float) $emp->allowance;
-            HrPayroll::create([
-                'tenant_id' => $tenantId,
-                'branch_id' => $emp->branch_id,
-                'employee_id' => $emp->id,
-                'period_month' => $periodMonth,
-                'base_salary' => $emp->base_salary,
-                'allowance' => $emp->allowance,
-                'bonus_overtime' => 0,
-                'deduction_kasbon' => 0,
-                'net_salary' => max(0, $net),
-                'present_days' => $presentDays,
-                'late_days' => $lateDays,
-                'status' => 'draft',
-                'created_by' => $user->id,
-            ]);
-            $createdCount++;
-        }
+                $net = (float) $emp->base_salary + (float) $emp->allowance - $lateDeduction;
+                HrPayroll::create([
+                    'tenant_id' => $tenantId,
+                    'branch_id' => $emp->branch_id,
+                    'employee_id' => $emp->id,
+                    'period_month' => $periodMonth,
+                    'base_salary' => $emp->base_salary,
+                    'allowance' => $emp->allowance,
+                    'bonus_overtime' => 0,
+                    'deduction_kasbon' => 0,
+                    'late_deduction' => $lateDeduction,
+                    'net_salary' => max(0, $net),
+                    'present_days' => $presentDays,
+                    'late_days' => $lateDays,
+                    'status' => 'draft',
+                    'created_by' => $user->id,
+                ]);
+                $createdCount++;
+            }
+        });
 
         return redirect()->route('hr.payroll', ['month' => $periodMonth, 'branch_id' => $branchFilter])
             ->with('success', "Daftar gaji periode {$periodMonth} berhasil disiapkan ({$createdCount} karyawan baru digenerate).");
@@ -478,24 +495,40 @@ class HrController extends Controller
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
         abort_unless((int) $payroll->tenant_id === (int) $tenantId, 403);
 
-        if ($payroll->status === 'paid') {
-            return back()->with('error', 'Gaji yang sudah dibayar tidak bisa diubah.');
-        }
-
         $validated = $request->validate([
             'bonus_overtime' => ['required', 'numeric', 'min:0'],
             'deduction_kasbon' => ['required', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $net = (float) $payroll->base_salary + (float) $payroll->allowance + (float) $validated['bonus_overtime'] - (float) $validated['deduction_kasbon'];
+        $updated = DB::transaction(function () use ($payroll, $tenantId, $validated) {
+            $lockedPayroll = HrPayroll::where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->findOrFail($payroll->id);
 
-        $payroll->update([
-            'bonus_overtime' => $validated['bonus_overtime'],
-            'deduction_kasbon' => $validated['deduction_kasbon'],
-            'net_salary' => max(0, $net),
-            'notes' => $validated['notes'] ?? null,
-        ]);
+            if ($lockedPayroll->status === 'paid') {
+                return false;
+            }
+
+            $net = (float) $lockedPayroll->base_salary
+                + (float) $lockedPayroll->allowance
+                + (float) $validated['bonus_overtime']
+                - (float) $validated['deduction_kasbon']
+                - (float) $lockedPayroll->late_deduction;
+
+            $lockedPayroll->update([
+                'bonus_overtime' => $validated['bonus_overtime'],
+                'deduction_kasbon' => $validated['deduction_kasbon'],
+                'net_salary' => max(0, $net),
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            return true;
+        });
+
+        if (! $updated) {
+            return back()->with('error', 'Gaji yang sudah dibayar tidak bisa diubah.');
+        }
 
         return back()->with('success', "Komponen gaji {$payroll->employee->name} berhasil diperbarui.");
     }
@@ -505,10 +538,45 @@ class HrController extends Controller
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
         abort_unless((int) $payroll->tenant_id === (int) $tenantId, 403);
 
-        $payroll->update([
-            'status' => 'paid',
-            'paid_date' => now()->toDateString(),
-        ]);
+        $paid = DB::transaction(function () use ($payroll, $tenantId) {
+            $lockedPayroll = HrPayroll::with('employee:id,name')
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->findOrFail($payroll->id);
+
+            if ($lockedPayroll->status === 'paid') {
+                return false;
+            }
+
+            $paidDate = now()->toDateString();
+            $lockedPayroll->update([
+                'status' => 'paid',
+                'paid_date' => $paidDate,
+            ]);
+
+            $netSalary = (float) $lockedPayroll->net_salary;
+            if ($netSalary > 0) {
+                $empName = $lockedPayroll->employee?->name ?? 'Karyawan';
+                $this->accountingService->postJournal(
+                    description: "Pembayaran Gaji {$empName} ({$lockedPayroll->period_month})",
+                    lines: [
+                        ['account_code' => '6-1001', 'debit' => $netSalary, 'credit' => 0, 'memo' => "Beban Gaji {$empName} ({$lockedPayroll->period_month})"],
+                        ['account_code' => '1-1001', 'debit' => 0, 'credit' => $netSalary, 'memo' => "Pembayaran Gaji Kas {$empName} ({$lockedPayroll->period_month})"],
+                    ],
+                    referenceType: 'HrPayroll',
+                    referenceId: $lockedPayroll->id,
+                    entryDate: $paidDate,
+                    tenantId: $tenantId,
+                    branchId: $lockedPayroll->branch_id
+                );
+            }
+
+            return true;
+        });
+
+        if (! $paid) {
+            return back()->with('error', "Gaji {$payroll->employee->name} periode {$payroll->period_month} sudah dibayar sebelumnya.");
+        }
 
         return back()->with('success', "Gaji {$payroll->employee->name} ditandai sudah dibayar.");
     }
@@ -544,7 +612,7 @@ class HrController extends Controller
         ]);
 
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
-        $code = 'KRY-' . str_pad((string) (Employee::where('tenant_id', $tenantId)->count() + 1), 3, '0', STR_PAD_LEFT);
+        $code = 'KRY-'.str_pad((string) (Employee::where('tenant_id', $tenantId)->count() + 1), 3, '0', STR_PAD_LEFT);
 
         Employee::create(array_merge($validated, [
             'tenant_id' => $tenantId,

@@ -256,10 +256,7 @@
                     <td class="py-2.5 px-3">
                         <div class="font-bold text-slate-800">${item.product_name}</div>
                         <div class="text-[11px] font-mono text-slate-500">Batch: ${item.batch_number}</div>
-                        <input type="hidden" name="items[${idx}][product_id]" value="${item.product_id}">
-                        <input type="hidden" name="items[${idx}][product_batch_id]" value="${item.batch_id}">
-                        <input type="hidden" name="items[${idx}][batch_number]" value="${item.batch_number}">
-                        <input type="hidden" name="items[${idx}][buy_price]" value="${item.buy_price}">
+                        <input type="hidden" name="items[${idx}][purchase_invoice_item_id]" value="${item.id}">
                     </td>
                     <td class="py-2.5 px-3 text-right font-mono">${item.qty}</td>
                     <td class="py-2.5 px-3 text-center font-mono font-bold ${item.available_stock > 0 ? 'text-emerald-700' : 'text-rose-600'}">

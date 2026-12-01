@@ -4,6 +4,8 @@ namespace App\Modules\Product\Controllers;
 
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Modules\Accounting\Services\AccountingService;
+use App\Modules\AuditLog\Models\ActivityLog;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Product\Models\HppCorrection;
@@ -24,7 +26,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ProductController extends Controller
 {
     public function __construct(
-        protected InventoryService $inventoryService
+        protected InventoryService $inventoryService,
+        protected AccountingService $accountingService
     ) {}
 
     public function index(Request $request): View
@@ -416,17 +419,41 @@ class ProductController extends Controller
         $user = auth()->user();
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $branchId = TenantContext::getBranchId() ?? $user->current_branch_id;
-        $product = Product::findOrFail($validated['product_id']);
         $newHpp = (float) $validated['new_hpp'];
-        $oldHpp = (float) $product->buy_price;
 
-        DB::transaction(function () use ($validated, $tenantId, $branchId, $user, $product, $newHpp, &$oldHpp) {
+        $productName = '';
+
+        DB::transaction(function () use ($validated, $tenantId, $branchId, $user, $newHpp, &$productName) {
+            $product = Product::where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($validated['product_id']);
+            $productName = $product->name;
+            $oldHpp = (float) $product->buy_price;
+            $totalDiff = 0.0;
+            $effectiveBranchId = $branchId;
+
             if (! empty($validated['product_batch_id'])) {
-                $batch = ProductBatch::find($validated['product_batch_id']);
-                if ($batch) {
-                    $oldHpp = (float) $batch->buy_price;
+                $batch = ProductBatch::where('tenant_id', $tenantId)
+                    ->where('product_id', $product->id)
+                    ->lockForUpdate()
+                    ->findOrFail($validated['product_batch_id']);
+
+                $oldHpp = (float) $batch->buy_price;
+                $stockQty = (float) $batch->current_stock;
+                $totalDiff = round(($newHpp - $oldHpp) * $stockQty, 2);
+                $effectiveBranchId = $batch->branch_id ?? $effectiveBranchId;
+                $batch->update(['buy_price' => $newHpp]);
+            } else {
+                $batches = ProductBatch::where('tenant_id', $tenantId)
+                    ->where('product_id', $product->id)
+                    ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+                    ->where('current_stock', '>', 0)
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($batches as $batch) {
+                    $totalDiff += round(($newHpp - (float) $batch->buy_price) * (float) $batch->current_stock, 2);
                     $batch->update(['buy_price' => $newHpp]);
                 }
+                $totalDiff = round($totalDiff, 2);
             }
 
             $margin = $newHpp > 0 ? round((((float) $product->sell_price - $newHpp) / $newHpp) * 100, 2) : 0;
@@ -435,9 +462,9 @@ class ProductController extends Controller
                 'margin_percentage' => $margin,
             ]);
 
-            HppCorrection::create([
+            $correction = HppCorrection::create([
                 'tenant_id' => $tenantId,
-                'branch_id' => $branchId,
+                'branch_id' => $effectiveBranchId,
                 'product_id' => $product->id,
                 'product_batch_id' => $validated['product_batch_id'] ?? null,
                 'old_hpp' => $oldHpp,
@@ -445,9 +472,52 @@ class ProductController extends Controller
                 'reason' => $validated['reason'],
                 'user_id' => $user->id,
             ]);
+
+            ActivityLog::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $effectiveBranchId,
+                'user_id' => $user->id,
+                'module' => 'Product',
+                'action' => 'hpp_correction',
+                'description' => sprintf('Koreksi HPP %s dari Rp %s menjadi Rp %s (%s)', $product->name, number_format($oldHpp, 0, ',', '.'), number_format($newHpp, 0, ',', '.'), $validated['reason']),
+                'subject_type' => HppCorrection::class,
+                'subject_id' => $correction->id,
+                'properties' => [
+                    'product_id' => $product->id,
+                    'product_batch_id' => $validated['product_batch_id'] ?? null,
+                    'old_hpp' => $oldHpp,
+                    'new_hpp' => $newHpp,
+                    'value_diff' => $totalDiff,
+                    'reason' => $validated['reason'],
+                    'user_id' => $user->id,
+                ],
+            ]);
+
+            if (abs($totalDiff) > 0.01) {
+                $absDiff = abs($totalDiff);
+                $lines = $totalDiff > 0
+                    ? [
+                        ['account_code' => '1-1004', 'debit' => $absDiff, 'credit' => 0, 'memo' => "Kenaikan Nilai Persediaan Koreksi HPP {$product->name}"],
+                        ['account_code' => '5-1002', 'debit' => 0, 'credit' => $absDiff, 'memo' => "Selisih Penyesuaian HPP {$product->name}"],
+                    ]
+                    : [
+                        ['account_code' => '5-1002', 'debit' => $absDiff, 'credit' => 0, 'memo' => "Penurunan Nilai Persediaan Koreksi HPP {$product->name}"],
+                        ['account_code' => '1-1004', 'debit' => 0, 'credit' => $absDiff, 'memo' => "Pengurangan Persediaan Koreksi HPP {$product->name}"],
+                    ];
+
+                $this->accountingService->postJournal(
+                    description: "Koreksi HPP {$product->name}: {$validated['reason']}",
+                    lines: $lines,
+                    referenceType: 'HppCorrection',
+                    referenceId: $correction->id,
+                    entryDate: now()->toDateString(),
+                    tenantId: $tenantId,
+                    branchId: $effectiveBranchId
+                );
+            }
         });
 
-        return redirect()->route('products.hpp_history')->with('success', "Koreksi HPP {$product->name} berhasil dicatat.");
+        return redirect()->route('products.hpp_history')->with('success', "Koreksi HPP {$productName} berhasil dicatat.");
     }
 
     public function hppHistory(): View

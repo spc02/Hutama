@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Business\Models\Branch;
 use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\HrAttendance;
@@ -34,6 +35,8 @@ class HrModuleTest extends TestCase
             'slug' => 'apotek-hutama-hr',
             'is_active' => true,
         ]);
+
+        AccountingService::seedDefaultChartOfAccounts($this->tenant->id);
 
         $this->branch = Branch::create([
             'tenant_id' => $this->tenant->id,

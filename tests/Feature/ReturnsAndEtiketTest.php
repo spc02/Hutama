@@ -12,6 +12,7 @@ use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\PurchaseInvoiceItem;
 use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleItem;
@@ -267,16 +268,28 @@ class ReturnsAndEtiketTest extends TestCase
             'status' => 'received',
         ]);
 
+        $invoiceItem = PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice->id,
+            'product_id' => $this->product->id,
+            'unit_id' => $this->product->base_unit_id,
+            'conversion_factor' => 1,
+            'batch_number' => $this->batch->batch_number,
+            'expired_date' => $this->batch->expired_date,
+            'quantity' => 20,
+            'base_quantity' => 20,
+            'buy_price' => 3000,
+            'hpp_per_base_unit' => 3000,
+            'subtotal' => 60000,
+        ]);
+
         $response = $this->post(route('purchasing.returns.store'), [
             'purchase_invoice_id' => $invoice->id,
             'return_date' => now()->toDateString(),
             'reason' => 'Kemasan obat basah',
             'items' => [
                 [
-                    'product_id' => $this->product->id,
-                    'product_batch_id' => $this->batch->id,
+                    'purchase_invoice_item_id' => $invoiceItem->id,
                     'quantity' => 5,
-                    'buy_price' => 3000,
                 ],
             ],
         ]);
@@ -328,6 +341,20 @@ class ReturnsAndEtiketTest extends TestCase
             'status' => 'received',
         ]);
 
+        $invoiceItem = PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice->id,
+            'product_id' => $this->product->id,
+            'unit_id' => $this->product->base_unit_id,
+            'conversion_factor' => 1,
+            'batch_number' => $this->batch->batch_number,
+            'expired_date' => $this->batch->expired_date,
+            'quantity' => 16,
+            'base_quantity' => 16,
+            'buy_price' => 3000,
+            'hpp_per_base_unit' => 3000,
+            'subtotal' => 48000,
+        ]);
+
         $response = $this->post(route('purchasing.returns.store'), [
             'purchase_invoice_id' => $invoice->id,
             'return_date' => now()->toDateString(),
@@ -336,10 +363,8 @@ class ReturnsAndEtiketTest extends TestCase
             'reason' => 'Botol obat pecah 2 pcs',
             'items' => [
                 [
-                    'product_id' => $this->product->id,
-                    'product_batch_id' => $this->batch->id,
+                    'purchase_invoice_item_id' => $invoiceItem->id,
                     'quantity' => 2,
-                    'buy_price' => 3000,
                 ],
             ],
         ]);
@@ -511,6 +536,20 @@ class ReturnsAndEtiketTest extends TestCase
             'status' => 'received',
         ]);
 
+        $invoiceItem = PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice->id,
+            'product_id' => $this->product->id,
+            'unit_id' => $this->product->base_unit_id,
+            'conversion_factor' => 1,
+            'batch_number' => $this->batch->batch_number,
+            'expired_date' => $this->batch->expired_date,
+            'quantity' => 16,
+            'base_quantity' => 16,
+            'buy_price' => 3000,
+            'hpp_per_base_unit' => 3000,
+            'subtotal' => 48000,
+        ]);
+
         // Return 2 pcs @ 3000 = 6000, receive 1 pc @ 10000 = 10000 -> diff +4000
         $response = $this->post(route('purchasing.returns.store'), [
             'purchase_invoice_id' => $invoice->id,
@@ -519,10 +558,8 @@ class ReturnsAndEtiketTest extends TestCase
             'reason' => 'Tukar barang ke Cefixime',
             'items' => [
                 [
-                    'product_id' => $this->product->id,
-                    'product_batch_id' => $this->batch->id,
+                    'purchase_invoice_item_id' => $invoiceItem->id,
                     'quantity' => 2,
-                    'buy_price' => 3000,
                 ],
             ],
             'replacement_items' => [
