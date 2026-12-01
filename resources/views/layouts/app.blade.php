@@ -482,6 +482,9 @@
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.stock ? 'rotate-180 text-cyan-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.stock" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
+                            <a href="{{ route('inventory.opening_stock') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.opening_stock*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Stok Awal (Tanpa Faktur)
+                            </a>
                             <a href="{{ route('inventory.batches') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('inventory.batches*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Batch &amp; Expired (FEFO)
                             </a>

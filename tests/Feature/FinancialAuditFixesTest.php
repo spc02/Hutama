@@ -28,6 +28,7 @@ use App\Modules\Sales\Models\SaleReturn;
 use App\Modules\Tenant\Models\Tenant;
 use App\Modules\User\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 class FinancialAuditFixesTest extends TestCase
@@ -844,5 +845,70 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertEquals(0, JournalEntry::withoutGlobalScopes()->count());
         $this->assertEquals(2, Product::withoutGlobalScopes()->count());
         $this->assertEquals(1, Supplier::withoutGlobalScopes()->count());
+    }
+
+    public function test_opening_stock_manual_and_csv_import_post_inventory_vs_capital_journal(): void
+    {
+        $env = $this->seedEnvironment();
+
+        // 1. Page & CSV template accessible
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('inventory.opening_stock'))
+            ->assertOk();
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('inventory.opening_stock.template'))
+            ->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+
+        // 2. Manual multi-row opening stock: 10 pcs productA @ 3,000 = 30,000
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opening_stock.store'), [
+                'opening_date' => now()->toDateString(),
+                'notes' => 'Stok awal manual',
+                'items' => [
+                    [
+                        'product_id' => $env['productA']->id,
+                        'quantity' => 10,
+                        'batch_number' => 'AWAL-A1',
+                        'expired_date' => now()->addYear()->toDateString(),
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('inventory.opening_stock'))
+            ->assertSessionHas('success');
+
+        // 3. CSV import opening stock: 5 pcs productB @ 6,000 = 30,000
+        $csvContent = implode("\n", [
+            'kode_produk,nama_produk,qty_stok_awal,no_batch,expired_date,hpp_modal',
+            'OBT-A,Paracetamol 500mg,0,AWAL-01,'.now()->addYear()->toDateString().',3000',
+            'OBT-B,Amoxicillin 500mg,5,AWAL-B1,'.now()->addYear()->toDateString().',6000',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('stok_awal.csv', $csvContent);
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opening_stock.import'), [
+                'opening_date' => now()->toDateString(),
+                'csv_file' => $file,
+                'notes' => 'Import CSV stok awal',
+            ])
+            ->assertRedirect(route('inventory.opening_stock'))
+            ->assertSessionHas('success');
+
+        // Verify batches & accounting balance: Persediaan (1-1004) = 60,000, Modal (3-1001) = 60,000
+        $invCoa = ChartOfAccount::where('tenant_id', $env['tenant']->id)->where('code', '1-1004')->firstOrFail();
+        $capCoa = ChartOfAccount::where('tenant_id', $env['tenant']->id)->where('code', '3-1001')->firstOrFail();
+
+        $invBalance = round((float) JournalEntryLine::where('chart_of_account_id', $invCoa->id)->sum('debit') - (float) JournalEntryLine::where('chart_of_account_id', $invCoa->id)->sum('credit'), 2);
+        $capBalance = round((float) JournalEntryLine::where('chart_of_account_id', $capCoa->id)->sum('credit') - (float) JournalEntryLine::where('chart_of_account_id', $capCoa->id)->sum('debit'), 2);
+
+        $this->assertEquals(60000, $invBalance);
+        $this->assertEquals(60000, $capBalance);
+        $this->assertDatabaseHas('product_batches', ['batch_number' => 'AWAL-A1', 'current_stock' => 10]);
+        $this->assertDatabaseHas('product_batches', ['batch_number' => 'AWAL-B1', 'current_stock' => 5]);
     }
 }

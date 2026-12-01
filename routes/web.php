@@ -71,6 +71,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/inventory/price-check', [InventoryController::class, 'priceCheck'])->middleware('perm:inventory.price_check')->name('inventory.price_check');
     Route::middleware('perm:inventory.stock')->group(function () {
         Route::get('/inventory/batches', [InventoryController::class, 'batches'])->name('inventory.batches');
+        Route::get('/inventory/opening-stock', [InventoryController::class, 'openingStock'])->name('inventory.opening_stock');
+        Route::get('/inventory/opening-stock/template', [InventoryController::class, 'downloadOpeningStockTemplate'])->name('inventory.opening_stock.template');
+        Route::post('/inventory/opening-stock', [InventoryController::class, 'storeOpeningStock'])->name('inventory.opening_stock.store');
+        Route::post('/inventory/opening-stock/import', [InventoryController::class, 'importOpeningStock'])->name('inventory.opening_stock.import');
         Route::get('/inventory/stock-card', [InventoryController::class, 'stockCard'])->name('inventory.stock_card');
         Route::get('/inventory/opname', [InventoryController::class, 'opname'])->name('inventory.opname');
         Route::get('/inventory/opname/create', [InventoryController::class, 'createOpname'])->name('inventory.opname.create');

@@ -7,6 +7,7 @@ use App\Core\Support\DocumentNumberGenerator;
 use App\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Services\AccountingService;
+use App\Modules\AuditLog\Models\ActivityLog;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Inventory\Models\BranchTransfer;
 use App\Modules\Inventory\Models\ProductBatch;
@@ -19,18 +20,22 @@ use App\Modules\Inventory\Requests\ReconcileOpnameRequest;
 use App\Modules\Inventory\Requests\StoreAdjustmentRequest;
 use App\Modules\Inventory\Requests\StoreOpnameRequest;
 use App\Modules\Inventory\Requests\StoreTransferRequest;
+use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Inventory\Services\TransferService;
 use App\Modules\Product\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use SplFileObject;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class InventoryController extends Controller
 {
     public function __construct(
         protected AccountingService $accountingService,
+        protected InventoryService $inventoryService,
         protected TransferService $transferService
     ) {}
 
@@ -500,5 +505,256 @@ class InventoryController extends Controller
         }
 
         return view('modules.inventory.price_check', compact('products', 'branches', 'stockMatrix', 'search'));
+    }
+
+    // --- STOK AWAL TOKO (TANPA FAKTUR) ---
+    public function openingStock(): View
+    {
+        $branchId = TenantContext::getBranchId();
+        $products = Product::with('baseUnit:id,code')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'buy_price', 'base_unit_id']);
+
+        $recentMovements = StockMovement::with(['product:id,code,name', 'batch:id,batch_number,expired_date,buy_price', 'user:id,name'])
+            ->where('branch_id', $branchId)
+            ->where('reference_type', 'OpeningStock')
+            ->latest()
+            ->limit(30)
+            ->get();
+
+        return view('modules.inventory.opening_stock', compact('products', 'recentMovements'));
+    }
+
+    public function downloadOpeningStockTemplate(): StreamedResponse
+    {
+        $products = Product::where('is_active', true)
+            ->orderBy('name')
+            ->get(['code', 'name', 'buy_price']);
+
+        $defaultExp = now()->addYears(2)->toDateString();
+        $defaultBatch = 'AWAL-'.now()->format('Ymd');
+
+        return response()->streamDownload(function () use ($products, $defaultExp, $defaultBatch): void {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['kode_produk', 'nama_produk', 'qty_stok_awal', 'no_batch', 'expired_date', 'hpp_modal']);
+            foreach ($products as $p) {
+                fputcsv($out, [
+                    $p->code,
+                    $p->name,
+                    0,
+                    $defaultBatch,
+                    $defaultExp,
+                    (float) $p->buy_price,
+                ]);
+            }
+            fclose($out);
+        }, 'template_stok_awal_apotek.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function storeOpeningStock(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'opening_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:255'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.batch_number' => ['nullable', 'string', 'max:100'],
+            'items.*.expired_date' => ['nullable', 'date'],
+            'items.*.buy_price' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        try {
+            $summary = $this->processOpeningStockItems(
+                $validated['items'],
+                $validated['opening_date'],
+                $validated['notes'] ?? 'Stok Awal Toko (Tanpa Faktur)'
+            );
+
+            return redirect()->route('inventory.opening_stock')->with(
+                'success',
+                sprintf('Stok awal %d item berhasil dimasukkan (Total Nilai Persediaan: Rp %s) dan dijurnal ke Persediaan vs Modal Pemilik.', $summary['count'], number_format($summary['total_value'], 0, ',', '.'))
+            );
+        } catch (BusinessRuleException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Gagal menyimpan stok awal. Silakan periksa kembali data Anda.')->withInput();
+        }
+    }
+
+    public function importOpeningStock(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'opening_date' => ['required', 'date'],
+            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+        $productMap = Product::where('tenant_id', $tenantId)
+            ->get(['id', 'code', 'buy_price'])
+            ->keyBy(fn ($p) => strtoupper(trim((string) $p->code)));
+
+        $file = new SplFileObject($request->file('csv_file')->getRealPath());
+        $file->setFlags(SplFileObject::READ_CSV | SplFileObject::SKIP_EMPTY | SplFileObject::DROP_NEW_LINE);
+
+        $items = [];
+        $isHeader = true;
+        foreach ($file as $row) {
+            if (! is_array($row) || count($row) < 3) {
+                continue;
+            }
+            if ($isHeader) {
+                $isHeader = false;
+                if (strtolower(trim((string) ($row[0] ?? ''))) === 'kode_produk') {
+                    continue;
+                }
+            }
+
+            $code = strtoupper(trim((string) ($row[0] ?? '')));
+            $qty = (float) str_replace(',', '.', trim((string) ($row[2] ?? '0')));
+            if ($code === '' || $qty <= 0) {
+                continue;
+            }
+
+            $product = $productMap->get($code);
+            if (! $product) {
+                continue;
+            }
+
+            $batchNo = trim((string) ($row[3] ?? ''));
+            $expDate = trim((string) ($row[4] ?? ''));
+            $hppRaw = trim((string) ($row[5] ?? ''));
+
+            $items[] = [
+                'product_id' => $product->id,
+                'quantity' => $qty,
+                'batch_number' => $batchNo !== '' ? $batchNo : null,
+                'expired_date' => $expDate !== '' ? $expDate : null,
+                'buy_price' => $hppRaw !== '' ? (float) $hppRaw : (float) $product->buy_price,
+            ];
+        }
+
+        if (empty($items)) {
+            return back()->with('error', 'Tidak ada baris valid dengan qty > 0 dan kode_produk yang cocok di CSV.');
+        }
+
+        try {
+            $summary = $this->processOpeningStockItems(
+                $items,
+                $validated['opening_date'],
+                $validated['notes'] ?? 'Import CSV Stok Awal Toko (Tanpa Faktur)'
+            );
+
+            return redirect()->route('inventory.opening_stock')->with(
+                'success',
+                sprintf('Import stok awal berhasil: %d item masuk (Total Nilai Persediaan: Rp %s) dan dijurnal otomatis.', $summary['count'], number_format($summary['total_value'], 0, ',', '.'))
+            );
+        } catch (BusinessRuleException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Terjadi kesalahan saat mengimpor CSV stok awal.');
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array{count: int, total_value: float}
+     */
+    private function processOpeningStockItems(array $items, string $openingDate, string $notes): array
+    {
+        $user = auth()->user();
+        $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
+        $branchId = TenantContext::getBranchId() ?? $user->current_branch_id;
+
+        if (! $branchId) {
+            throw new BusinessRuleException('Cabang aktif belum dipilih.');
+        }
+
+        return DB::transaction(function () use ($items, $openingDate, $notes, $tenantId, $branchId, $user): array {
+            $totalValue = 0.0;
+            $count = 0;
+
+            foreach ($items as $item) {
+                $qty = (float) ($item['quantity'] ?? 0);
+                if ($qty <= 0) {
+                    continue;
+                }
+
+                $product = Product::where('tenant_id', $tenantId)
+                    ->lockForUpdate()
+                    ->findOrFail($item['product_id']);
+
+                $buyPrice = isset($item['buy_price']) && $item['buy_price'] !== null && $item['buy_price'] !== ''
+                    ? (float) $item['buy_price']
+                    : (float) $product->buy_price;
+
+                $batchNo = trim((string) ($item['batch_number'] ?? ''));
+                if ($batchNo === '') {
+                    $batchNo = 'AWAL-'.now()->format('Ymd').'-'.$product->id;
+                }
+
+                $expDate = trim((string) ($item['expired_date'] ?? ''));
+                if ($expDate === '') {
+                    $expDate = now()->addYears(2)->toDateString();
+                }
+
+                $this->inventoryService->addStock(
+                    product: $product,
+                    batchNumber: $batchNo,
+                    expiredDate: $expDate,
+                    quantity: $qty,
+                    buyPrice: $buyPrice,
+                    referenceType: 'OpeningStock',
+                    referenceId: 0,
+                    branchId: $branchId,
+                    notes: $notes
+                );
+
+                $totalValue += round($qty * $buyPrice, 2);
+                $count++;
+            }
+
+            if ($count === 0) {
+                throw new BusinessRuleException('Minimal 1 item dengan jumlah lebih dari 0 wajib diisi.');
+            }
+
+            $totalValue = round($totalValue, 2);
+            if ($totalValue > 0) {
+                $this->accountingService->postJournal(
+                    description: "Stok Awal Persediaan Obat ({$count} item) - {$notes}",
+                    lines: [
+                        ['account_code' => '1-1004', 'debit' => $totalValue, 'credit' => 0, 'memo' => 'Persediaan Obat Awal (Modal Barang)'],
+                        ['account_code' => '3-1001', 'debit' => 0, 'credit' => $totalValue, 'memo' => 'Modal Pemilik - Stok Awal Toko'],
+                    ],
+                    referenceType: 'OpeningStock',
+                    referenceId: null,
+                    entryDate: $openingDate,
+                    tenantId: $tenantId,
+                    branchId: $branchId
+                );
+            }
+
+            ActivityLog::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'user_id' => $user->id,
+                'module' => 'Inventory',
+                'action' => 'opening_stock',
+                'description' => sprintf('Input stok awal %d item senilai Rp %s', $count, number_format($totalValue, 0, ',', '.')),
+                'properties' => [
+                    'count' => $count,
+                    'total_value' => $totalValue,
+                    'opening_date' => $openingDate,
+                ],
+            ]);
+
+            return ['count' => $count, 'total_value' => $totalValue];
+        });
     }
 }
