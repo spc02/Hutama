@@ -2,12 +2,9 @@
 @section('title', 'Master Produk - Riwayat Koreksi HPP')
 @section('content')
 <div class="space-y-4">
-    <div class="flex items-center justify-between">
-        <div>
-            <h1 class="text-lg font-bold text-slate-900">Riwayat Koreksi HPP</h1>
-            <p class="text-xs text-slate-500">Jejak audit perubahan Harga Pokok Penjualan (HPP) produk dan batch.</p>
-        </div>
-        <a href="{{ route('products.hpp_correction') }}" class="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">+ Koreksi HPP Baru</a>
+    <div>
+        <h1 class="text-lg font-bold text-slate-900">Riwayat Koreksi HPP</h1>
+        <p class="text-xs text-slate-500">Jejak audit perubahan Harga Pokok Penjualan (HPP) produk dan batch.</p>
     </div>
     @include('modules.product.partials.hpp_tabs')
     <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">

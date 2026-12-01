@@ -36,7 +36,6 @@
             <input type="text" name="reason" required placeholder="Contoh: Penyesuaian diskon faktur PBF" class="w-full px-3 py-2 rounded-lg border border-slate-300">
         </div>
         <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-            <a href="{{ route('products.hpp_history') }}" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-medium">Lihat Riwayat</a>
             <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700">Simpan Koreksi HPP</button>
         </div>
     </form>
