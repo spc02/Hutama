@@ -519,6 +519,6 @@ class EnterprisePharmacyFeaturesTest extends TestCase
             'qris_static_payload' => '0002010102115802ID63041234',
         ])->assertRedirect(route('settings.customization'));
 
-        $this->assertEquals('CABANG GRABAG BUKA 24 JAM', PharmacySetting::getValue($this->tenant->id, 'receipt_header'));
+        $this->assertEquals('CABANG GRABAG BUKA 24 JAM', PharmacySetting::getValue($this->tenant->id, 'receipt_header', $this->branchGrabag->id));
     }
 }
