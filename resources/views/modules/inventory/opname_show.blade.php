@@ -8,11 +8,16 @@
     $initialStocks = $items->getCollection()->mapWithKeys(fn($item) => [$item->id => (float) $item->physical_stock]);
     $systemStocks = $items->getCollection()->mapWithKeys(fn($item) => [$item->id => (float) $item->system_stock]);
     $hasAnyRack = count($rackCounts ?? []) > 0;
+    $groupedProducts = $items->getCollection()->groupBy('product_id');
+    $productItemMap = $groupedProducts->map(fn($group) => $group->pluck('id')->values())->all();
+    $initialExpanded = $groupedProducts->count() === 1 ? [$groupedProducts->keys()->first() => true] : [];
 @endphp
 
 <div x-data="{
         physicals: @js($initialStocks),
         systems: @js($systemStocks),
+        productItems: @js($productItemMap),
+        expanded: @js($initialExpanded),
         showAddBatch: false,
         newBatchProductId: '',
         splitUrlTemplate: @js(route('inventory.opname.split_batch', ['opname' => $opname->id, 'item' => '__ITEM_ID__'])),
@@ -25,6 +30,28 @@
             keepExpiredDate: '',
             keepQty: 0,
             splits: [{ batch_number: '', expired_date: '', physical_stock: 0 }]
+        },
+        toggleProduct(pid) {
+            this.expanded[pid] = !this.expanded[pid];
+        },
+        expandAll(open) {
+            Object.keys(this.productItems).forEach(pid => {
+                this.expanded[pid] = open;
+            });
+        },
+        productPhysicalSum(pid) {
+            return (this.productItems[pid] || []).reduce((sum, id) => sum + (parseFloat(this.physicals[id]) || 0), 0);
+        },
+        productSystemSum(pid) {
+            return (this.productItems[pid] || []).reduce((sum, id) => sum + (parseFloat(this.systems[id]) || 0), 0);
+        },
+        productDiff(pid) {
+            return this.productPhysicalSum(pid) - this.productSystemSum(pid);
+        },
+        formatProductDiff(pid) {
+            const d = this.productDiff(pid);
+            if (d > 0) return '+' + d;
+            return String(d);
         },
         openAddBatch(productId = '') {
             this.newBatchProductId = productId ? String(productId) : '';
@@ -258,6 +285,16 @@
     <form id="reconcileOpnameForm" method="POST" action="{{ route('inventory.opname.reconcile', $opname) }}" class="space-y-4">
         @csrf
         <div class="bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
+            @if($groupedProducts->isNotEmpty())
+                <div class="px-4 py-2 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between text-[11px] print:hidden">
+                    <span class="text-slate-500">Klik baris produk atau <strong>Detail Batch</strong> untuk melihat &amp; menginput jumlah per Batch / Exp Date.</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" @click="expandAll(true)" class="text-emerald-700 hover:underline font-semibold cursor-pointer">Buka Semua</button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" @click="expandAll(false)" class="text-slate-600 hover:underline font-semibold cursor-pointer">Tutup Semua</button>
+                    </div>
+                </div>
+            @endif
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs border-collapse">
                     <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -265,30 +302,33 @@
                             <th class="py-3 px-3 w-10 text-center">No</th>
                             <th class="py-3 px-3">Produk</th>
                             <th class="py-3 px-3">Batch &amp; Exp Date</th>
-                            <th class="py-3 px-3 text-center">Stok Sistem</th>
-                            <th class="py-3 px-3 text-center w-28">Stok Fisik</th>
+                            <th class="py-3 px-3 text-center">Total Sistem</th>
+                            <th class="py-3 px-3 text-center">Total Fisik</th>
                             <th class="py-3 px-3 text-center w-20">Selisih</th>
-                            <th class="py-3 px-3">Catatan &amp; Aksi</th>
+                            <th class="py-3 px-3 text-right print:hidden">Detail</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-700">
-                        @forelse($items as $idx => $item)
+                        @php $flatIdx = 0; $prodRowNum = 0; @endphp
+                        @forelse($groupedProducts as $productId => $productGroup)
                             @php
-                                $unitName = $item->product?->baseUnit?->symbol ?? $item->product?->baseUnit?->name ?? '';
-                                $hpp = $item->batch?->buy_price ?? 0;
-                                $defaultReason = $item->reason === 'Initial snapshot' ? '' : ($item->reason ?? '');
-                                $rackName = trim((string) ($item->product?->rack_location ?? ''));
-                                $edDate = $item->batch?->expired_date;
-                                $daysToEd = $edDate ? (int) now()->startOfDay()->diffInDays($edDate->copy()->startOfDay(), false) : null;
-                                $isExtraAdded = (float) $item->system_stock == 0.0;
+                                $prodRowNum++;
+                                $firstItem = $productGroup->first();
+                                $prod = $firstItem->product;
+                                $unitName = $prod?->baseUnit?->symbol ?? $prod?->baseUnit?->name ?? '';
+                                $rackName = trim((string) ($prod?->rack_location ?? ''));
+                                $batchCount = $productGroup->count();
+                                $nearestEd = $productGroup->map(fn($it) => $it->batch?->expired_date)->filter()->sort()->first();
+                                $nearestDays = $nearestEd ? (int) now()->startOfDay()->diffInDays($nearestEd->copy()->startOfDay(), false) : null;
+                                $totalSysProd = (float) $productGroup->sum('system_stock');
                             @endphp
-                            <tr class="hover:bg-slate-50/75 transition-colors">
-                                <td class="py-2.5 px-3 text-center font-mono text-slate-500">{{ ($items->firstItem() ?? 1) + $idx }}</td>
-                                <td class="py-2.5 px-3">
-                                    <input type="hidden" name="items[{{ $idx }}][id]" value="{{ $item->id }}">
-                                    <div class="font-semibold text-slate-900">{{ $item->product?->name ?? 'Produk' }}</div>
+                            <!-- Baris Ringkasan Per Produk -->
+                            <tr @click="toggleProduct({{ $productId }})" class="hover:bg-slate-50/90 transition-colors cursor-pointer">
+                                <td class="py-3 px-3 text-center font-mono text-slate-500">{{ $prodRowNum }}</td>
+                                <td class="py-3 px-3">
+                                    <div class="font-bold text-slate-900">{{ $prod?->name ?? 'Produk' }}</div>
                                     <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 font-mono">
-                                        <span>{{ $item->product?->code ?? '-' }}</span>
+                                        <span>{{ $prod?->code ?? '-' }}</span>
                                         @if($unitName)
                                             <span>&bull; {{ $unitName }}</span>
                                         @endif
@@ -299,94 +339,168 @@
                                         @endif
                                     </div>
                                 </td>
-                                <td class="py-2.5 px-3 whitespace-nowrap">
-                                    @if($isDraft && $item->batch)
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            <input type="text"
-                                                name="items[{{ $idx }}][batch_number]"
-                                                value="{{ $item->batch->batch_number }}"
-                                                placeholder="No. Batch"
-                                                class="w-32 px-2 py-1 text-[11px] font-mono border border-slate-200 rounded bg-white text-slate-800 print:border-0 print:px-0">
-                                            <input type="date"
-                                                name="items[{{ $idx }}][expired_date]"
-                                                value="{{ $edDate?->toDateString() }}"
-                                                class="px-2 py-1 text-[11px] font-mono border rounded bg-white {{ $daysToEd !== null && $daysToEd < 0 ? 'border-rose-300 text-rose-700 bg-rose-50/40' : ($daysToEd !== null && $daysToEd <= 90 ? 'border-amber-300 text-amber-800 bg-amber-50/40' : 'border-slate-200 text-slate-700') }} print:border-0 print:px-0">
-                                            @if($daysToEd !== null && $daysToEd < 0)
-                                                <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-semibold">Expired</span>
-                                            @elseif($daysToEd !== null && $daysToEd <= 90)
-                                                <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">{{ $daysToEd }} hr</span>
-                                            @endif
-                                        </div>
-                                    @else
-                                        <div class="font-mono text-slate-800">{{ $item->batch?->batch_number ?? '-' }}</div>
-                                        <div class="flex items-center gap-1.5 text-[11px] font-mono {{ $daysToEd !== null && $daysToEd < 0 ? 'text-rose-700 font-semibold' : ($daysToEd !== null && $daysToEd <= 90 ? 'text-amber-700 font-semibold' : 'text-slate-500') }}">
-                                            <span>ED: {{ $edDate?->format('d/m/Y') ?? '-' }}</span>
-                                            @if($daysToEd !== null && $daysToEd < 0)
-                                                <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-sans font-semibold">Expired</span>
-                                            @elseif($daysToEd !== null && $daysToEd <= 90)
-                                                <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-sans font-semibold">{{ $daysToEd }} hr</span>
-                                            @endif
-                                        </div>
-                                    @endif
+                                <td class="py-3 px-3 whitespace-nowrap">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                                            {{ $batchCount }} Batch
+                                        </span>
+                                        @if($nearestEd)
+                                            <span class="text-[11px] font-mono {{ $nearestDays !== null && $nearestDays < 0 ? 'text-rose-700 font-semibold' : ($nearestDays !== null && $nearestDays <= 90 ? 'text-amber-700 font-semibold' : 'text-slate-500') }}">
+                                                ED terdekat: {{ $nearestEd->format('d/m/Y') }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
-                                <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                                    <div class="font-mono font-bold text-slate-800">{{ number_format($item->system_stock, 0, ',', '.') }}</div>
-                                    <div class="text-[10px] font-mono text-slate-400">Rp {{ number_format($hpp, 0, ',', '.') }}</div>
+                                <td class="py-3 px-3 text-center font-mono font-bold text-slate-800">
+                                    {{ number_format($totalSysProd, 0, ',', '.') }}
                                 </td>
-                                <td class="py-2.5 px-3 text-center">
-                                    @if($isDraft)
-                                        <input
-                                            type="number"
-                                            step="1"
-                                            min="0"
-                                            name="items[{{ $idx }}][physical_stock]"
-                                            x-model.number="physicals[{{ $item->id }}]"
-                                            required
-                                            class="w-24 px-2 py-1 text-center font-mono font-bold border border-slate-300 rounded focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white"
-                                        >
-                                    @else
-                                        <span class="font-mono font-bold text-slate-900">{{ number_format($item->physical_stock, 0, ',', '.') }}</span>
-                                    @endif
+                                <td class="py-3 px-3 text-center font-mono font-bold text-slate-900">
+                                    <span x-text="productPhysicalSum({{ $productId }})"></span>
                                 </td>
-                                <td class="py-2.5 px-3 text-center font-mono font-bold">
+                                <td class="py-3 px-3 text-center font-mono font-bold">
                                     <span
-                                        x-text="formatDiff({{ $item->id }})"
+                                        x-text="formatProductDiff({{ $productId }})"
                                         :class="{
-                                            'bg-emerald-100 text-emerald-800': diff({{ $item->id }}) > 0,
-                                            'bg-rose-100 text-rose-800': diff({{ $item->id }}) < 0,
-                                            'bg-slate-100 text-slate-500': diff({{ $item->id }}) === 0
+                                            'bg-emerald-100 text-emerald-800': productDiff({{ $productId }}) > 0,
+                                            'bg-rose-100 text-rose-800': productDiff({{ $productId }}) < 0,
+                                            'bg-slate-100 text-slate-500': productDiff({{ $productId }}) === 0
                                         }"
                                         class="inline-block px-2 py-0.5 rounded text-[11px]"
                                     ></span>
                                 </td>
-                                <td class="py-2.5 px-3">
-                                    @if($isDraft)
-                                        <div class="flex items-center gap-1.5">
-                                            <input
-                                                type="text"
-                                                name="items[{{ $idx }}][reason]"
-                                                value="{{ $defaultReason }}"
-                                                placeholder="Catatan selisih..."
-                                                class="w-44 px-2 py-1 text-xs border border-slate-200 rounded focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white"
-                                            >
-                                            <button type="button"
-                                                @click="openSplitModal({{ $item->id }}, @js($item->product?->name ?? 'Produk'), @js($item->batch?->batch_number ?? ''), @js($edDate?->toDateString() ?? ''), {{ (float) $item->system_stock }})"
-                                                class="px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold whitespace-nowrap print:hidden cursor-pointer"
-                                                title="Bagi stok baris ini jika fisik punya lebih dari 1 Exp Date">
-                                                Bagi ED
-                                            </button>
-                                            @if($isExtraAdded)
-                                                <button type="button"
-                                                    @click="removeExtraItem(@js(route('inventory.opname.remove_item', ['opname' => $opname, 'item' => $item])))"
-                                                    class="px-2 py-1 rounded border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-semibold whitespace-nowrap print:hidden cursor-pointer"
-                                                    title="Hapus baris tambahan ini">
-                                                    Hapus
-                                                </button>
-                                            @endif
+                                <td class="py-3 px-3 text-right whitespace-nowrap print:hidden">
+                                    <button type="button" @click.stop="toggleProduct({{ $productId }})"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                                        <span x-text="expanded[{{ $productId }}] ? 'Tutup Detail' : 'Detail Batch ({{ $batchCount }})'"></span>
+                                        <span x-text="expanded[{{ $productId }}] ? '▴' : '▾'"></span>
+                                    </button>
+                                </td>
+                            </tr>
+
+                            <!-- Panel Detail Batch & ED Satu Per Satu -->
+                            <tr x-show="expanded[{{ $productId }}]" x-cloak class="bg-slate-50/70 print:table-row">
+                                <td colspan="7" class="p-0 border-b border-slate-200">
+                                    <div class="px-4 py-3 pl-10 space-y-2">
+                                        <div class="overflow-x-auto bg-white rounded-md border border-slate-200">
+                                            <table class="w-full text-left text-[11px] border-collapse">
+                                                <thead class="bg-slate-100/80 border-b border-slate-200 text-slate-600 font-semibold">
+                                                    <tr>
+                                                        <th class="py-2 px-3">No. Batch</th>
+                                                        <th class="py-2 px-3">Exp Date (ED)</th>
+                                                        <th class="py-2 px-3 text-right">HPP</th>
+                                                        <th class="py-2 px-3 text-center">Stok Sistem</th>
+                                                        <th class="py-2 px-3 text-center w-24">Stok Fisik</th>
+                                                        <th class="py-2 px-3 text-center w-20">Selisih</th>
+                                                        <th class="py-2 px-3">Catatan &amp; Aksi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="divide-y divide-slate-100">
+                                                    @foreach($productGroup as $item)
+                                                        @php
+                                                            $idx = $flatIdx++;
+                                                            $hpp = $item->batch?->buy_price ?? 0;
+                                                            $defaultReason = $item->reason === 'Initial snapshot' ? '' : ($item->reason ?? '');
+                                                            $edDate = $item->batch?->expired_date;
+                                                            $daysToEd = $edDate ? (int) now()->startOfDay()->diffInDays($edDate->copy()->startOfDay(), false) : null;
+                                                            $isExtraAdded = (float) $item->system_stock == 0.0;
+                                                        @endphp
+                                                        <tr class="hover:bg-slate-50">
+                                                            <td class="py-2 px-3 whitespace-nowrap">
+                                                                <input type="hidden" name="items[{{ $idx }}][id]" value="{{ $item->id }}">
+                                                                @if($isDraft && $item->batch)
+                                                                    <input type="text"
+                                                                        name="items[{{ $idx }}][batch_number]"
+                                                                        value="{{ $item->batch->batch_number }}"
+                                                                        placeholder="No. Batch"
+                                                                        class="w-32 px-2 py-1 font-mono border border-slate-200 rounded bg-white text-slate-800 print:border-0 print:px-0">
+                                                                @else
+                                                                    <span class="font-mono text-slate-800">{{ $item->batch?->batch_number ?? '-' }}</span>
+                                                                @endif
+                                                            </td>
+                                                            <td class="py-2 px-3 whitespace-nowrap">
+                                                                @if($isDraft && $item->batch)
+                                                                    <div class="flex items-center gap-1.5">
+                                                                        <input type="date"
+                                                                            name="items[{{ $idx }}][expired_date]"
+                                                                            value="{{ $edDate?->toDateString() }}"
+                                                                            class="px-2 py-1 font-mono border rounded bg-white {{ $daysToEd !== null && $daysToEd < 0 ? 'border-rose-300 text-rose-700 bg-rose-50/40' : ($daysToEd !== null && $daysToEd <= 90 ? 'border-amber-300 text-amber-800 bg-amber-50/40' : 'border-slate-200 text-slate-700') }} print:border-0 print:px-0">
+                                                                        @if($daysToEd !== null && $daysToEd < 0)
+                                                                            <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-semibold">Expired</span>
+                                                                        @elseif($daysToEd !== null && $daysToEd <= 90)
+                                                                            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">{{ $daysToEd }} hr</span>
+                                                                        @endif
+                                                                    </div>
+                                                                @else
+                                                                    <span class="font-mono {{ $daysToEd !== null && $daysToEd < 0 ? 'text-rose-700 font-semibold' : ($daysToEd !== null && $daysToEd <= 90 ? 'text-amber-700 font-semibold' : 'text-slate-600') }}">
+                                                                        {{ $edDate?->format('d/m/Y') ?? '-' }}
+                                                                    </span>
+                                                                @endif
+                                                            </td>
+                                                            <td class="py-2 px-3 text-right font-mono text-slate-500 whitespace-nowrap">
+                                                                Rp {{ number_format($hpp, 0, ',', '.') }}
+                                                            </td>
+                                                            <td class="py-2 px-3 text-center font-mono font-bold text-slate-700">
+                                                                {{ number_format($item->system_stock, 0, ',', '.') }}
+                                                            </td>
+                                                            <td class="py-2 px-3 text-center">
+                                                                @if($isDraft)
+                                                                    <input
+                                                                        type="number"
+                                                                        step="1"
+                                                                        min="0"
+                                                                        name="items[{{ $idx }}][physical_stock]"
+                                                                        x-model.number="physicals[{{ $item->id }}]"
+                                                                        required
+                                                                        class="w-20 px-2 py-1 text-center font-mono font-bold border border-slate-300 rounded focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white"
+                                                                    >
+                                                                @else
+                                                                    <span class="font-mono font-bold text-slate-900">{{ number_format($item->physical_stock, 0, ',', '.') }}</span>
+                                                                @endif
+                                                            </td>
+                                                            <td class="py-2 px-3 text-center font-mono font-bold">
+                                                                <span
+                                                                    x-text="formatDiff({{ $item->id }})"
+                                                                    :class="{
+                                                                        'bg-emerald-100 text-emerald-800': diff({{ $item->id }}) > 0,
+                                                                        'bg-rose-100 text-rose-800': diff({{ $item->id }}) < 0,
+                                                                        'bg-slate-100 text-slate-500': diff({{ $item->id }}) === 0
+                                                                    }"
+                                                                    class="inline-block px-2 py-0.5 rounded text-[10px]"
+                                                                ></span>
+                                                            </td>
+                                                            <td class="py-2 px-3">
+                                                                @if($isDraft)
+                                                                    <div class="flex items-center gap-1.5">
+                                                                        <input
+                                                                            type="text"
+                                                                            name="items[{{ $idx }}][reason]"
+                                                                            value="{{ $defaultReason }}"
+                                                                            placeholder="Catatan..."
+                                                                            class="w-36 px-2 py-1 border border-slate-200 rounded focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white"
+                                                                        >
+                                                                        <button type="button"
+                                                                            @click="openSplitModal({{ $item->id }}, @js($prod?->name ?? 'Produk'), @js($item->batch?->batch_number ?? ''), @js($edDate?->toDateString() ?? ''), {{ (float) $item->system_stock }})"
+                                                                            class="px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold whitespace-nowrap print:hidden cursor-pointer">
+                                                                            Bagi ED
+                                                                        </button>
+                                                                        @if($isExtraAdded)
+                                                                            <button type="button"
+                                                                                @click="removeExtraItem(@js(route('inventory.opname.remove_item', ['opname' => $opname, 'item' => $item])))"
+                                                                                class="px-2 py-1 rounded border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold whitespace-nowrap print:hidden cursor-pointer">
+                                                                                Hapus
+                                                                            </button>
+                                                                        @endif
+                                                                    </div>
+                                                                @else
+                                                                    <span class="text-slate-600">{{ $item->reason ?? '-' }}</span>
+                                                                @endif
+                                                            </td>
+                                                        </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
                                         </div>
-                                    @else
-                                        <span class="text-slate-600">{{ $item->reason ?? '-' }}</span>
-                                    @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty
