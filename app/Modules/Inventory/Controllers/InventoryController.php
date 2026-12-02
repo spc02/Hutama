@@ -476,26 +476,13 @@ class InventoryController extends Controller
         }
 
         DB::transaction(function () use ($opname, $product, $batchNumber, $validated): void {
-            $batch = ProductBatch::where('tenant_id', $opname->tenant_id)
-                ->where('branch_id', $opname->branch_id)
-                ->where('product_id', $product->id)
-                ->where('batch_number', $batchNumber)
-                ->whereDate('expired_date', $validated['expired_date'])
-                ->first();
-
-            if (! $batch) {
-                $batch = ProductBatch::create([
-                    'tenant_id' => $opname->tenant_id,
-                    'branch_id' => $opname->branch_id,
-                    'product_id' => $product->id,
-                    'batch_number' => $batchNumber,
-                    'expired_date' => $validated['expired_date'],
-                    'buy_price' => (float) ($validated['buy_price'] ?? $product->buy_price ?? 0),
-                    'initial_stock' => 0,
-                    'current_stock' => 0,
-                    'status' => 'active',
-                ]);
-            }
+            $batch = $this->findOrCreateOpnameBatch(
+                $opname,
+                $product,
+                $batchNumber,
+                (string) $validated['expired_date'],
+                isset($validated['buy_price']) ? (float) $validated['buy_price'] : null
+            );
 
             $physical = (float) $validated['physical_stock'];
             $systemStock = (float) $batch->current_stock;
@@ -512,6 +499,132 @@ class InventoryController extends Controller
         });
 
         return back()->with('success', "Batch ED baru untuk {$product->name} ({$batchNumber}) berhasil ditambahkan ke sesi opname.");
+    }
+
+    public function splitOpnameBatch(Request $request, StockOpname $opname, StockOpnameItem $item): RedirectResponse
+    {
+        $branchId = TenantContext::getBranchId();
+        abort_if((int) $opname->branch_id !== (int) $branchId, 403, 'Sesi Stock Opname bukan milik cabang aktif.');
+        abort_if((int) $item->stock_opname_id !== (int) $opname->id, 404, 'Item opname tidak ditemukan pada sesi ini.');
+
+        if ($opname->status === 'approved') {
+            return redirect()->route('inventory.opname.show', $opname)
+                ->with('error', "Sesi Stock Opname {$opname->opname_number} sudah disetujui dan tidak dapat dipecah.");
+        }
+
+        $validated = $request->validate([
+            'keep_batch_number' => ['nullable', 'string', 'max:100'],
+            'keep_expired_date' => ['required', 'date'],
+            'keep_physical_stock' => ['required', 'numeric', 'min:0'],
+            'splits' => ['required', 'array', 'min:1'],
+            'splits.*.batch_number' => ['nullable', 'string', 'max:100'],
+            'splits.*.expired_date' => ['required', 'date'],
+            'splits.*.physical_stock' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $product = Product::findOrFail($item->product_id);
+
+        try {
+            DB::transaction(function () use ($opname, $item, $product, $validated): void {
+                $lockedItem = $opname->items()->lockForUpdate()->findOrFail($item->id);
+                $sourceBatch = $lockedItem->product_batch_id
+                    ? ProductBatch::where('branch_id', $opname->branch_id)->lockForUpdate()->find($lockedItem->product_batch_id)
+                    : null;
+
+                $sourceBatchNum = $sourceBatch?->batch_number ?? 'BAT-ASAL';
+                $keepBatchNumber = trim((string) ($validated['keep_batch_number'] ?? ''));
+                if ($sourceBatch) {
+                    $updates = [
+                        'expired_date' => $validated['keep_expired_date'],
+                    ];
+                    if ($keepBatchNumber !== '') {
+                        $updates['batch_number'] = $keepBatchNumber;
+                        $sourceBatchNum = $keepBatchNumber;
+                    }
+                    $sourceBatch->update($updates);
+                }
+
+                $keepQty = (float) $validated['keep_physical_stock'];
+                $lockedItem->update([
+                    'physical_stock' => $keepQty,
+                    'difference' => $keepQty - (float) $lockedItem->system_stock,
+                    'reason' => 'Pecah batch/ED saat opname',
+                ]);
+
+                foreach ($validated['splits'] as $idx => $splitRow) {
+                    $splitBatchNumber = trim((string) ($splitRow['batch_number'] ?? ''));
+                    if ($splitBatchNumber === '') {
+                        $splitBatchNumber = 'OPN-'.date('Ymd').'-'.($idx + 1).strtoupper(substr(uniqid(), -3));
+                    }
+
+                    $splitBatch = $this->findOrCreateOpnameBatch(
+                        $opname,
+                        $product,
+                        $splitBatchNumber,
+                        (string) $splitRow['expired_date'],
+                        $sourceBatch ? (float) $sourceBatch->buy_price : null
+                    );
+
+                    $alreadyExists = $opname->items()
+                        ->where('product_batch_id', $splitBatch->id)
+                        ->exists();
+
+                    if ($alreadyExists) {
+                        throw new BusinessRuleException("Batch {$splitBatchNumber} (ED ".Carbon::parse($splitRow['expired_date'])->format('d/m/Y').') sudah ada di sesi opname ini. Gunakan No. Batch atau Exp Date yang berbeda.');
+                    }
+
+                    $splitQty = (float) $splitRow['physical_stock'];
+                    $splitSys = (float) $splitBatch->current_stock;
+
+                    StockOpnameItem::create([
+                        'stock_opname_id' => $opname->id,
+                        'product_id' => $product->id,
+                        'product_batch_id' => $splitBatch->id,
+                        'system_stock' => $splitSys,
+                        'physical_stock' => $splitQty,
+                        'difference' => $splitQty - $splitSys,
+                        'reason' => "Pecahan ED berbeda dari {$sourceBatchNum}",
+                    ]);
+                }
+            });
+        } catch (BusinessRuleException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        $totalParts = 1 + count($validated['splits']);
+
+        return back()->with('success', "{$product->name} berhasil dipecah menjadi {$totalParts} batch/Exp Date berbeda di sesi opname.");
+    }
+
+    private function findOrCreateOpnameBatch(
+        StockOpname $opname,
+        Product $product,
+        string $batchNumber,
+        string $expiredDate,
+        ?float $buyPrice = null
+    ): ProductBatch {
+        $batch = ProductBatch::where('tenant_id', $opname->tenant_id)
+            ->where('branch_id', $opname->branch_id)
+            ->where('product_id', $product->id)
+            ->where('batch_number', $batchNumber)
+            ->whereDate('expired_date', $expiredDate)
+            ->first();
+
+        if (! $batch) {
+            $batch = ProductBatch::create([
+                'tenant_id' => $opname->tenant_id,
+                'branch_id' => $opname->branch_id,
+                'product_id' => $product->id,
+                'batch_number' => $batchNumber,
+                'expired_date' => $expiredDate,
+                'buy_price' => $buyPrice ?? (float) ($product->buy_price ?? 0),
+                'initial_stock' => 0,
+                'current_stock' => 0,
+                'status' => 'active',
+            ]);
+        }
+
+        return $batch;
     }
 
     public function adjustments(): View

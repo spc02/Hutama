@@ -1554,4 +1554,93 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertStringContainsString('Koreksi ED', (string) $nearOpnameItem->reason);
         $this->assertEquals(7.0, (float) $foundBatch->current_stock);
     }
+
+    public function test_stock_opname_split_batch_splits_five_units_into_two_and_three_with_different_eds(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $batchOrig = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'ACR-ORIG',
+            'expired_date' => '2027-04-21',
+            'buy_price' => 3000,
+            'initial_stock' => 5,
+            'current_stock' => 5,
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.store'), [
+                'opname_date' => now()->toDateString(),
+                'notes' => 'Uji Pecah Batch 5 -> 2+3',
+            ]);
+
+        $opname = StockOpname::withoutGlobalScopes()->where('notes', 'Uji Pecah Batch 5 -> 2+3')->firstOrFail();
+        $origItem = $opname->items()->where('product_batch_id', $batchOrig->id)->firstOrFail();
+
+        // Split 5 into 2 (ED 2027-04-21) + 3 (ED 2028-05-21)
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.split_batch', ['opname' => $opname, 'item' => $origItem]), [
+                'keep_batch_number' => 'ACR-2027',
+                'keep_expired_date' => '2027-04-21',
+                'keep_physical_stock' => 2,
+                'splits' => [
+                    [
+                        'batch_number' => 'ACR-2028',
+                        'expired_date' => '2028-05-21',
+                        'physical_stock' => 3,
+                    ],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertEquals(2, $opname->items()->count());
+        $splitBatch = ProductBatch::withoutGlobalScopes()
+            ->where('branch_id', $env['branch']->id)
+            ->where('batch_number', 'ACR-2028')
+            ->firstOrFail();
+
+        $splitItem = $opname->items()->where('product_batch_id', $splitBatch->id)->firstOrFail();
+
+        // Reconcile opname
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.reconcile', $opname), [
+                'action' => 'approve',
+                'items' => [
+                    [
+                        'id' => $origItem->id,
+                        'physical_stock' => 2,
+                        'batch_number' => 'ACR-2027',
+                        'expired_date' => '2027-04-21',
+                    ],
+                    [
+                        'id' => $splitItem->id,
+                        'physical_stock' => 3,
+                        'batch_number' => 'ACR-2028',
+                        'expired_date' => '2028-05-21',
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('inventory.opname'));
+
+        $batchOrig->refresh();
+        $splitBatch->refresh();
+
+        $this->assertEquals(2.0, (float) $batchOrig->current_stock);
+        $this->assertEquals('2027-04-21', $batchOrig->expired_date->toDateString());
+        $this->assertEquals(3.0, (float) $splitBatch->current_stock);
+        $this->assertEquals('2028-05-21', $splitBatch->expired_date->toDateString());
+        $this->assertEquals(
+            5.0,
+            (float) ProductBatch::withoutGlobalScopes()
+                ->where('branch_id', $env['branch']->id)
+                ->where('product_id', $env['productA']->id)
+                ->sum('current_stock')
+        );
+    }
 }

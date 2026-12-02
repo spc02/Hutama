@@ -14,12 +14,70 @@
         systems: @js($systemStocks),
         showAddBatch: false,
         newBatchProductId: '',
+        splitUrlTemplate: @js(route('inventory.opname.split_batch', ['opname' => $opname->id, 'item' => '__ITEM_ID__'])),
+        splitModal: {
+            open: false,
+            itemId: null,
+            productName: '',
+            systemStock: 0,
+            keepBatchNumber: '',
+            keepExpiredDate: '',
+            keepQty: 0,
+            splits: [{ batch_number: '', expired_date: '', physical_stock: 0 }]
+        },
         openAddBatch(productId = '') {
             this.newBatchProductId = productId ? String(productId) : '';
             this.showAddBatch = true;
             this.$nextTick(() => {
                 this.$refs.addBatchCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             });
+        },
+        openSplitModal(itemId, productName, batchNumber, expiredDate, systemStock) {
+            const currentQty = parseFloat(this.physicals[itemId] ?? systemStock) || 0;
+            this.splitModal = {
+                open: true,
+                itemId: itemId,
+                productName: productName,
+                systemStock: parseFloat(systemStock) || 0,
+                keepBatchNumber: batchNumber || '',
+                keepExpiredDate: expiredDate || '',
+                keepQty: currentQty,
+                splits: [{ batch_number: '', expired_date: '', physical_stock: Math.max(0, (parseFloat(systemStock) || 0) - currentQty) }]
+            };
+        },
+        onKeepQtyChange() {
+            if (this.splitModal.splits.length === 1) {
+                const rem = this.splitModal.systemStock - (parseFloat(this.splitModal.keepQty) || 0);
+                this.splitModal.splits[0].physical_stock = rem > 0 ? rem : 0;
+            }
+        },
+        addSplitRow() {
+            this.splitModal.splits.push({ batch_number: '', expired_date: '', physical_stock: 0 });
+        },
+        removeSplitRow(idx) {
+            if (this.splitModal.splits.length > 1) {
+                this.splitModal.splits.splice(idx, 1);
+            }
+        },
+        splitTotalPhysical() {
+            const base = parseFloat(this.splitModal.keepQty) || 0;
+            const extras = this.splitModal.splits.reduce((sum, s) => sum + (parseFloat(s.physical_stock) || 0), 0);
+            return base + extras;
+        },
+        async saveDraftThenSubmit(formEl) {
+            const mainForm = document.getElementById('reconcileOpnameForm');
+            if (mainForm) {
+                try {
+                    const fd = new FormData(mainForm);
+                    fd.set('action', 'save_draft');
+                    await fetch(mainForm.action, {
+                        method: 'POST',
+                        body: fd,
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                } catch (e) {}
+            }
+            formEl.submit();
         },
         diff(id) {
             const p = parseFloat(this.physicals[id]);
@@ -145,7 +203,7 @@
                 </div>
                 <button type="button" @click="showAddBatch = false" class="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer">&times; Tutup</button>
             </div>
-            <form method="POST" action="{{ route('inventory.opname.add_batch', $opname) }}" class="grid grid-cols-1 sm:grid-cols-6 gap-2.5 text-xs items-end">
+            <form method="POST" action="{{ route('inventory.opname.add_batch', $opname) }}" @submit.prevent="saveDraftThenSubmit($event.target)" class="grid grid-cols-1 sm:grid-cols-6 gap-2.5 text-xs items-end">
                 @csrf
                 <div class="sm:col-span-2">
                     <label class="block font-semibold text-slate-700 mb-1">Produk Obat *</label>
@@ -179,7 +237,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('inventory.opname.reconcile', $opname) }}" class="space-y-4">
+    <form id="reconcileOpnameForm" method="POST" action="{{ route('inventory.opname.reconcile', $opname) }}" class="space-y-4">
         @csrf
         <div class="bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
             <div class="overflow-x-auto">
@@ -228,6 +286,11 @@
                                             <span>&bull; {{ $unitName }}</span>
                                         @endif
                                         @if($isDraft)
+                                            <button type="button"
+                                                @click="openSplitModal({{ $item->id }}, @js($item->product?->name ?? 'Produk'), @js($item->batch?->batch_number ?? ''), @js($item->batch?->expired_date?->toDateString() ?? ''), {{ (float) $item->system_stock }})"
+                                                class="text-[10px] font-sans font-semibold text-blue-700 hover:underline print:hidden cursor-pointer">
+                                                Pecah ED
+                                            </button>
                                             <button type="button" @click="openAddBatch({{ $item->product_id }})"
                                                 class="text-[10px] font-sans font-semibold text-emerald-700 hover:underline print:hidden cursor-pointer">
                                                 + ED Lain
@@ -360,5 +423,105 @@
             </div>
         </div>
     </form>
+
+    @if($isDraft)
+        <!-- Modal Pecah Batch / Exp Date Berbeda -->
+        <div x-show="splitModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:hidden">
+            <div @click.away="splitModal.open = false" class="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden text-xs">
+                <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">Pecah Batch / Exp Date (ED) Berbeda</h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            Produk: <span class="font-bold text-slate-800" x-text="splitModal.productName"></span>
+                            &bull; Stok Sistem Batch Asal: <span class="font-mono font-bold text-slate-900" x-text="splitModal.systemStock"></span>
+                        </p>
+                    </div>
+                    <button type="button" @click="splitModal.open = false" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
+                </div>
+
+                <form method="POST"
+                    :action="splitUrlTemplate.replace('__ITEM_ID__', splitModal.itemId)"
+                    @submit.prevent="saveDraftThenSubmit($event.target)"
+                    class="p-5 space-y-4">
+                    @csrf
+
+                    <!-- Batch / ED 1 (Baris Asal) -->
+                    <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2.5">
+                        <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">1. Batch / Exp Date Pertama (Baris Asal)</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block font-semibold text-slate-600 mb-1">No. Batch</label>
+                                <input type="text" name="keep_batch_number" x-model="splitModal.keepBatchNumber"
+                                    class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-600 mb-1">Exp Date (ED) *</label>
+                                <input type="date" name="keep_expired_date" x-model="splitModal.keepExpiredDate" required
+                                    class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-600 mb-1">Qty Fisik Batch 1 *</label>
+                                <input type="number" name="keep_physical_stock" x-model.number="splitModal.keepQty" @input="onKeepQtyChange()" min="0" step="1" required
+                                    class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold text-center">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Batch / ED Pecahan -->
+                    <div class="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/50 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <div class="text-[11px] font-bold text-emerald-800 uppercase tracking-wide">2. Pecahan Batch / Exp Date Lainnya</div>
+                            <button type="button" @click="addSplitRow()"
+                                class="px-2 py-1 rounded border border-emerald-300 bg-white text-emerald-700 text-[11px] font-semibold hover:bg-emerald-50 cursor-pointer">
+                                + Tambah ED Lagi
+                            </button>
+                        </div>
+
+                        <template x-for="(sp, sIdx) in splitModal.splits" :key="sIdx">
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                                <div class="sm:col-span-4">
+                                    <label class="block font-semibold text-slate-600 mb-1">No. Batch (Opsional)</label>
+                                    <input type="text" :name="`splits[${sIdx}][batch_number]`" x-model="sp.batch_number" placeholder="Otomatis jika kosong"
+                                        class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono">
+                                </div>
+                                <div class="sm:col-span-4">
+                                    <label class="block font-semibold text-slate-600 mb-1">Exp Date (ED) *</label>
+                                    <input type="date" :name="`splits[${sIdx}][expired_date]`" x-model="sp.expired_date" required
+                                        class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono">
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block font-semibold text-slate-600 mb-1">Qty Fisik *</label>
+                                    <input type="number" :name="`splits[${sIdx}][physical_stock]`" x-model.number="sp.physical_stock" min="0" step="1" required
+                                        class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold text-center">
+                                </div>
+                                <div class="sm:col-span-1 text-right">
+                                    <button type="button" x-show="splitModal.splits.length > 1" @click="removeSplitRow(sIdx)"
+                                        class="px-2 py-1.5 text-rose-600 hover:bg-rose-50 rounded font-bold cursor-pointer" title="Hapus baris">&times;</button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-slate-200">
+                        <div class="text-xs">
+                            Total Fisik Gabungan:
+                            <span class="font-mono font-bold" :class="splitTotalPhysical() === splitModal.systemStock ? 'text-emerald-700' : 'text-amber-700'" x-text="splitTotalPhysical()"></span>
+                            <span class="text-slate-500">(vs Stok Sistem: <span class="font-mono font-semibold" x-text="splitModal.systemStock"></span>)</span>
+                        </div>
+                        <div class="flex items-center justify-end gap-2">
+                            <button type="button" @click="splitModal.open = false"
+                                class="px-3.5 py-1.5 border border-slate-300 text-slate-700 rounded font-medium hover:bg-slate-50 cursor-pointer">
+                                Batal
+                            </button>
+                            <button type="submit"
+                                class="px-4 py-1.5 bg-slate-900 text-white rounded font-semibold hover:bg-slate-800 cursor-pointer">
+                                Simpan Pecahan Batch &amp; ED
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 </div>
 @endsection
