@@ -433,8 +433,8 @@
     @if($isDraft)
         <!-- Modal Bagi / Pecah Exp Date -->
         <div x-show="splitModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:hidden">
-            <div @click.away="splitModal.open = false" class="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden text-xs">
-                <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <div @click.away="splitModal.open = false" class="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
+                <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between flex-shrink-0">
                     <div>
                         <h3 class="text-sm font-bold text-slate-900">Bagi / Pecah Exp Date (ED)</h3>
                         <p class="text-[11px] text-slate-500 mt-0.5">
@@ -448,7 +448,7 @@
                 <form method="POST"
                     :action="splitUrlTemplate.replace('__ITEM_ID__', splitModal.itemId)"
                     @submit.prevent="saveDraftThenSubmit($event.target)"
-                    class="p-5 space-y-4">
+                    class="p-5 space-y-4 overflow-y-auto flex-1">
                     @csrf
 
                     <!-- Batch / ED 1 -->
