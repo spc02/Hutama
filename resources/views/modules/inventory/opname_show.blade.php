@@ -79,6 +79,11 @@
                 this.splitModal.splits[0].physical_stock = rem > 0 ? rem : 0;
             }
         },
+        onSplitQtyChange() {
+            const totalSplit = this.splitModal.splits.reduce((sum, s) => sum + (parseFloat(s.physical_stock) || 0), 0);
+            const rem = this.splitModal.systemStock - totalSplit;
+            this.splitModal.keepQty = rem > 0 ? rem : 0;
+        },
         addSplitRow() {
             this.splitModal.splits.push({ batch_number: '', expired_date: '', physical_stock: 0 });
         },
@@ -611,7 +616,7 @@
                                 </div>
                                 <div class="sm:col-span-3">
                                     <label class="block font-semibold text-slate-600 mb-1">Jumlah Fisik *</label>
-                                    <input type="number" :name="`splits[${sIdx}][physical_stock]`" x-model.number="sp.physical_stock" min="0" step="1" required
+                                    <input type="number" :name="`splits[${sIdx}][physical_stock]`" x-model.number="sp.physical_stock" @input="onSplitQtyChange()" min="0" step="1" required
                                         class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold text-center">
                                 </div>
                                 <div class="sm:col-span-1 text-right">
