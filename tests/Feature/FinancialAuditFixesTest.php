@@ -1643,4 +1643,62 @@ class FinancialAuditFixesTest extends TestCase
                 ->sum('current_stock')
         );
     }
+
+    public function test_stock_opname_can_remove_added_zero_stock_item_but_blocks_removing_system_stock_item(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $batchOrig = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'ORIG-DEL',
+            'expired_date' => '2027-04-21',
+            'buy_price' => 3000,
+            'initial_stock' => 5,
+            'current_stock' => 5,
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.store'), [
+                'opname_date' => now()->toDateString(),
+                'notes' => 'Uji Hapus Item Tambahan',
+            ]);
+
+        $opname = StockOpname::withoutGlobalScopes()->where('notes', 'Uji Hapus Item Tambahan')->firstOrFail();
+        $origItem = $opname->items()->where('product_batch_id', $batchOrig->id)->firstOrFail();
+
+        // Add an extra 0-system-stock batch
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('inventory.opname.add_batch', $opname), [
+                'product_id' => $env['productA']->id,
+                'batch_number' => 'TEMP-ADD',
+                'expired_date' => '2028-05-21',
+                'physical_stock' => 30,
+            ])
+            ->assertSessionHas('success');
+
+        $addedBatch = ProductBatch::withoutGlobalScopes()->where('batch_number', 'TEMP-ADD')->firstOrFail();
+        $addedItem = $opname->items()->where('product_batch_id', $addedBatch->id)->firstOrFail();
+
+        // Removing the original system-stock item must be blocked
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->delete(route('inventory.opname.remove_item', ['opname' => $opname, 'item' => $origItem]))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseHas('stock_opname_items', ['id' => $origItem->id]);
+
+        // Removing the added 0-system-stock item succeeds and cleans up empty batch
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->delete(route('inventory.opname.remove_item', ['opname' => $opname, 'item' => $addedItem]))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('stock_opname_items', ['id' => $addedItem->id]);
+        $this->assertDatabaseMissing('product_batches', ['id' => $addedBatch->id]);
+    }
 }

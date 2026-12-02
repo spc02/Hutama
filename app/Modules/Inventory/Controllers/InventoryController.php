@@ -596,6 +596,41 @@ class InventoryController extends Controller
         return back()->with('success', "{$product->name} berhasil dipecah menjadi {$totalParts} batch/Exp Date berbeda di sesi opname.");
     }
 
+    public function removeOpnameItem(StockOpname $opname, StockOpnameItem $item): RedirectResponse
+    {
+        $branchId = TenantContext::getBranchId();
+        abort_if((int) $opname->branch_id !== (int) $branchId, 403, 'Sesi Stock Opname bukan milik cabang aktif.');
+        abort_if((int) $item->stock_opname_id !== (int) $opname->id, 404, 'Item opname tidak ditemukan pada sesi ini.');
+
+        if ($opname->status === 'approved') {
+            return back()->with('error', "Sesi Stock Opname {$opname->opname_number} sudah disetujui dan tidak dapat diubah.");
+        }
+
+        if ((float) $item->system_stock > 0) {
+            return back()->with('error', 'Baris stok asli sistem tidak dapat dihapus (ubah Qty Fisik menjadi 0 jika stok habis).');
+        }
+
+        DB::transaction(function () use ($item): void {
+            $batchId = $item->product_batch_id;
+            $item->delete();
+
+            if ($batchId) {
+                $batch = ProductBatch::find($batchId);
+                if (
+                    $batch
+                    && (float) $batch->current_stock == 0.0
+                    && (float) $batch->initial_stock == 0.0
+                    && ! StockOpnameItem::where('product_batch_id', $batch->id)->exists()
+                    && ! StockMovement::where('product_batch_id', $batch->id)->exists()
+                ) {
+                    $batch->delete();
+                }
+            }
+        });
+
+        return back()->with('success', 'Baris batch tambahan berhasil dihapus dari sesi opname.');
+    }
+
     private function findOrCreateOpnameBatch(
         StockOpname $opname,
         Product $product,

@@ -84,6 +84,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/inventory/opname/{opname}/reconcile', [InventoryController::class, 'reconcileOpname'])->name('inventory.opname.reconcile');
         Route::post('/inventory/opname/{opname}/add-batch', [InventoryController::class, 'addOpnameBatch'])->name('inventory.opname.add_batch');
         Route::post('/inventory/opname/{opname}/items/{item}/split-batch', [InventoryController::class, 'splitOpnameBatch'])->name('inventory.opname.split_batch');
+        Route::delete('/inventory/opname/{opname}/items/{item}', [InventoryController::class, 'removeOpnameItem'])->name('inventory.opname.remove_item');
         Route::get('/inventory/adjustments', [InventoryController::class, 'adjustments'])->name('inventory.adjustments');
         Route::get('/inventory/adjustments/create', [InventoryController::class, 'createAdjustment'])->name('inventory.adjustments.create');
         Route::post('/inventory/adjustments', [InventoryController::class, 'storeAdjustment'])->name('inventory.adjustments.store');

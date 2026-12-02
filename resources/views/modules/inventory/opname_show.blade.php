@@ -7,6 +7,7 @@
     $isDraft = $opname->status === 'draft';
     $initialStocks = $items->getCollection()->mapWithKeys(fn($item) => [$item->id => (float) $item->physical_stock]);
     $systemStocks = $items->getCollection()->mapWithKeys(fn($item) => [$item->id => (float) $item->system_stock]);
+    $hasAnyRack = count($rackCounts ?? []) > 0;
 @endphp
 
 <div x-data="{
@@ -79,6 +80,16 @@
             }
             formEl.submit();
         },
+        async removeExtraItem(url) {
+            if (!confirm('Hapus baris batch tambahan ini dari sesi opname?')) {
+                return;
+            }
+            const rmForm = document.getElementById('removeOpnameItemForm');
+            if (rmForm) {
+                rmForm.action = url;
+                await this.saveDraftThenSubmit(rmForm);
+            }
+        },
         diff(id) {
             const p = parseFloat(this.physicals[id]);
             const s = parseFloat(this.systems[id] ?? 0);
@@ -92,8 +103,8 @@
         }
     }" class="space-y-4">
 
-    <!-- Top Navigation & Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <!-- Header & Filter -->
+    <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
         <div class="space-y-1">
             <a href="{{ route('inventory.opname') }}" class="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 transition">
                 &larr; Kembali ke Daftar Sesi Opname
@@ -117,21 +128,23 @@
         </div>
 
         <form method="GET" action="{{ route('inventory.opname.show', $opname) }}" class="flex flex-wrap items-center gap-2 print:hidden">
-            <select name="rack" onchange="this.form.submit()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-700 font-medium focus:ring-1 focus:ring-slate-900 focus:outline-none">
-                <option value="all" {{ ($selectedRack ?? 'all') === 'all' ? 'selected' : '' }}>
-                    Semua Rak ({{ $totalItemsCount }})
-                </option>
-                @foreach($rackCounts as $rackName => $rackItemCount)
-                    <option value="{{ $rackName }}" {{ ($selectedRack ?? 'all') === $rackName ? 'selected' : '' }}>
-                        {{ $rackName }} ({{ $rackItemCount }})
+            @if($hasAnyRack)
+                <select name="rack" onchange="this.form.submit()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-700 font-medium focus:ring-1 focus:ring-slate-900 focus:outline-none">
+                    <option value="all" {{ ($selectedRack ?? 'all') === 'all' ? 'selected' : '' }}>
+                        Semua Rak ({{ $totalItemsCount }})
                     </option>
-                @endforeach
-                @if(($noRackCount ?? 0) > 0)
-                    <option value="__empty__" {{ ($selectedRack ?? 'all') === '__empty__' ? 'selected' : '' }}>
-                        Belum Diatur Rak ({{ $noRackCount }})
-                    </option>
-                @endif
-            </select>
+                    @foreach($rackCounts as $rackName => $rackItemCount)
+                        <option value="{{ $rackName }}" {{ ($selectedRack ?? 'all') === $rackName ? 'selected' : '' }}>
+                            {{ $rackName }} ({{ $rackItemCount }})
+                        </option>
+                    @endforeach
+                    @if(($noRackCount ?? 0) > 0)
+                        <option value="__empty__" {{ ($selectedRack ?? 'all') === '__empty__' ? 'selected' : '' }}>
+                            Tanpa Rak ({{ $noRackCount }})
+                        </option>
+                    @endif
+                </select>
+            @endif
             <select name="ed_status" onchange="this.form.submit()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-700 font-medium focus:ring-1 focus:ring-slate-900 focus:outline-none">
                 <option value="all" {{ ($edStatus ?? 'all') === 'all' ? 'selected' : '' }}>Semua Exp Date</option>
                 <option value="expired" {{ ($edStatus ?? 'all') === 'expired' ? 'selected' : '' }}>
@@ -141,7 +154,7 @@
                     Hampir ED &le; 90 hr ({{ $nearExpiredItemsCount ?? 0 }})
                 </option>
             </select>
-            <input type="text" name="q" value="{{ $search }}" placeholder="Cari nama / kode / rak / batch..." class="w-52 px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white">
+            <input type="text" name="q" value="{{ $search }}" placeholder="Cari nama / kode / batch..." class="w-48 px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white">
             <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
                 <input type="checkbox" name="only_diff" value="1" @checked($onlyDiff) class="rounded border-slate-300 text-slate-900 focus:ring-slate-900">
                 Hanya selisih
@@ -152,11 +165,11 @@
             @if($isDraft)
                 <button type="button" @click="showAddBatch ? showAddBatch = false : openAddBatch('')"
                     class="px-3 py-1.5 border border-emerald-300 bg-emerald-50 text-emerald-800 rounded-md text-xs font-semibold hover:bg-emerald-100 transition cursor-pointer">
-                    + Batch / ED Berbeda
+                    + Tambah Batch
                 </button>
             @endif
             <button type="button" onclick="window.print()" class="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 rounded-md text-xs font-semibold hover:bg-slate-50 transition cursor-pointer">
-                Cetak Lembar Rak
+                Cetak
             </button>
             @if($search !== '' || $onlyDiff || ($selectedRack ?? 'all') !== 'all' || ($edStatus ?? 'all') !== 'all')
                 <a href="{{ route('inventory.opname.show', $opname) }}" class="px-2.5 py-1.5 border border-slate-300 text-slate-600 rounded-md text-xs hover:bg-slate-50 transition">
@@ -166,9 +179,9 @@
         </form>
     </div>
 
-    @if(count($rackCounts) > 0 || ($noRackCount ?? 0) > 0)
+    @if($hasAnyRack)
         <div class="flex flex-wrap items-center gap-1.5 text-[11px] print:hidden">
-            <span class="text-slate-500 font-semibold mr-1">Filter Rak Cepat:</span>
+            <span class="text-slate-500 font-semibold mr-1">Rak:</span>
             <a href="{{ route('inventory.opname.show', array_filter(['opname' => $opname, 'q' => $search ?: null, 'ed_status' => ($edStatus ?? 'all') !== 'all' ? $edStatus : null, 'only_diff' => $onlyDiff ? 1 : null])) }}"
                 class="px-2.5 py-1 rounded-full border font-medium transition {{ ($selectedRack ?? 'all') === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
                 Semua ({{ $totalItemsCount }})
@@ -182,7 +195,7 @@
             @if(($noRackCount ?? 0) > 0)
                 <a href="{{ route('inventory.opname.show', array_filter(['opname' => $opname, 'rack' => '__empty__', 'q' => $search ?: null, 'ed_status' => ($edStatus ?? 'all') !== 'all' ? $edStatus : null, 'only_diff' => $onlyDiff ? 1 : null])) }}"
                     class="px-2.5 py-1 rounded-full border font-medium transition {{ ($selectedRack ?? 'all') === '__empty__' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' }}">
-                    Belum Diatur Rak <span class="opacity-75 font-mono">({{ $noRackCount }})</span>
+                    Tanpa Rak <span class="opacity-75 font-mono">({{ $noRackCount }})</span>
                 </a>
             @endif
         </div>
@@ -198,8 +211,8 @@
         <div x-show="showAddBatch" x-cloak x-ref="addBatchCard" class="bg-emerald-50/70 border border-emerald-200 rounded-lg p-4 print:hidden">
             <div class="flex items-center justify-between gap-2 mb-3">
                 <div>
-                    <h3 class="text-xs font-bold text-emerald-900">Tambah Batch / Exp Date Berbeda di Sesi Opname</h3>
-                    <p class="text-[11px] text-emerald-700">Gunakan jika di rak ditemukan fisik barang dengan tanggal kadaluarsa (ED) berbeda dari batch yang sudah terdaftar.</p>
+                    <h3 class="text-xs font-bold text-emerald-900">Tambah Produk / Batch Baru di Luar Daftar</h3>
+                    <p class="text-[11px] text-emerald-700">Gunakan jika ditemukan fisik obat di rak yang belum masuk daftar sesi opname ini. Untuk membagi stok baris yang sudah ada, pakai tombol <strong>Bagi ED</strong> pada baris produknya.</p>
                 </div>
                 <button type="button" @click="showAddBatch = false" class="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer">&times; Tutup</button>
             </div>
@@ -230,11 +243,16 @@
                 </div>
                 <div>
                     <button type="submit" class="w-full px-3 py-1.5 bg-emerald-700 text-white rounded font-semibold hover:bg-emerald-800 transition cursor-pointer">
-                        + Tambah ke Opname
+                        + Tambah
                     </button>
                 </div>
             </form>
         </div>
+
+        <form id="removeOpnameItemForm" method="POST" class="hidden">
+            @csrf
+            @method('DELETE')
+        </form>
     @endif
 
     <form id="reconcileOpnameForm" method="POST" action="{{ route('inventory.opname.reconcile', $opname) }}" class="space-y-4">
@@ -244,16 +262,13 @@
                 <table class="w-full text-left text-xs border-collapse">
                     <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         <tr>
-                            <th class="py-3 px-3 w-10 text-center">No.</th>
-                            <th class="py-3 px-3">Rak Penyimpanan</th>
+                            <th class="py-3 px-3 w-10 text-center">No</th>
                             <th class="py-3 px-3">Produk</th>
-                            <th class="py-3 px-3">Batch / ED</th>
-                            <th class="py-3 px-3 text-right">HPP</th>
+                            <th class="py-3 px-3">Batch &amp; Exp Date</th>
                             <th class="py-3 px-3 text-center">Stok Sistem</th>
-                            <th class="py-3 px-3 text-center w-32">Stok Saat Ini</th>
-                            <th class="py-3 px-3 text-center w-24">Selisih</th>
-                            <th class="py-3 px-3 w-52">Keterangan</th>
-                            <th class="py-3 px-3 whitespace-nowrap">Terakhir Disesuaikan</th>
+                            <th class="py-3 px-3 text-center w-28">Stok Fisik</th>
+                            <th class="py-3 px-3 text-center w-20">Selisih</th>
+                            <th class="py-3 px-3">Catatan &amp; Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -263,64 +278,44 @@
                                 $hpp = $item->batch?->buy_price ?? 0;
                                 $defaultReason = $item->reason === 'Initial snapshot' ? '' : ($item->reason ?? '');
                                 $rackName = trim((string) ($item->product?->rack_location ?? ''));
+                                $edDate = $item->batch?->expired_date;
+                                $daysToEd = $edDate ? (int) now()->startOfDay()->diffInDays($edDate->copy()->startOfDay(), false) : null;
+                                $isExtraAdded = (float) $item->system_stock == 0.0;
                             @endphp
                             <tr class="hover:bg-slate-50/75 transition-colors">
                                 <td class="py-2.5 px-3 text-center font-mono text-slate-500">{{ ($items->firstItem() ?? 1) + $idx }}</td>
-                                <td class="py-2.5 px-3 whitespace-nowrap">
-                                    @if($rackName !== '')
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[11px]">
-                                            {{ $rackName }}
-                                        </span>
-                                    @else
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px]">
-                                            Belum ada rak
-                                        </span>
-                                    @endif
-                                </td>
                                 <td class="py-2.5 px-3">
                                     <input type="hidden" name="items[{{ $idx }}][id]" value="{{ $item->id }}">
                                     <div class="font-semibold text-slate-900">{{ $item->product?->name ?? 'Produk' }}</div>
-                                    <div class="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-1.5">
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 font-mono">
                                         <span>{{ $item->product?->code ?? '-' }}</span>
                                         @if($unitName)
                                             <span>&bull; {{ $unitName }}</span>
                                         @endif
-                                        @if($isDraft)
-                                            <button type="button"
-                                                @click="openSplitModal({{ $item->id }}, @js($item->product?->name ?? 'Produk'), @js($item->batch?->batch_number ?? ''), @js($item->batch?->expired_date?->toDateString() ?? ''), {{ (float) $item->system_stock }})"
-                                                class="text-[10px] font-sans font-semibold text-blue-700 hover:underline print:hidden cursor-pointer">
-                                                Pecah ED
-                                            </button>
-                                            <button type="button" @click="openAddBatch({{ $item->product_id }})"
-                                                class="text-[10px] font-sans font-semibold text-emerald-700 hover:underline print:hidden cursor-pointer">
-                                                + ED Lain
-                                            </button>
+                                        @if($rackName !== '')
+                                            <span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-sans font-semibold text-[10px]">
+                                                {{ $rackName }}
+                                            </span>
                                         @endif
                                     </div>
                                 </td>
                                 <td class="py-2.5 px-3 whitespace-nowrap">
-                                    @php
-                                        $edDate = $item->batch?->expired_date;
-                                        $daysToEd = $edDate ? (int) now()->startOfDay()->diffInDays($edDate->copy()->startOfDay(), false) : null;
-                                    @endphp
                                     @if($isDraft && $item->batch)
-                                        <div class="space-y-1">
+                                        <div class="flex flex-wrap items-center gap-1.5">
                                             <input type="text"
                                                 name="items[{{ $idx }}][batch_number]"
                                                 value="{{ $item->batch->batch_number }}"
                                                 placeholder="No. Batch"
-                                                class="w-32 px-1.5 py-0.5 text-[11px] font-mono border border-slate-200 rounded bg-white text-slate-800 print:border-0 print:px-0">
-                                            <div class="flex items-center gap-1.5">
-                                                <input type="date"
-                                                    name="items[{{ $idx }}][expired_date]"
-                                                    value="{{ $edDate?->toDateString() }}"
-                                                    class="px-1.5 py-0.5 text-[11px] font-mono border rounded bg-white {{ $daysToEd !== null && $daysToEd < 0 ? 'border-rose-300 text-rose-700 bg-rose-50/40' : ($daysToEd !== null && $daysToEd <= 90 ? 'border-amber-300 text-amber-800 bg-amber-50/40' : 'border-slate-200 text-slate-700') }} print:border-0 print:px-0">
-                                                @if($daysToEd !== null && $daysToEd < 0)
-                                                    <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-semibold">Expired</span>
-                                                @elseif($daysToEd !== null && $daysToEd <= 90)
-                                                    <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">{{ $daysToEd }} hr</span>
-                                                @endif
-                                            </div>
+                                                class="w-32 px-2 py-1 text-[11px] font-mono border border-slate-200 rounded bg-white text-slate-800 print:border-0 print:px-0">
+                                            <input type="date"
+                                                name="items[{{ $idx }}][expired_date]"
+                                                value="{{ $edDate?->toDateString() }}"
+                                                class="px-2 py-1 text-[11px] font-mono border rounded bg-white {{ $daysToEd !== null && $daysToEd < 0 ? 'border-rose-300 text-rose-700 bg-rose-50/40' : ($daysToEd !== null && $daysToEd <= 90 ? 'border-amber-300 text-amber-800 bg-amber-50/40' : 'border-slate-200 text-slate-700') }} print:border-0 print:px-0">
+                                            @if($daysToEd !== null && $daysToEd < 0)
+                                                <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-semibold">Expired</span>
+                                            @elseif($daysToEd !== null && $daysToEd <= 90)
+                                                <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">{{ $daysToEd }} hr</span>
+                                            @endif
                                         </div>
                                     @else
                                         <div class="font-mono text-slate-800">{{ $item->batch?->batch_number ?? '-' }}</div>
@@ -334,11 +329,9 @@
                                         </div>
                                     @endif
                                 </td>
-                                <td class="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
-                                    Rp {{ number_format($hpp, 0, ',', '.') }}
-                                </td>
-                                <td class="py-2.5 px-3 text-center font-mono font-bold text-slate-800">
-                                    {{ number_format($item->system_stock, 0, ',', '.') }}
+                                <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                                    <div class="font-mono font-bold text-slate-800">{{ number_format($item->system_stock, 0, ',', '.') }}</div>
+                                    <div class="text-[10px] font-mono text-slate-400">Rp {{ number_format($hpp, 0, ',', '.') }}</div>
                                 </td>
                                 <td class="py-2.5 px-3 text-center">
                                     @if($isDraft)
@@ -368,24 +361,37 @@
                                 </td>
                                 <td class="py-2.5 px-3">
                                     @if($isDraft)
-                                        <input
-                                            type="text"
-                                            name="items[{{ $idx }}][reason]"
-                                            value="{{ $defaultReason }}"
-                                            placeholder="Catatan selisih..."
-                                            class="w-full px-2 py-1 text-xs border border-slate-200 rounded focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white"
-                                        >
+                                        <div class="flex items-center gap-1.5">
+                                            <input
+                                                type="text"
+                                                name="items[{{ $idx }}][reason]"
+                                                value="{{ $defaultReason }}"
+                                                placeholder="Catatan selisih..."
+                                                class="w-44 px-2 py-1 text-xs border border-slate-200 rounded focus:ring-1 focus:ring-slate-900 focus:outline-none bg-white"
+                                            >
+                                            <button type="button"
+                                                @click="openSplitModal({{ $item->id }}, @js($item->product?->name ?? 'Produk'), @js($item->batch?->batch_number ?? ''), @js($edDate?->toDateString() ?? ''), {{ (float) $item->system_stock }})"
+                                                class="px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold whitespace-nowrap print:hidden cursor-pointer"
+                                                title="Bagi stok baris ini jika fisik punya lebih dari 1 Exp Date">
+                                                Bagi ED
+                                            </button>
+                                            @if($isExtraAdded)
+                                                <button type="button"
+                                                    @click="removeExtraItem(@js(route('inventory.opname.remove_item', ['opname' => $opname, 'item' => $item])))"
+                                                    class="px-2 py-1 rounded border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-semibold whitespace-nowrap print:hidden cursor-pointer"
+                                                    title="Hapus baris tambahan ini">
+                                                    Hapus
+                                                </button>
+                                            @endif
+                                        </div>
                                     @else
                                         <span class="text-slate-600">{{ $item->reason ?? '-' }}</span>
                                     @endif
                                 </td>
-                                <td class="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                                    {{ $item->updated_at?->format('d/m/Y H:i') ?? '-' }}
-                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="10" class="py-8 text-center text-slate-400 text-xs">
+                                <td colspan="7" class="py-8 text-center text-slate-400 text-xs">
                                     Tidak ada batch stok aktif pada sesi opname ini.
                                 </td>
                             </tr>
@@ -425,15 +431,15 @@
     </form>
 
     @if($isDraft)
-        <!-- Modal Pecah Batch / Exp Date Berbeda -->
+        <!-- Modal Bagi / Pecah Exp Date -->
         <div x-show="splitModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:hidden">
             <div @click.away="splitModal.open = false" class="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden text-xs">
                 <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
                     <div>
-                        <h3 class="text-sm font-bold text-slate-900">Pecah Batch / Exp Date (ED) Berbeda</h3>
+                        <h3 class="text-sm font-bold text-slate-900">Bagi / Pecah Exp Date (ED)</h3>
                         <p class="text-[11px] text-slate-500 mt-0.5">
-                            Produk: <span class="font-bold text-slate-800" x-text="splitModal.productName"></span>
-                            &bull; Stok Sistem Batch Asal: <span class="font-mono font-bold text-slate-900" x-text="splitModal.systemStock"></span>
+                            Jika fisik <span class="font-bold text-slate-800" x-text="splitModal.productName"></span>
+                            punya lebih dari 1 Exp Date, bagi qty fisiknya di sini (Stok Sistem asal: <span class="font-mono font-bold text-slate-900" x-text="splitModal.systemStock"></span>).
                         </p>
                     </div>
                     <button type="button" @click="splitModal.open = false" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
@@ -445,9 +451,9 @@
                     class="p-5 space-y-4">
                     @csrf
 
-                    <!-- Batch / ED 1 (Baris Asal) -->
+                    <!-- Batch / ED 1 -->
                     <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2.5">
-                        <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">1. Batch / Exp Date Pertama (Baris Asal)</div>
+                        <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">1. Exp Date Pertama (Baris Ini)</div>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                             <div>
                                 <label class="block font-semibold text-slate-600 mb-1">No. Batch</label>
@@ -460,7 +466,7 @@
                                     class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono">
                             </div>
                             <div>
-                                <label class="block font-semibold text-slate-600 mb-1">Qty Fisik Batch 1 *</label>
+                                <label class="block font-semibold text-slate-600 mb-1">Jumlah Fisik *</label>
                                 <input type="number" name="keep_physical_stock" x-model.number="splitModal.keepQty" @input="onKeepQtyChange()" min="0" step="1" required
                                     class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold text-center">
                             </div>
@@ -470,7 +476,7 @@
                     <!-- Batch / ED Pecahan -->
                     <div class="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/50 space-y-2.5">
                         <div class="flex items-center justify-between">
-                            <div class="text-[11px] font-bold text-emerald-800 uppercase tracking-wide">2. Pecahan Batch / Exp Date Lainnya</div>
+                            <div class="text-[11px] font-bold text-emerald-800 uppercase tracking-wide">2. Exp Date Lainnya (Baris Baru)</div>
                             <button type="button" @click="addSplitRow()"
                                 class="px-2 py-1 rounded border border-emerald-300 bg-white text-emerald-700 text-[11px] font-semibold hover:bg-emerald-50 cursor-pointer">
                                 + Tambah ED Lagi
@@ -490,7 +496,7 @@
                                         class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono">
                                 </div>
                                 <div class="sm:col-span-3">
-                                    <label class="block font-semibold text-slate-600 mb-1">Qty Fisik *</label>
+                                    <label class="block font-semibold text-slate-600 mb-1">Jumlah Fisik *</label>
                                     <input type="number" :name="`splits[${sIdx}][physical_stock]`" x-model.number="sp.physical_stock" min="0" step="1" required
                                         class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold text-center">
                                 </div>
@@ -515,7 +521,7 @@
                             </button>
                             <button type="submit"
                                 class="px-4 py-1.5 bg-slate-900 text-white rounded font-semibold hover:bg-slate-800 cursor-pointer">
-                                Simpan Pecahan Batch &amp; ED
+                                Simpan Pembagian ED
                             </button>
                         </div>
                     </div>
