@@ -605,6 +605,24 @@ class RealisticOneYearSeeder extends Seeder
                 ]);
             }
 
+            // 4b) Generate realistic daily high-volume POS sales (~85-95 tx/day across 2 branches) for 365 days up to today
+            self::seedDailyHighVolumeSales(
+                $tenantId,
+                $branches,
+                $allProducts,
+                $customers,
+                $employeesByBranch,
+                $grabag->id,
+                $kasirGrabag->id,
+                $kasirBwi->id,
+                $ownerUser->id,
+                $pagiShiftLabel,
+                $siangShiftLabel,
+                $coaIds,
+                $today->copy()->subDays(364),
+                $today
+            );
+
             // 5) Seed sample SaleReturns on recent completed sales (1 per branch)
             foreach ($branches as $brIdx => $br) {
                 $sampleSale = Sale::withoutGlobalScopes()
@@ -757,5 +775,271 @@ class RealisticOneYearSeeder extends Seeder
                 }
             }
         });
+    }
+
+    public static function seedDailyHighVolumeSales(
+        int $tenantId,
+        array $branches,
+        $allProducts,
+        $customers,
+        $employeesByBranch,
+        int $grabagId,
+        int $kasirGrabagId,
+        int $kasirBwiId,
+        int $ownerUserId,
+        string $pagiShiftLabel,
+        string $siangShiftLabel,
+        array $coaIds,
+        Carbon $startDate,
+        Carbon $endDate
+    ): void {
+        if ($allProducts->isEmpty()) {
+            return;
+        }
+
+        $isSqlite = DB::getDriverName() === 'sqlite';
+        $saleChunkSize = $isSqlite ? 40 : 500;
+        $itemChunkSize = $isSqlite ? 80 : 1000;
+        $jrnLineChunkSize = $isSqlite ? 100 : 1000;
+
+        $nextSaleId = (int) (DB::table('sales')->max('id') ?? 0) + 1;
+        $nextJournalId = (int) (DB::table('journal_entries')->max('id') ?? 0) + 1;
+
+        $prodList = $allProducts->values()->all();
+        $prodCount = count($prodList);
+        $custList = $customers->values()->all();
+        $custCount = count($custList);
+        $methods = ['cash', 'cash', 'qris', 'transfer', 'debit'];
+        $nowStr = now()->toDateTimeString();
+
+        $salesBuffer = [];
+        $itemsBuffer = [];
+        $journalsBuffer = [];
+        $jrnLinesBuffer = [];
+
+        $flushSales = function () use (&$salesBuffer, &$itemsBuffer, $saleChunkSize, $itemChunkSize): void {
+            if (! empty($salesBuffer)) {
+                foreach (array_chunk($salesBuffer, $saleChunkSize) as $chunk) {
+                    DB::table('sales')->insert($chunk);
+                }
+                $salesBuffer = [];
+            }
+            if (! empty($itemsBuffer)) {
+                foreach (array_chunk($itemsBuffer, $itemChunkSize) as $chunk) {
+                    DB::table('sale_items')->insert($chunk);
+                }
+                $itemsBuffer = [];
+            }
+        };
+
+        $flushJournals = function () use (&$journalsBuffer, &$jrnLinesBuffer, $saleChunkSize, $jrnLineChunkSize): void {
+            if (! empty($journalsBuffer)) {
+                foreach (array_chunk($journalsBuffer, $saleChunkSize) as $chunk) {
+                    DB::table('journal_entries')->insert($chunk);
+                }
+                $journalsBuffer = [];
+            }
+            if (! empty($jrnLinesBuffer)) {
+                foreach (array_chunk($jrnLinesBuffer, $jrnLineChunkSize) as $chunk) {
+                    DB::table('journal_entry_lines')->insert($chunk);
+                }
+                $jrnLinesBuffer = [];
+            }
+        };
+
+        $cursor = $startDate->copy()->startOfDay();
+        $dayIdx = 0;
+
+        while ($cursor->lte($endDate)) {
+            $dayIdx++;
+            $dateStr = $cursor->toDateString();
+            $ymStr = $cursor->format('ymd');
+
+            foreach ($branches as $brIdx => $br) {
+                $branchUserId = $brIdx === 0 ? $kasirGrabagId : $kasirBwiId;
+                $branchEmps = $employeesByBranch->get($br->id, collect())->pluck('name')->values()->all();
+                if (empty($branchEmps)) {
+                    $branchEmps = ((int) $br->id === $grabagId) ? ['Alya', 'Titi', 'Dinda'] : ['Nila', 'Firda', 'Afis'];
+                }
+                $empCount = count($branchEmps);
+
+                // ~42-52 transactions/day per branch (~84-100 tx/day total across 2 branches)
+                $dailyTxTarget = 42 + (($dayIdx + $brIdx * 3) % 10);
+
+                $dailyCashTotal = 0.0;
+                $dailyBankTotal = 0.0;
+                $dailyCogsTotal = 0.0;
+
+                for ($t = 0; $t < $dailyTxTarget; $t++) {
+                    $saleId = $nextSaleId++;
+                    $hour = 7 + (int) floor(($t * 14.5) / $dailyTxTarget); // 07:00 - 21:xx
+                    $minute = ($t * 17 + $dayIdx * 7) % 60;
+                    $second = ($t * 13) % 60;
+                    $saleDateTime = sprintf('%s %02d:%02d:%02d', $dateStr, min(21, $hour), $minute, $second);
+
+                    $staffName = $branchEmps[($hour < 14 ? 0 : 1 + ($t % max(1, $empCount - 1))) % $empCount];
+                    $shiftLabel = $hour < 14 ? $pagiShiftLabel : $siangShiftLabel;
+                    $method = $methods[($t + $dayIdx) % count($methods)];
+                    $customerId = ($custCount > 0 && ($t % 4 === 0)) ? $custList[($t + $dayIdx) % $custCount]->id : null;
+
+                    $itemCount = 1 + (($t + $dayIdx) % 3);
+                    $saleSubtotal = 0.0;
+                    $saleCogs = 0.0;
+
+                    for ($k = 0; $k < $itemCount; $k++) {
+                        $prod = $prodList[($dayIdx * 13 + $t * 7 + $k * 3) % $prodCount];
+                        $qty = 1 + (($t + $k) % 3);
+                        $sellPrice = (float) $prod->sell_price;
+                        $buyPrice = (float) $prod->buy_price;
+                        $lineSub = $qty * $sellPrice;
+                        $saleSubtotal += $lineSub;
+                        $saleCogs += ($qty * $buyPrice);
+
+                        $itemsBuffer[] = [
+                            'sale_id' => $saleId,
+                            'product_id' => $prod->id,
+                            'product_batch_id' => null,
+                            'unit_id' => $prod->base_unit_id,
+                            'quantity' => $qty,
+                            'unit_price' => $sellPrice,
+                            'cost_price' => $buyPrice,
+                            'discount_percentage' => 0,
+                            'discount_amount' => 0,
+                            'subtotal' => $lineSub,
+                            'created_at' => $nowStr,
+                            'updated_at' => $nowStr,
+                        ];
+                    }
+
+                    if ($method === 'cash') {
+                        $dailyCashTotal += $saleSubtotal;
+                    } else {
+                        $dailyBankTotal += $saleSubtotal;
+                    }
+                    $dailyCogsTotal += $saleCogs;
+
+                    $salesBuffer[] = [
+                        'id' => $saleId,
+                        'tenant_id' => $tenantId,
+                        'branch_id' => $br->id,
+                        'cashier_shift_id' => null,
+                        'user_id' => $branchUserId,
+                        'staff_name' => $staffName,
+                        'work_shift_name' => $shiftLabel,
+                        'customer_id' => $customerId,
+                        'prescription_id' => null,
+                        'invoice_number' => sprintf('POS-%s-%s-%04d', $br->code, $ymStr, $t + 1),
+                        'sale_date' => $saleDateTime,
+                        'due_date' => null,
+                        'sale_type' => ($t % 9 === 0) ? 'prescription' : 'otc',
+                        'subtotal' => $saleSubtotal,
+                        'discount_amount' => 0,
+                        'voucher_code' => null,
+                        'tax_amount' => 0,
+                        'grand_total' => $saleSubtotal,
+                        'amount_paid' => $saleSubtotal,
+                        'change_due' => 0,
+                        'balance_due' => 0,
+                        'payment_method' => $method,
+                        'payment_status' => 'paid',
+                        'payment_details' => null,
+                        'status' => 'completed',
+                        'notes' => null,
+                        'created_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ];
+
+                    if (count($salesBuffer) >= $saleChunkSize) {
+                        $flushSales();
+                    }
+                }
+
+                // Post 1 daily summary journal per branch so Cash Flow, P&L, Balance Sheet reflect full daily volume
+                $dailyRev = $dailyCashTotal + $dailyBankTotal;
+                if ($dailyRev > 0) {
+                    $jrnId = $nextJournalId++;
+                    $totalDebit = $dailyRev + $dailyCogsTotal;
+                    $journalsBuffer[] = [
+                        'id' => $jrnId,
+                        'tenant_id' => $tenantId,
+                        'branch_id' => $br->id,
+                        'entry_number' => sprintf('JRN-POS/%s/%s-%d', $ymStr, $br->code, $jrnId),
+                        'entry_date' => $dateStr,
+                        'reference_type' => 'SaleDailySummary',
+                        'reference_id' => null,
+                        'description' => "Rekap Penjualan POS Harian {$br->name} ({$dateStr})",
+                        'total_debit' => round($totalDebit, 2),
+                        'total_credit' => round($totalDebit, 2),
+                        'status' => 'posted',
+                        'user_id' => $ownerUserId,
+                        'created_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ];
+
+                    if ($dailyCashTotal > 0 && isset($coaIds['1-1001'])) {
+                        $jrnLinesBuffer[] = [
+                            'journal_entry_id' => $jrnId,
+                            'chart_of_account_id' => $coaIds['1-1001'],
+                            'debit' => round($dailyCashTotal, 2),
+                            'credit' => 0,
+                            'memo' => 'Penerimaan Tunai POS Harian',
+                            'created_at' => $nowStr,
+                            'updated_at' => $nowStr,
+                        ];
+                    }
+                    if ($dailyBankTotal > 0 && isset($coaIds['1-1002'])) {
+                        $jrnLinesBuffer[] = [
+                            'journal_entry_id' => $jrnId,
+                            'chart_of_account_id' => $coaIds['1-1002'],
+                            'debit' => round($dailyBankTotal, 2),
+                            'credit' => 0,
+                            'memo' => 'Penerimaan QRIS/Transfer/Debit POS Harian',
+                            'created_at' => $nowStr,
+                            'updated_at' => $nowStr,
+                        ];
+                    }
+                    if (isset($coaIds['4-1001'])) {
+                        $jrnLinesBuffer[] = [
+                            'journal_entry_id' => $jrnId,
+                            'chart_of_account_id' => $coaIds['4-1001'],
+                            'debit' => 0,
+                            'credit' => round($dailyRev, 2),
+                            'memo' => 'Pendapatan Penjualan POS Harian',
+                            'created_at' => $nowStr,
+                            'updated_at' => $nowStr,
+                        ];
+                    }
+                    if ($dailyCogsTotal > 0 && isset($coaIds['5-1001']) && isset($coaIds['1-1004'])) {
+                        $jrnLinesBuffer[] = [
+                            'journal_entry_id' => $jrnId,
+                            'chart_of_account_id' => $coaIds['5-1001'],
+                            'debit' => round($dailyCogsTotal, 2),
+                            'credit' => 0,
+                            'memo' => 'HPP Penjualan POS Harian',
+                            'created_at' => $nowStr,
+                            'updated_at' => $nowStr,
+                        ];
+                        $jrnLinesBuffer[] = [
+                            'journal_entry_id' => $jrnId,
+                            'chart_of_account_id' => $coaIds['1-1004'],
+                            'debit' => 0,
+                            'credit' => round($dailyCogsTotal, 2),
+                            'memo' => 'Persediaan Keluar POS Harian',
+                            'created_at' => $nowStr,
+                            'updated_at' => $nowStr,
+                        ];
+                    }
+
+                    if (count($journalsBuffer) >= $saleChunkSize) {
+                        $flushJournals();
+                    }
+                }
+            }
+
+            $cursor->addDay();
+        }
+
+        $flushSales();
+        $flushJournals();
     }
 }

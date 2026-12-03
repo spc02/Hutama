@@ -51,6 +51,11 @@ class OneYearSeederTest extends TestCase
         $this->assertGreaterThanOrEqual(200, JournalEntry::withoutGlobalScopes()->count());
         $this->assertGreaterThan(0, $this->cashBankBalanceUpTo(now()->toDateString()));
 
+        $todayTxCount = Sale::withoutGlobalScopes()
+            ->whereDate('sale_date', now()->toDateString())
+            ->count();
+        $this->assertGreaterThanOrEqual(80, $todayTxCount);
+
         // Verify span covers ~11-12 months
         $monthsSpan = now()->parse($minSaleDate)->diffInMonths(now()->parse($maxSaleDate));
         $this->assertGreaterThanOrEqual(10, $monthsSpan);
@@ -65,5 +70,10 @@ class OneYearSeederTest extends TestCase
         $this->assertSame('2024-01-02', substr((string) $minJournalDate, 0, 10));
         $this->assertGreaterThan(0, $this->cashBankBalanceUpTo('2026-11-30'));
         $this->assertGreaterThan(0, $this->cashBankBalanceUpTo(now()->toDateString()));
+
+        $todayTxCount = Sale::withoutGlobalScopes()
+            ->whereDate('sale_date', now()->toDateString())
+            ->count();
+        $this->assertGreaterThanOrEqual(80, $todayTxCount);
     }
 }

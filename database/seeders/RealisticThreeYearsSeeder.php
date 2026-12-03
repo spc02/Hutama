@@ -638,6 +638,24 @@ class RealisticThreeYearsSeeder extends Seeder
                 ]);
             }
 
+            // 4b) Generate realistic daily high-volume POS sales (~85-95 tx/day across 2 branches) for the latest 120 days up to today
+            RealisticOneYearSeeder::seedDailyHighVolumeSales(
+                $tenantId,
+                $branches,
+                $allProducts,
+                $customers,
+                $employeesByBranch,
+                $grabag->id,
+                $kasirGrabag->id,
+                $kasirBwi->id,
+                $ownerUser->id,
+                $pagiShiftLabel,
+                $siangShiftLabel,
+                $coaIds,
+                $today->copy()->subDays(119),
+                $today
+            );
+
             // 5) Seed realistic HR Attendances (last 45 days up to yesterday), Leaves & Payrolls
             $allEmployees = Employee::where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id')->get();
             foreach ($allEmployees as $eIdx => $emp) {
