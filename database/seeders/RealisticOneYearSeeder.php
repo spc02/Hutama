@@ -200,6 +200,26 @@ class RealisticOneYearSeeder extends Seeder
 
             // Simulate months 11..4 ago (combining with RealisticThreeMonthsSeeder's latest 3-4 months = full 1 year)
             $today = Carbon::today();
+            $modalDate = $today->copy()->subMonths(11)->startOfMonth()->toDateString();
+            foreach ($branches as $brIdx => $br) {
+                $kasModal = $brIdx === 0 ? 50000000 : 40000000;
+                $bankModal = $brIdx === 0 ? 250000000 : 210000000;
+                $this->postJournalFast(
+                    $tenantId,
+                    $br->id,
+                    $ownerUser->id,
+                    "Setoran Modal Awal Operasional 1 Tahun - {$br->name}",
+                    [
+                        ['account_code' => '1-1001', 'debit' => $kasModal, 'credit' => 0, 'memo' => 'Modal Kas Tunai'],
+                        ['account_code' => '1-1002', 'debit' => $bankModal, 'credit' => 0, 'memo' => 'Modal Rekening Bank'],
+                        ['account_code' => '3-1001', 'debit' => 0, 'credit' => $kasModal + $bankModal, 'memo' => 'Modal Disetor Pemilik'],
+                    ],
+                    'OpeningBalance',
+                    null,
+                    $modalDate,
+                    $coaIds
+                );
+            }
             $workShifts = WorkShift::ensureDefaults($tenantId)->where('is_active', true)->values();
             $pagiShiftLabel = $workShifts->first(fn ($w) => str_contains($w->name, 'Pagi'))?->label ?? 'Shift Pagi (07:00 - 14:00)';
             $siangShiftLabel = $workShifts->first(fn ($w) => str_contains($w->name, 'Siang'))?->label ?? 'Shift Siang (14:00 - 21:00)';

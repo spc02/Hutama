@@ -196,9 +196,34 @@ class RealisticThreeYearsSeeder extends Seeder
             $doctors = Doctor::where('tenant_id', $tenantId)->get();
             $pharmacist = Pharmacist::where('tenant_id', $tenantId)->first();
 
-            // Simulate 36 months of historical operations (36 months ago -> 3 months ago,
-            // since RealisticThreeMonthsSeeder covers the latest 3 months)
+            // Simulate historical operations from Jan 2024 -> 4 months ago
+            // (RealisticThreeMonthsSeeder covers the latest 3 months up to today)
             $today = Carbon::today();
+            $start2024 = Carbon::create(2024, 1, 1);
+            $endHistMonth = $today->copy()->subMonths(4)->startOfMonth();
+
+            // Post Setoran Modal Awal 2024 per branch so Cash & Bank start positive from 2024-01-02
+            foreach ($branches as $brIdx => $br) {
+                $kasModal = $brIdx === 0 ? 75000000 : 60000000;
+                $bankModal = $brIdx === 0 ? 425000000 : 390000000;
+                $totalModal = $kasModal + $bankModal;
+                $this->postJournalFast(
+                    $tenantId,
+                    $br->id,
+                    $ownerUser->id,
+                    "Setoran Modal Awal Tahun 2024 - {$br->name}",
+                    [
+                        ['account_code' => '1-1001', 'debit' => $kasModal, 'credit' => 0, 'memo' => 'Modal Kas Tunai Awal 2024'],
+                        ['account_code' => '1-1002', 'debit' => $bankModal, 'credit' => 0, 'memo' => 'Modal Rekening Bank Awal 2024'],
+                        ['account_code' => '3-1001', 'debit' => 0, 'credit' => $totalModal, 'memo' => 'Modal Disetor Pemilik 2024'],
+                    ],
+                    'OpeningBalance',
+                    null,
+                    '2024-01-02',
+                    $coaIds
+                );
+            }
+
             $batchesByBranch = [];
             foreach ($branches as $br) {
                 $batchesByBranch[$br->id] = ProductBatch::withoutGlobalScopes()
@@ -214,8 +239,12 @@ class RealisticThreeYearsSeeder extends Seeder
             $rxSeq = 500;
             $paySeq = 500;
 
-            for ($monthsAgo = 36; $monthsAgo >= 4; $monthsAgo--) {
-                $monthBase = $today->copy()->subMonths($monthsAgo);
+            $monthCursor = $start2024->copy();
+            $monthIndex = 0;
+            while ($monthCursor->lte($endHistMonth)) {
+                $monthBase = $monthCursor->copy();
+                $monthsAgo = max(4, (int) $monthBase->diffInMonths($today));
+                $monthIndex++;
 
                 foreach ($branches as $brIdx => $br) {
                     $branchUser = $brIdx === 0 ? $kasirGrabag : $kasirBwi;
@@ -400,8 +429,8 @@ class RealisticThreeYearsSeeder extends Seeder
                     $saleHours = [7, 8, 9, 10, 11, 13, 14, 15, 16, 18, 19, 20];
                     $saleMinutes = [35, 45, 30, 50, 40, 15, 25, 30, 45, 10, 20, 35];
 
-                    for ($s = 0; $s < 12; $s++) {
-                        $dayOffset = 1 + (($s * 2 + $brIdx) % 27);
+                    for ($s = 0; $s < 24; $s++) {
+                        $dayOffset = 1 + (($s + $brIdx) % 27);
                         $saleDate = $monthBase->copy()->startOfMonth()->addDays($dayOffset);
                         $saleSeq++;
                         $invNumber = sprintf('INV-%s-%s-%05d', $br->code, $saleDate->format('ym'), $saleSeq);
@@ -410,17 +439,19 @@ class RealisticThreeYearsSeeder extends Seeder
                             ? $customers[($monthsAgo + $s) % $customers->count()]
                             : null;
                         $staffName = $staffNames[($monthsAgo + $s) % count($staffNames)];
-                        $shiftLabel = $saleHours[$s] < 14 ? $pagiShiftLabel : $siangShiftLabel;
+                        $saleHour = $saleHours[$s % count($saleHours)];
+                        $saleMinute = $saleMinutes[$s % count($saleMinutes)];
+                        $shiftLabel = $saleHour < 14 ? $pagiShiftLabel : $siangShiftLabel;
                         $method = $paymentMethods[($monthsAgo + $s) % 3];
 
                         $saleSubtotal = 0.0;
                         $saleCogs = 0.0;
                         $saleLines = [];
 
-                        $itemCount = 2 + (($monthsAgo + $s) % 3);
+                        $itemCount = 3 + (($monthsAgo + $s) % 4);
                         for ($k = 0; $k < $itemCount; $k++) {
                             $prod = $allProducts[($monthsAgo * 5 + $s * 3 + $k) % $allProducts->count()];
-                            $qty = 1 + (($k + $s) % 4);
+                            $qty = 2 + (($k + $s) % 5);
                             $sellPrice = (float) $prod->sell_price;
                             $buyCost = (float) $prod->buy_price;
                             $lineTotal = $qty * $sellPrice;
@@ -444,7 +475,7 @@ class RealisticThreeYearsSeeder extends Seeder
                             'staff_name' => $staffName,
                             'work_shift_name' => $shiftLabel,
                             'invoice_number' => $invNumber,
-                            'sale_date' => $saleDate->copy()->setTime($saleHours[$s], $saleMinutes[$s]),
+                            'sale_date' => $saleDate->copy()->setTime($saleHour, $saleMinute),
                             'sale_type' => ($s % 4 === 2 && $doctors->isNotEmpty()) ? 'prescription' : 'otc',
                             'subtotal' => $saleSubtotal,
                             'discount_amount' => 0,
@@ -570,6 +601,8 @@ class RealisticThreeYearsSeeder extends Seeder
                         $coaIds
                     );
                 }
+
+                $monthCursor->addMonth();
             }
 
             // 4) Assign realistic 6-staff names & actual shift labels to recent 3-month sales as well
