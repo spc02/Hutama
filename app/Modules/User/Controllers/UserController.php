@@ -95,8 +95,8 @@ class UserController extends Controller
         $user = auth()->user();
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id ?? 1;
 
-        // Owner/Super Admin sees all non-owner roles; Supervisor cannot edit supervisor itself
-        $rolesQuery = Role::whereNotIn('slug', ['super-admin', 'tenant-owner', 'tenant-admin', 'apoteker'])->orderBy('id');
+        // Owner/Super Admin sees all operational roles (including Apoteker, Kasir, Supervisor)
+        $rolesQuery = Role::whereNotIn('slug', ['super-admin', 'tenant-owner', 'tenant-admin'])->orderBy('id');
         if ($user->hasRole('supervisor') && ! $user->is_super_admin && ! $user->hasRole(['tenant-owner', 'super-admin'])) {
             $rolesQuery->where('slug', '!=', 'supervisor');
         }

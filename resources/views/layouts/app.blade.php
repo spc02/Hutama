@@ -577,7 +577,7 @@
                                 Arus Kas
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'accounting.trial_balance') && $aclMenuPref === 'full')
+                            @if($aclSvc::can($aclCurUser, 'accounting.trial_balance'))
                             <a href="{{ route('accounting.trial_balance') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.trial_balance') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Neraca Saldo
                             </a>
@@ -590,17 +590,17 @@
                                 Catatan Biaya
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'accounting.journals') && $aclMenuPref === 'full')
+                            @if($aclSvc::can($aclCurUser, 'accounting.journals'))
                             <a href="{{ route('accounting.journals') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.journals*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Jurnal Umum
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'accounting.coa') && $aclMenuPref === 'full')
+                            @if($aclSvc::can($aclCurUser, 'accounting.coa'))
                             <a href="{{ route('accounting.coa') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.coa*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Bagan Akun
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'accounting.fixed_assets') && $aclMenuPref === 'full')
+                            @if($aclSvc::can($aclCurUser, 'accounting.fixed_assets'))
                             <a href="{{ route('accounting.fixed_assets') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.fixed_assets*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Aktiva Tetap
                             </a>
@@ -645,7 +645,7 @@
                                 Master Shift
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'master.branches') && $aclMenuPref === 'full')
+                            @if($aclSvc::can($aclCurUser, 'master.branches'))
                             <a href="{{ route('branches.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('branches.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Cabang Apotek
                             </a>
@@ -726,7 +726,7 @@
                                 Jatuh Tempo Hutang &amp; Piutang
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'reports.inventory') && $aclMenuPref === 'full')
+                            @if($aclSvc::can($aclCurUser, 'reports.inventory'))
                             <a href="{{ route('reports.inventory') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.inventory*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Nilai Stok Persediaan
                             </a>
@@ -736,7 +736,7 @@
                     @endif
 
                     <!-- 7. Dropdown Accordion: Pengaturan (Toko, Pengguna, Hak Akses) -->
-                    @if($aclSvc::can($aclCurUser, 'settings.customization') || $aclSvc::can($aclCurUser, 'settings.access_control') || ($aclSvc::can($aclCurUser, 'users.manage') && $aclMenuPref === 'full'))
+                    @if($aclSvc::can($aclCurUser, 'settings.customization') || $aclSvc::can($aclCurUser, 'settings.payment') || $aclSvc::can($aclCurUser, 'settings.integrations') || $aclSvc::can($aclCurUser, 'settings.access_control') || $aclSvc::can($aclCurUser, 'users.manage'))
                     <div class="space-y-0.5 pb-4">
                         <button type="button" @click="toggleSubmenu('settings')"
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -767,7 +767,7 @@
                                 Pengaturan AI
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'users.manage') && $aclMenuPref === 'full')
+                            @if($aclSvc::can($aclCurUser, 'users.manage'))
                             <a href="{{ route('users.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('users.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Pengguna &amp; Role
                             </a>
