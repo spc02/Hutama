@@ -71,7 +71,12 @@ class AccessControlService
             ],
             'Keuangan & Akuntansi' => [
                 'accounting.expenses' => 'Catat Pengeluaran Operasional & Belanja Online',
-                'accounting.view' => 'Akuntansi Lengkap (COA, Jurnal, Neraca Saldo, Arus Kas, Biaya, Aktiva Tetap)',
+                'accounting.reports' => 'Laba Rugi & Neraca',
+                'accounting.cash_flow' => 'Laporan Arus Kas (Cash Flow)',
+                'accounting.trial_balance' => 'Neraca Saldo & Buku Besar',
+                'accounting.journals' => 'Jurnal Umum Double-Entry',
+                'accounting.coa' => 'Bagan Akun (COA)',
+                'accounting.fixed_assets' => 'Aktiva Tetap & Penyusutan',
             ],
             'Laporan & Audit' => [
                 'reports.sales' => 'Laporan Rekap Penjualan Cabang',
@@ -319,13 +324,27 @@ class AccessControlService
             return true;
         }
 
-        if (static::isCostLocked($user) && in_array($permissionKey, ['accounting.view', 'reports.financial', 'reports.inventory', 'reports.kpi'], true)) {
+        $granularAccountingKeys = [
+            'accounting.reports',
+            'accounting.cash_flow',
+            'accounting.trial_balance',
+            'accounting.journals',
+            'accounting.coa',
+            'accounting.fixed_assets',
+        ];
+
+        if (static::isCostLocked($user) && in_array($permissionKey, array_merge(['accounting.view', 'reports.financial', 'reports.inventory', 'reports.kpi'], $granularAccountingKeys), true)) {
             return false;
         }
 
         foreach (static::getEffectiveProfiles($user) as $profile) {
             if (! empty($profile->permissions[$permissionKey])) {
                 return true;
+            }
+            if (in_array($permissionKey, $granularAccountingKeys, true) && ! array_key_exists($permissionKey, $profile->permissions ?? [])) {
+                if (! empty($profile->permissions['accounting.view'])) {
+                    return true;
+                }
             }
             if ($permissionKey === 'accounting.expenses' && ! array_key_exists('accounting.expenses', $profile->permissions ?? [])) {
                 if (! empty($profile->permissions['accounting.view']) || ! empty($profile->permissions['sales.pos'])) {

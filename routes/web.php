@@ -194,19 +194,27 @@ Route::middleware('auth')->group(function () {
         Route::post('/accounting/expenses', [AccountingController::class, 'storeExpense'])->name('accounting.expenses.store');
     });
 
-    // 6. Accounting (Owner / Keuangan Only)
-    Route::middleware('perm:accounting.view')->group(function () {
+    // 6. Accounting (Owner / Keuangan / Hak Akses Per Fitur)
+    Route::middleware('perm:accounting.coa')->group(function () {
         Route::get('/accounting/coa', [AccountingController::class, 'coa'])->name('accounting.coa');
         Route::get('/accounting/coa/create', [AccountingController::class, 'createCoa'])->name('accounting.coa.create');
         Route::post('/accounting/coa', [AccountingController::class, 'storeCoa'])->name('accounting.coa.store');
+    });
+    Route::middleware('perm:accounting.journals')->group(function () {
         Route::get('/accounting/journals', [AccountingController::class, 'journals'])->name('accounting.journals');
         Route::get('/accounting/journals/create', [AccountingController::class, 'createJournal'])->name('accounting.journals.create');
         Route::post('/accounting/journals', [AccountingController::class, 'storeJournal'])->name('accounting.journals.store');
+    });
+    Route::middleware('perm:accounting.trial_balance')->group(function () {
         Route::get('/accounting/ledger', [AccountingController::class, 'ledger'])->name('accounting.ledger');
         Route::get('/accounting/trial-balance', [AccountingController::class, 'trialBalance'])->name('accounting.trial_balance');
-        Route::get('/accounting/cash-flow', [AccountingController::class, 'cashFlow'])->name('accounting.cash_flow');
+    });
+    Route::get('/accounting/cash-flow', [AccountingController::class, 'cashFlow'])->middleware('perm:accounting.cash_flow')->name('accounting.cash_flow');
+    Route::middleware('perm:accounting.reports')->group(function () {
         Route::get('/accounting/income-statement', [AccountingController::class, 'incomeStatement'])->name('accounting.income_statement');
         Route::get('/accounting/balance-sheet', [AccountingController::class, 'balanceSheet'])->name('accounting.balance_sheet');
+    });
+    Route::middleware('perm:accounting.fixed_assets')->group(function () {
         Route::get('/accounting/fixed-assets', [AccountingController::class, 'fixedAssets'])->name('accounting.fixed_assets');
         Route::get('/accounting/fixed-assets/create', [AccountingController::class, 'createFixedAsset'])->name('accounting.fixed_assets.create');
         Route::post('/accounting/fixed-assets', [AccountingController::class, 'storeFixedAsset'])->name('accounting.fixed_assets.store');

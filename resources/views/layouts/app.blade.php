@@ -551,7 +551,7 @@
                     </div>
 
                     <!-- 4. Dropdown Accordion: Akuntansi -->
-                    @if($aclSvc::can($aclCurUser, 'accounting.view') || $aclSvc::can($aclCurUser, 'accounting.expenses'))
+                    @if($aclSvc::can($aclCurUser, 'accounting.expenses') || $aclSvc::can($aclCurUser, 'accounting.reports') || $aclSvc::can($aclCurUser, 'accounting.cash_flow') || $aclSvc::can($aclCurUser, 'accounting.trial_balance') || $aclSvc::can($aclCurUser, 'accounting.journals') || $aclSvc::can($aclCurUser, 'accounting.coa') || $aclSvc::can($aclCurUser, 'accounting.fixed_assets'))
                     <div class="space-y-0.5">
                         <button type="button" @click="toggleSubmenu('accounting')" 
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
@@ -564,17 +564,20 @@
                             <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.accounting ? 'rotate-180 text-emerald-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </button>
                         <div x-show="openSubmenu.accounting" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
-                            @if($aclSvc::can($aclCurUser, 'accounting.view'))
+                            @if($aclSvc::can($aclCurUser, 'accounting.reports'))
                             <a href="{{ route('accounting.income_statement') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.income_statement') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Laba Rugi
                             </a>
                             <a href="{{ route('accounting.balance_sheet') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.balance_sheet') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Neraca
                             </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'accounting.cash_flow'))
                             <a href="{{ route('accounting.cash_flow') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.cash_flow') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Arus Kas
                             </a>
-                            @if($aclMenuPref === 'full')
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'accounting.trial_balance') && $aclMenuPref === 'full')
                             <a href="{{ route('accounting.trial_balance') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.trial_balance') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Neraca Saldo
                             </a>
@@ -582,19 +585,22 @@
                                 Buku Besar
                             </a>
                             @endif
-                            @endif
                             @if($aclSvc::can($aclCurUser, 'accounting.expenses'))
                             <a href="{{ route('accounting.expenses') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.expenses*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Catatan Biaya
                             </a>
                             @endif
-                            @if($aclSvc::can($aclCurUser, 'accounting.view') && $aclMenuPref === 'full')
+                            @if($aclSvc::can($aclCurUser, 'accounting.journals') && $aclMenuPref === 'full')
                             <a href="{{ route('accounting.journals') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.journals*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Jurnal Umum
                             </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'accounting.coa') && $aclMenuPref === 'full')
                             <a href="{{ route('accounting.coa') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.coa*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Bagan Akun
                             </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'accounting.fixed_assets') && $aclMenuPref === 'full')
                             <a href="{{ route('accounting.fixed_assets') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('accounting.fixed_assets*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Aktiva Tetap
                             </a>
