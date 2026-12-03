@@ -126,7 +126,7 @@
                                                 <div class="text-[10px] font-mono text-slate-400">{{ $permKey }}</div>
                                             </div>
                                             <input type="checkbox" {{ $isOn ? 'checked' : '' }}
-                                                onchange="saveAclToggle({ role_id: {{ $selectedRole->id }}, action: 'permission', key: '{{ $permKey }}', value: this.checked })"
+                                                onchange="confirmAclToggle(this, { role_id: {{ $selectedRole->id }}, action: 'permission', key: '{{ $permKey }}', value: this.checked }, @js($permLabel), @js($selectedRole->name))"
                                                 class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
                                         </label>
                                     @endforeach
@@ -233,9 +233,61 @@
     @endif
 </div>
 
+<!-- Modal Konfirmasi Perubahan Hak Akses -->
+<div id="aclConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden text-xs">
+        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">Konfirmasi Hak Akses</h3>
+            <button type="button" onclick="cancelAclConfirm()" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
+        </div>
+        <div class="p-5 space-y-2">
+            <p id="aclConfirmText" class="text-slate-700 leading-relaxed"></p>
+            <p class="text-[11px] text-slate-500">Perubahan akan langsung berlaku untuk seluruh pengguna dengan peran tersebut.</p>
+        </div>
+        <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+            <button type="button" onclick="cancelAclConfirm()" class="px-3.5 py-1.5 border border-slate-300 bg-white text-slate-700 rounded-md font-semibold hover:bg-slate-100 cursor-pointer">
+                Tidak (Batal)
+            </button>
+            <button type="button" onclick="acceptAclConfirm()" class="px-4 py-1.5 bg-slate-900 text-white rounded-md font-semibold hover:bg-slate-800 cursor-pointer">
+                Setuju &amp; Simpan
+            </button>
+        </div>
+    </div>
+</div>
+
 <script>
     const ACL_TOGGLE_URL = '{{ route('settings.access_control.toggle') }}';
     const CSRF_TOKEN = '{{ csrf_token() }}';
+    let pendingAclEl = null;
+    let pendingAclPayload = null;
+
+    function confirmAclToggle(el, payload, label, roleName) {
+        pendingAclEl = el;
+        pendingAclPayload = payload;
+        const verb = payload.value ? 'mengaktifkan' : 'menonaktifkan';
+        document.getElementById('aclConfirmText').innerHTML =
+            `Apakah Anda setuju untuk <strong>${verb}</strong> akses menu <strong>${label}</strong> pada peran <strong>${roleName}</strong>?`;
+        document.getElementById('aclConfirmModal').classList.remove('hidden');
+    }
+
+    function cancelAclConfirm() {
+        if (pendingAclEl && pendingAclPayload) {
+            pendingAclEl.checked = !pendingAclPayload.value;
+        }
+        pendingAclEl = null;
+        pendingAclPayload = null;
+        document.getElementById('aclConfirmModal').classList.add('hidden');
+    }
+
+    async function acceptAclConfirm() {
+        const payload = pendingAclPayload;
+        pendingAclEl = null;
+        pendingAclPayload = null;
+        document.getElementById('aclConfirmModal').classList.add('hidden');
+        if (payload) {
+            await saveAclToggle(payload);
+        }
+    }
 
     async function saveAclToggle(payload) {
         try {
