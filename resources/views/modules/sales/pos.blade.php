@@ -659,169 +659,274 @@
 <!-- MODAL PEMBAYARAN LENGKAP (Checkout Dialog) -->
 <!-- ========================================== -->
 <div id="modalPayment" class="pos-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
         <!-- Header -->
-        <div class="pos-modal-header px-5 py-4 flex items-center justify-between">
-            <div>
-                <h3 class="font-extrabold text-base text-white">Pembayaran Kasir</h3>
-                <p class="text-xs text-slate-300">Pilih metode bayar dan cek nominal kembalian</p>
+        <div class="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <h3 class="text-lg font-extrabold text-slate-900">Pembayaran</h3>
+                <span class="text-[11px] font-bold font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md" id="modalItemCountLabel">0 item</span>
             </div>
-            <button type="button" onclick="closePaymentModal()" class="pos-close-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
+            <div class="text-right">
+                <div class="text-[11px] font-medium text-slate-500">Total bayar</div>
+                <div class="text-2xl font-extrabold font-mono text-slate-900 tracking-tight leading-none mt-0.5" id="modalTagihanLabel">Rp 0</div>
+            </div>
         </div>
 
-        <!-- Body Form -->
-        <div class="p-5 overflow-y-auto space-y-4 text-xs">
-            <!-- Total Info Header Card -->
-            <div class="pos-total-box p-3.5 rounded-xl flex items-center justify-between">
+        <!-- Body 2-Column -->
+        <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 overflow-y-auto flex-1 text-xs">
+            <!-- Left Column: Pelanggan & Transaksi -->
+            <div class="p-6 space-y-4">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">PELANGGAN &amp; TRANSAKSI</div>
+
+                <!-- Pelanggan -->
+                <div class="relative" id="modalCustomerPickerWrap">
+                    <label class="block font-semibold text-slate-700 mb-1.5">Pelanggan <span class="font-normal text-slate-500">(untuk tempo/piutang — opsional)</span></label>
+                    <div class="relative">
+                        <input type="text" id="modalCustomerSearch" autocomplete="off"
+                            placeholder="Cari nama / no HP pelanggan..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none">
+                        <button type="button" id="btnClearModalCustomer" onclick="clearSelectedCustomer()"
+                            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-600 text-sm font-bold cursor-pointer">&times;</button>
+                    </div>
+                    <div id="modalCustomerDropdown" class="hidden absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-44 overflow-y-auto text-xs"></div>
+
+                    <button type="button" onclick="openQuickCustomerModal()"
+                        class="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer">
+                        + Pelanggan baru
+                        <kbd class="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">Alt+N</kbd>
+                    </button>
+
+                    <!-- Quick Add Pelanggan Inline -->
+                    <div id="modalQuickCustomerBox" class="hidden mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <div class="text-[11px] font-bold text-slate-700">Tambah Pelanggan Baru</div>
+                        <input type="text" id="quickCustomerName" placeholder="Nama lengkap pelanggan *"
+                            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                        <input type="text" id="quickCustomerPhone" placeholder="No. HP / WhatsApp (opsional)"
+                            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                        <div class="flex items-center justify-end gap-2">
+                            <button type="button" onclick="closeQuickCustomerModal()" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-600 font-semibold cursor-pointer">Batal</button>
+                            <button type="button" id="btnSaveQuickCustomer" onclick="saveQuickCustomer()" class="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer">Simpan</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Penjualan Resep -->
+                <div class="space-y-2">
+                    <label class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer transition bg-white">
+                        <input type="checkbox" id="modalRxToggle" onchange="toggleModalRx(this.checked)"
+                            class="w-4 h-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 cursor-pointer">
+                        <span class="font-bold text-slate-800">Penjualan resep</span>
+                        <span class="text-slate-400 font-normal">isi dokter &amp; apoteker</span>
+                    </label>
+                    <div id="modalRxBox" class="hidden">
+                        <select id="modalRxSelect" onchange="syncRxFromModal()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-700 focus:border-emerald-600 outline-none">
+                            <option value="">-- Pilih Resep Pasien --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Sales / Pelayan -->
                 <div>
-                    <div class="text-[11px] font-bold text-emerald-800 uppercase">Total Tagihan</div>
-                    <div class="text-2xl font-extrabold font-mono text-emerald-700" id="modalTagihanLabel">Rp 0</div>
+                    <label class="block font-semibold text-slate-700 mb-1.5">Sales/Pelayan <span class="font-normal text-slate-400">— dari Master Sales</span></label>
+                    <select id="modalStaffSelect" onchange="syncStaffFromModal()"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none">
+                        <option value="">Klik untuk memilih, atau pilih nama sales...</option>
+                    </select>
                 </div>
-                <div class="text-right">
-                    <div class="text-[11px] font-semibold text-slate-500">Jumlah Item</div>
-                    <div class="text-sm font-extrabold font-mono text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-emerald-200 mt-0.5" id="modalItemCountLabel">0 item</div>
+
+                <!-- Diskon Transaksi -->
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1.5">Diskon transaksi (opsional)</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <select id="modalDiscountType" onchange="syncDiscountFromModal()"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs focus:border-emerald-600 outline-none">
+                            <option value="none">Tanpa diskon</option>
+                            <option value="nominal">Nominal (Rp)</option>
+                            <option value="percent">Persen (%)</option>
+                        </select>
+                        <input type="number" id="modalDiscountValue" value="0" min="0" oninput="syncDiscountFromModal()"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 font-mono font-bold text-xs focus:border-emerald-600 outline-none"
+                            placeholder="0">
+                    </div>
+                    <input type="hidden" id="inputDiscount" value="0">
+                </div>
+
+                <!-- Voucher / Kode Promo -->
+                <div class="pt-1">
+                    <div class="flex items-center gap-1.5">
+                        <input type="text" id="inputVoucherCode" placeholder="Kode voucher / promo (opsional)..." list="voucherSuggestions"
+                            class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs uppercase focus:bg-white focus:border-emerald-600 outline-none">
+                        <datalist id="voucherSuggestions">
+                            @foreach($activeVouchers as $v)
+                                <option value="{{ $v->code }}">{{ $v->name }}</option>
+                            @endforeach
+                        </datalist>
+                        <button type="button" onclick="applyVoucherCode()"
+                            class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs transition cursor-pointer">
+                            Pakai
+                        </button>
+                    </div>
+                    <div id="voucherStatusMsg" class="hidden text-[11px] font-medium pt-1"></div>
                 </div>
             </div>
 
-            <!-- Voucher Code Bar -->
-            <div class="space-y-1">
-                <label class="font-bold text-slate-700">Voucher / Promo:</label>
-                <div class="flex items-center gap-1.5">
-                    <input type="text" id="inputVoucherCode" placeholder="Masukkan kode promo..." list="voucherSuggestions"
-                        class="pos-input-soft flex-1 px-3 py-2 rounded-lg text-xs uppercase bg-white">
-                    <datalist id="voucherSuggestions">
-                        @foreach($activeVouchers as $v)
-                            <option value="{{ $v->code }}">{{ $v->name }}</option>
-                        @endforeach
-                    </datalist>
-                    <button type="button" onclick="applyVoucherCode()"
-                        class="pos-btn-slate px-3.5 py-2 rounded-lg font-bold transition cursor-pointer">
-                        Terapkan
-                    </button>
+            <!-- Right Column: Cara Bayar -->
+            <div class="p-6 space-y-4">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">CARA BAYAR</div>
+
+                <!-- Metode Pembayaran -->
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1.5">Metode pembayaran</label>
+                    <div id="paymentMethodSelector" class="space-y-2">
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" onclick="selectPayMethod('cash')" data-method="cash"
+                                class="btn-method pos-method-btn is-active py-2.5 px-2.5 rounded-xl font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>Tunai</span>
+                                <kbd class="px-1 py-0.5 text-[9px] font-mono bg-white/80 border border-slate-200 rounded text-slate-500">Alt+1</kbd>
+                            </button>
+                            <button type="button" onclick="selectPayMethod('qris')" data-method="qris"
+                                class="btn-method pos-method-btn py-2.5 px-2.5 rounded-xl font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>QRIS</span>
+                                <kbd class="px-1 py-0.5 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">Alt+2</kbd>
+                            </button>
+                            <button type="button" onclick="selectPayMethod('transfer')" data-method="transfer"
+                                class="btn-method pos-method-btn py-2.5 px-2.5 rounded-xl font-bold text-xs cursor-pointer flex flex-col items-center justify-center leading-tight">
+                                <span>Transfer Bank</span>
+                                <kbd class="mt-0.5 px-1 py-0.5 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">Alt+3</kbd>
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="selectPayMethod('debit')" data-method="debit"
+                                class="btn-method pos-method-btn py-1.5 px-2.5 rounded-lg font-semibold text-[11px] cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>Kartu Debit</span>
+                                <kbd class="px-1 py-0.5 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">Alt+4</kbd>
+                            </button>
+                            <button type="button" onclick="selectPayMethod('credit')" data-method="credit"
+                                class="btn-method pos-method-btn py-1.5 px-2.5 rounded-lg font-semibold text-[11px] cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>Tempo / Piutang</span>
+                                <kbd class="px-1 py-0.5 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">Shift+F9</kbd>
+                            </button>
+                        </div>
+                    </div>
+                    <input type="hidden" id="selectPaymentMethod" value="cash">
                 </div>
-                <div id="voucherStatusMsg" class="hidden text-[11px] font-medium pt-1"></div>
-            </div>
 
-            <!-- Diskon Manual -->
-            <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                <span class="font-semibold text-slate-700">Diskon Manual (Rp):</span>
-                <input type="number" id="inputDiscount" value="0" min="0" oninput="calculateTotals()"
-                    class="pos-input-soft pos-disc-input px-3 py-1.5 rounded-lg text-right font-mono text-xs font-bold bg-white">
-            </div>
-
-            <!-- Metode Bayar Selector -->
-            <div class="space-y-1.5 pt-2 border-t border-slate-100">
-                <label class="font-bold text-slate-700 block">Metode Pembayaran:</label>
-                <div class="grid grid-cols-3 gap-2" id="paymentMethodSelector">
-                    <button type="button" onclick="selectPayMethod('cash')" data-method="cash"
-                        class="btn-method pos-method-btn is-active py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
-                        💵 Tunai
-                    </button>
-                    <button type="button" onclick="selectPayMethod('qris')" data-method="qris"
-                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
-                        📱 QRIS
-                    </button>
-                    <button type="button" onclick="selectPayMethod('debit')" data-method="debit"
-                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
-                        💳 Kartu Debit
-                    </button>
-                    <button type="button" onclick="selectPayMethod('transfer')" data-method="transfer"
-                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
-                        🏦 Transfer
-                    </button>
-                    <button type="button" onclick="selectPayMethod('credit')" data-method="credit"
-                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
-                        ⏳ Tempo / Piutang
-                    </button>
-                    <button type="button" onclick="selectPayMethod('split')" data-method="split"
-                        class="btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer">
-                        🔀 Split (2+)
-                    </button>
-                </div>
-                <input type="hidden" id="selectPaymentMethod" value="cash">
-            </div>
-
-            <!-- Nominal Uang Diterima -->
-            <div id="singleAmountWrapper" class="space-y-1.5 pt-2">
-                <div class="flex flex-wrap items-center justify-between gap-1">
-                    <label class="font-bold text-slate-700" id="labelAmountPaid">Uang Diterima (Rp):</label>
-                    <div class="flex flex-wrap gap-1">
-                        <button type="button" onclick="setExactAmount()" class="pos-pill-emerald px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer">Uang Pas</button>
-                        <button type="button" onclick="addQuickCash(10000)" class="pos-btn-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+10rb</button>
-                        <button type="button" onclick="addQuickCash(20000)" class="pos-btn-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+20rb</button>
-                        <button type="button" onclick="addQuickCash(50000)" class="pos-btn-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+50rb</button>
-                        <button type="button" onclick="addQuickCash(100000)" class="pos-btn-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold cursor-pointer">+100rb</button>
+                <!-- Uang Dibayar -->
+                <div id="singleAmountWrapper" class="space-y-2">
+                    <label class="block font-semibold text-slate-700" id="labelAmountPaid">Uang dibayar</label>
+                    <input type="number" id="inputAmountPaid" value="0" min="0" oninput="calculateTotals()"
+                        class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-900 text-right font-mono font-extrabold text-2xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none">
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" onclick="setQuickAmount(50000)"
+                            class="py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+                            <span>50rb</span>
+                            <kbd class="px-1 py-0.5 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">F7</kbd>
+                        </button>
+                        <button type="button" onclick="setQuickAmount(100000)"
+                            class="py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+                            <span>100rb</span>
+                            <kbd class="px-1 py-0.5 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">F8</kbd>
+                        </button>
+                        <button type="button" onclick="setExactAmount()"
+                            class="py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+                            <span>Uang Pas</span>
+                            <kbd class="px-1 py-0.5 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">F6</kbd>
+                        </button>
                     </div>
                 </div>
-                <input type="number" id="inputAmountPaid" value="0" min="0" oninput="calculateTotals()"
-                    class="pos-input-pay w-full px-3 py-2.5 rounded-xl font-mono font-extrabold text-lg bg-white text-slate-900">
-            </div>
 
-            <!-- QRIS Dinamis Panel -->
-            <div id="qrisPanel" class="hidden pos-panel-soft p-3 rounded-xl space-y-2">
-                <div class="flex items-center justify-between">
-                    <span class="font-bold text-slate-800">QRIS Dinamis Otomatis</span>
-                    <span class="pos-pill-emerald text-[10px] px-2 py-0.5 rounded font-bold">CRC16 Verified</span>
-                </div>
-                <div class="flex items-center gap-3">
-                    <img id="qrisQrImage" src="" alt="QRIS" class="pos-qr-img rounded border border-slate-200 bg-white p-1 hidden">
-                    <div class="flex-1 min-w-0 space-y-1">
-                        <div class="text-[11px] text-slate-500">Nominal terkunci pada QR:</div>
-                        <div class="font-mono font-bold text-sm text-slate-900" id="qrisAmountLabel">Rp 0</div>
-                        <input type="text" id="qrisDynamicPayload" readonly
-                            class="w-full px-2 py-1 rounded border border-slate-200 bg-white font-mono text-[10px] text-slate-600">
+                <!-- QRIS Dinamis Panel -->
+                <div id="qrisPanel" class="hidden pos-panel-soft p-3 rounded-xl space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-800">QRIS Dinamis Otomatis</span>
+                        <span class="pos-pill-emerald text-[10px] px-2 py-0.5 rounded font-bold">CRC16 Verified</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <img id="qrisQrImage" src="" alt="QRIS" class="pos-qr-img rounded border border-slate-200 bg-white p-1 hidden">
+                        <div class="flex-1 min-w-0 space-y-1">
+                            <div class="text-[11px] text-slate-500">Nominal terkunci pada QR:</div>
+                            <div class="font-mono font-bold text-sm text-slate-900" id="qrisAmountLabel">Rp 0</div>
+                            <input type="text" id="qrisDynamicPayload" readonly
+                                class="w-full px-2 py-1 rounded border border-slate-200 bg-white font-mono text-[10px] text-slate-600">
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Credit / Tempo Panel -->
-            <div id="creditPanel" class="hidden pos-panel-soft p-3 rounded-xl space-y-2">
-                <div class="font-bold text-slate-800">Pengaturan Tempo Pasien</div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Jatuh Tempo:</label>
-                        <input type="date" id="inputDueDate" value="{{ now()->addDays(30)->toDateString() }}"
-                            class="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs">
-                    </div>
-                    <div>
-                        <span class="block text-[10px] font-semibold text-slate-600 mb-0.5">Sisa Tagihan Tempo:</span>
-                        <div class="font-mono font-bold text-amber-700 text-sm mt-1" id="displayBalanceDue">Rp 0</div>
+                <!-- Credit / Tempo Panel -->
+                <div id="creditPanel" class="hidden pos-panel-soft p-3 rounded-xl space-y-2">
+                    <div class="font-bold text-slate-800">Pengaturan Tempo Pasien</div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Jatuh Tempo:</label>
+                            <input type="date" id="inputDueDate" value="{{ now()->addDays(30)->toDateString() }}"
+                                class="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs">
+                        </div>
+                        <div>
+                            <span class="block text-[10px] font-semibold text-slate-600 mb-0.5">Sisa Tagihan Tempo:</span>
+                            <div class="font-mono font-bold text-amber-700 text-sm mt-1" id="displayBalanceDue">Rp 0</div>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Split Panel -->
-            <div id="splitPanel" class="hidden pos-panel-soft p-3 rounded-xl space-y-2">
-                <div class="flex items-center justify-between">
-                    <span class="font-bold text-slate-800">Split Pembayaran</span>
-                    <button type="button" onclick="addSplitRow()" class="pos-btn-slate px-2.5 py-0.5 rounded font-bold text-[10px] cursor-pointer">
-                        + Tambah Metode
+                <!-- Kembalian -->
+                <div class="flex items-center justify-between pt-1">
+                    <span class="text-base font-extrabold text-slate-900">Kembalian</span>
+                    <span class="text-xl font-extrabold font-mono text-emerald-700" id="displayChangeDue">Rp0</span>
+                </div>
+
+                <!-- Split Pembayaran Toggle + Panel -->
+                <div>
+                    <button type="button" id="btnToggleSplit" onclick="toggleSplitMode()"
+                        class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer">
+                        <span id="splitCaret">▶</span>
+                        <span>Split pembayaran (bayar campur)</span>
                     </button>
+                    <div id="splitPanel" class="hidden mt-2 pos-panel-soft p-3 rounded-xl space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800">Split Pembayaran</span>
+                            <button type="button" onclick="addSplitRow()" class="pos-btn-slate px-2.5 py-0.5 rounded font-bold text-[10px] cursor-pointer">
+                                + Tambah Metode
+                            </button>
+                        </div>
+                        <div id="splitRowsContainer" class="space-y-1.5"></div>
+                    </div>
                 </div>
-                <div id="splitRowsContainer" class="space-y-1.5"></div>
-            </div>
 
-            <!-- Kembalian Card -->
-            <div class="pos-change-box p-3 rounded-xl flex items-center justify-between font-mono">
-                <span class="font-sans font-bold text-amber-900">Kembalian:</span>
-                <span class="font-extrabold text-lg text-amber-700" id="displayChangeDue">Rp 0</span>
+                <!-- Alert messages -->
+                <div id="posErrorAlert" class="hidden p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
+                <div id="posSuccessAlert" class="hidden p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold"></div>
             </div>
-
-            <!-- Alert messages -->
-            <div id="posErrorAlert" class="hidden p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
-            <div id="posSuccessAlert" class="hidden p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold"></div>
         </div>
 
-        <!-- Footer Submit Button -->
-        <div class="px-5 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-            <button type="button" onclick="closePaymentModal()"
-                class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100 transition text-xs cursor-pointer">
-                Kembali
-            </button>
-            <button type="button" id="btnConfirmPayment" onclick="submitFinalCheckout()"
-                class="pos-pay-btn-active flex-1 py-2.5 px-4 rounded-xl font-extrabold text-sm tracking-wide transition">
-                Konfirmasi & Cetak Struk (Enter)
-            </button>
+        <!-- Footer -->
+        <div class="px-6 py-4 bg-white border-t border-slate-200 space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" onclick="closePaymentModal()"
+                    class="py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition">
+                    <span>Batal</span>
+                    <kbd class="px-1.5 py-0.5 text-[10px] font-mono bg-white border border-slate-200 rounded text-slate-500">ESC</kbd>
+                </button>
+                <button type="button" id="btnConfirmPayment" onclick="submitFinalCheckout()"
+                    class="py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer transition shadow-sm">
+                    <span>✓ SELESAI &amp; CETAK</span>
+                </button>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                <span><kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">Esc</kbd> Batal</span>
+                <span>&middot;</span>
+                <span><kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">F9</kbd> / <kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">Enter</kbd> Selesai &amp; Cetak</span>
+                <span>&middot;</span>
+                <span><kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">Shift</kbd> + <kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">F9</kbd> Simpan Tempo</span>
+                <span>&middot;</span>
+                <span><kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">F2</kbd> Uang dibayar</span>
+                <span>&middot;</span>
+                <span><kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">F6</kbd> Uang Pas</span>
+                <span>&middot;</span>
+                <span><kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">Alt</kbd> + <kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">1</kbd>...<kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">9</kbd> Metode</span>
+                <span>&middot;</span>
+                <span><kbd class="px-1.5 py-0.5 font-mono bg-slate-50 border border-slate-200 rounded text-slate-700">F1</kbd> semua pintasan</span>
+            </div>
         </div>
     </div>
 </div>
@@ -1244,7 +1349,7 @@
         }
 
         const modalTagihan = document.getElementById('modalTagihanLabel');
-        if (modalTagihan) modalTagihan.innerText = 'Rp ' + grandTotal.toLocaleString('id-ID');
+        if (modalTagihan) modalTagihan.innerText = 'Rp' + grandTotal.toLocaleString('id-ID');
         const modalItemCount = document.getElementById('modalItemCountLabel');
         if (modalItemCount) modalItemCount.innerText = cart.length + ' item';
 
@@ -1268,7 +1373,7 @@
 
         const changeDue = method === 'credit' ? 0 : Math.max(0, amountPaid - grandTotal);
         const changeEl = document.getElementById('displayChangeDue');
-        if (changeEl) changeEl.innerText = 'Rp ' + changeDue.toLocaleString('id-ID');
+        if (changeEl) changeEl.innerText = 'Rp' + changeDue.toLocaleString('id-ID');
 
         if (method === 'qris' && QRIS_STATIC_PAYLOAD) {
             const dyn = buildDynamicQris(QRIS_STATIC_PAYLOAD, grandTotal);
@@ -1289,12 +1394,11 @@
         document.getElementById('selectPaymentMethod').value = method;
 
         document.querySelectorAll('#paymentMethodSelector .btn-method').forEach(btn => {
-            if (btn.dataset.method === method) {
-                btn.className = 'btn-method pos-method-btn is-active py-2 px-3 rounded-xl font-bold text-xs cursor-pointer';
-            } else {
-                btn.className = 'btn-method pos-method-btn py-2 px-3 rounded-xl font-bold text-xs cursor-pointer';
-            }
+            btn.classList.toggle('is-active', btn.dataset.method === method);
         });
+
+        const splitCaret = document.getElementById('splitCaret');
+        if (splitCaret) splitCaret.innerText = method === 'split' ? '▼' : '▶';
 
         document.getElementById('qrisPanel').classList.toggle('hidden', method !== 'qris');
         document.getElementById('creditPanel').classList.toggle('hidden', method !== 'credit');
@@ -1305,10 +1409,10 @@
         const inputAmount = document.getElementById('inputAmountPaid');
 
         if (method === 'credit') {
-            labelAmount.innerText = 'Uang Muka / DP (Rp):';
+            labelAmount.innerText = 'Uang Muka / DP (Rp)';
             inputAmount.value = 0;
         } else {
-            labelAmount.innerText = 'Uang Diterima (Rp):';
+            labelAmount.innerText = 'Uang dibayar';
         }
 
         if (method === 'split') {
@@ -1320,6 +1424,23 @@
             renderSplitRows();
         }
         calculateTotals();
+    }
+
+    function toggleSplitMode() {
+        const curr = document.getElementById('selectPaymentMethod')?.value;
+        if (curr === 'split') {
+            selectPayMethod('cash');
+        } else {
+            selectPayMethod('split');
+        }
+    }
+
+    function setQuickAmount(val) {
+        const input = document.getElementById('inputAmountPaid');
+        if (input) {
+            input.value = val;
+            calculateTotals();
+        }
     }
 
     function setExactAmount() {
@@ -1335,11 +1456,167 @@
         calculateTotals();
     }
 
+    function syncModalFieldsFromCart() {
+        const custSearch = document.getElementById('customerSearchInput');
+        const modalCustSearch = document.getElementById('modalCustomerSearch');
+        const btnClearModal = document.getElementById('btnClearModalCustomer');
+        if (modalCustSearch) {
+            modalCustSearch.value = custSearch ? custSearch.value : '';
+            if (btnClearModal) {
+                btnClearModal.classList.toggle('hidden', !(document.getElementById('selectCustomer')?.value));
+            }
+        }
+
+        const rxMain = document.getElementById('selectPrescription');
+        const rxModal = document.getElementById('modalRxSelect');
+        const rxToggle = document.getElementById('modalRxToggle');
+        const rxBox = document.getElementById('modalRxBox');
+        if (rxMain && rxModal) {
+            rxModal.innerHTML = rxMain.innerHTML;
+            rxModal.value = rxMain.value;
+            const hasRx = !!rxMain.value;
+            if (rxToggle) rxToggle.checked = hasRx;
+            if (rxBox) rxBox.classList.toggle('hidden', !hasRx);
+        }
+
+        const staffMain = document.getElementById('selectStaffName');
+        const staffModal = document.getElementById('modalStaffSelect');
+        if (staffMain && staffModal) {
+            staffModal.innerHTML = staffMain.innerHTML;
+            staffModal.value = staffMain.value;
+        }
+
+        const discMain = parseFloat(document.getElementById('inputDiscount')?.value) || 0;
+        const discType = document.getElementById('modalDiscountType');
+        const discVal = document.getElementById('modalDiscountValue');
+        if (discType && discVal) {
+            if (discMain > 0 && discType.value === 'none') {
+                discType.value = 'nominal';
+                discVal.value = discMain;
+            } else if (discMain === 0) {
+                discType.value = 'none';
+                discVal.value = 0;
+            }
+        }
+    }
+
+    function syncStaffFromModal() {
+        const staffMain = document.getElementById('selectStaffName');
+        const staffModal = document.getElementById('modalStaffSelect');
+        if (staffMain && staffModal) staffMain.value = staffModal.value;
+    }
+
+    function toggleModalRx(checked) {
+        const rxBox = document.getElementById('modalRxBox');
+        const rxMain = document.getElementById('selectPrescription');
+        const rxModal = document.getElementById('modalRxSelect');
+        if (rxBox) rxBox.classList.toggle('hidden', !checked);
+        if (!checked) {
+            if (rxMain) rxMain.value = '';
+            if (rxModal) rxModal.value = '';
+        }
+    }
+
+    function syncRxFromModal() {
+        const rxMain = document.getElementById('selectPrescription');
+        const rxModal = document.getElementById('modalRxSelect');
+        if (rxMain && rxModal) {
+            rxMain.value = rxModal.value;
+            rxMain.dispatchEvent(new Event('change'));
+        }
+    }
+
+    function syncDiscountFromModal() {
+        const discType = document.getElementById('modalDiscountType')?.value || 'none';
+        const rawVal = parseFloat(document.getElementById('modalDiscountValue')?.value) || 0;
+        const subtotal = getCurrentSubtotal();
+        let nominal = 0;
+        if (discType === 'nominal') {
+            nominal = Math.max(0, Math.min(subtotal, rawVal));
+        } else if (discType === 'percent') {
+            const pct = Math.max(0, Math.min(100, rawVal));
+            nominal = Math.round(subtotal * (pct / 100));
+        } else {
+            const valInput = document.getElementById('modalDiscountValue');
+            if (valInput && rawVal !== 0) valInput.value = 0;
+        }
+        const hiddenDisc = document.getElementById('inputDiscount');
+        if (hiddenDisc) hiddenDisc.value = nominal;
+        calculateTotals();
+    }
+
+    function openQuickCustomerModal() {
+        const box = document.getElementById('modalQuickCustomerBox');
+        if (!box) return;
+        box.classList.remove('hidden');
+        const nameInp = document.getElementById('quickCustomerName');
+        if (nameInp) {
+            nameInp.focus({ preventScroll: true });
+            nameInp.select();
+        }
+    }
+
+    function closeQuickCustomerModal() {
+        const box = document.getElementById('modalQuickCustomerBox');
+        if (box) box.classList.add('hidden');
+    }
+
+    async function saveQuickCustomer() {
+        const nameInp = document.getElementById('quickCustomerName');
+        const phoneInp = document.getElementById('quickCustomerPhone');
+        const btn = document.getElementById('btnSaveQuickCustomer');
+        const errEl = document.getElementById('posErrorAlert');
+        const name = (nameInp?.value || '').trim();
+        const phone = (phoneInp?.value || '').trim();
+        if (!name) {
+            if (nameInp) nameInp.focus();
+            return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+            const res = await fetch("{{ route('customers.store') }}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                },
+                body: JSON.stringify({ name, phone: phone || null, member_level: 'Umum' })
+            });
+            if (!res.ok) {
+                throw new Error('Gagal menyimpan pelanggan baru (cek hak akses master pelanggan).');
+            }
+            const searchRes = await fetch(`${SEARCH_CUSTOMERS_URL}?q=${encodeURIComponent(name)}`, {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (searchRes.ok) {
+                const data = await searchRes.json();
+                const found = (data.items || []).find(c => c.name.toLowerCase() === name.toLowerCase()) || (data.items || [])[0];
+                if (found) {
+                    selectCustomerItem(found.id, `${found.name} (${found.member_level})`);
+                }
+            }
+            if (nameInp) nameInp.value = '';
+            if (phoneInp) phoneInp.value = '';
+            closeQuickCustomerModal();
+        } catch (err) {
+            if (errEl) {
+                errEl.innerText = err.message || 'Gagal menambah pelanggan baru.';
+                errEl.classList.remove('hidden');
+            }
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
     // Open & Close Payment Modal
     function openPaymentModal() {
         if (cart.length === 0) return;
         const modal = document.getElementById('modalPayment');
         modal.classList.remove('hidden');
+        closeQuickCustomerModal();
+        syncModalFieldsFromCart();
+        selectPayMethod('cash');
         setExactAmount();
         calculateTotals();
         setTimeout(() => {
@@ -1741,27 +2018,36 @@
     const customerSearchInput = document.getElementById('customerSearchInput');
     const customerDropdown = document.getElementById('customerDropdown');
     const btnClearCustomer = document.getElementById('btnClearCustomer');
+    const modalCustomerSearch = document.getElementById('modalCustomerSearch');
+    const modalCustomerDropdown = document.getElementById('modalCustomerDropdown');
+    const btnClearModalCustomer = document.getElementById('btnClearModalCustomer');
     let customerSearchTimer = null;
     let customerSearchAbort = null;
 
     function clearSelectedCustomer() {
         if (customerIdInput) customerIdInput.value = '';
         if (customerSearchInput) customerSearchInput.value = '';
+        if (modalCustomerSearch) modalCustomerSearch.value = '';
         if (btnClearCustomer) btnClearCustomer.classList.add('hidden');
+        if (btnClearModalCustomer) btnClearModalCustomer.classList.add('hidden');
         if (customerDropdown) customerDropdown.classList.add('hidden');
+        if (modalCustomerDropdown) modalCustomerDropdown.classList.add('hidden');
         onCustomerChange();
     }
 
     function selectCustomerItem(id, label) {
         if (customerIdInput) customerIdInput.value = String(id);
         if (customerSearchInput) customerSearchInput.value = label;
+        if (modalCustomerSearch) modalCustomerSearch.value = label;
         if (btnClearCustomer) btnClearCustomer.classList.remove('hidden');
+        if (btnClearModalCustomer) btnClearModalCustomer.classList.remove('hidden');
         if (customerDropdown) customerDropdown.classList.add('hidden');
+        if (modalCustomerDropdown) modalCustomerDropdown.classList.add('hidden');
         onCustomerChange();
     }
 
-    async function fetchCustomersRemote(query) {
-        if (!customerDropdown) return;
+    async function fetchCustomersRemote(query, dropdownEl = customerDropdown) {
+        if (!dropdownEl) return;
         if (customerSearchAbort) customerSearchAbort.abort();
         customerSearchAbort = new AbortController();
 
@@ -1774,7 +2060,7 @@
         const items = Array.isArray(data.items) ? data.items : [];
 
         let html = `
-            <button type="button" id="btnChooseGeneralCustomer"
+            <button type="button" data-choose-general="1"
                 class="w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-100 text-slate-600 font-semibold cursor-pointer">
                 Pelanggan Umum (Non-Member)
             </button>
@@ -1796,38 +2082,57 @@
             }).join('');
         }
 
-        customerDropdown.innerHTML = html;
-        const btnGeneral = document.getElementById('btnChooseGeneralCustomer');
+        dropdownEl.innerHTML = html;
+        const btnGeneral = dropdownEl.querySelector('[data-choose-general]');
         if (btnGeneral) {
             btnGeneral.addEventListener('click', clearSelectedCustomer);
         }
-        customerDropdown.querySelectorAll('.pos-cust-opt').forEach(btn => {
+        dropdownEl.querySelectorAll('.pos-cust-opt').forEach(btn => {
             btn.addEventListener('click', () => {
                 selectCustomerItem(btn.dataset.custId, btn.dataset.custLabel);
             });
         });
-        customerDropdown.classList.remove('hidden');
+        dropdownEl.classList.remove('hidden');
     }
 
     if (customerSearchInput) {
         customerSearchInput.addEventListener('focus', function() {
-            fetchCustomersRemote(customerIdInput?.value ? '' : customerSearchInput.value.trim()).catch(() => {});
+            fetchCustomersRemote(customerIdInput?.value ? '' : customerSearchInput.value.trim(), customerDropdown).catch(() => {});
         });
         customerSearchInput.addEventListener('input', function() {
             if (customerIdInput) customerIdInput.value = '';
             if (btnClearCustomer) btnClearCustomer.classList.toggle('hidden', customerSearchInput.value.trim() === '');
             clearTimeout(customerSearchTimer);
             customerSearchTimer = setTimeout(() => {
-                fetchCustomersRemote(customerSearchInput.value.trim()).catch(() => {});
+                fetchCustomersRemote(customerSearchInput.value.trim(), customerDropdown).catch(() => {});
             }, 180);
         });
-        document.addEventListener('click', function(e) {
-            const wrap = document.getElementById('customerPickerWrap');
-            if (wrap && !wrap.contains(e.target) && customerDropdown) {
-                customerDropdown.classList.add('hidden');
-            }
+    }
+
+    if (modalCustomerSearch) {
+        modalCustomerSearch.addEventListener('focus', function() {
+            fetchCustomersRemote(customerIdInput?.value ? '' : modalCustomerSearch.value.trim(), modalCustomerDropdown).catch(() => {});
+        });
+        modalCustomerSearch.addEventListener('input', function() {
+            if (customerIdInput) customerIdInput.value = '';
+            if (btnClearModalCustomer) btnClearModalCustomer.classList.toggle('hidden', modalCustomerSearch.value.trim() === '');
+            clearTimeout(customerSearchTimer);
+            customerSearchTimer = setTimeout(() => {
+                fetchCustomersRemote(modalCustomerSearch.value.trim(), modalCustomerDropdown).catch(() => {});
+            }, 180);
         });
     }
+
+    document.addEventListener('click', function(e) {
+        const wrap = document.getElementById('customerPickerWrap');
+        if (wrap && !wrap.contains(e.target) && customerDropdown) {
+            customerDropdown.classList.add('hidden');
+        }
+        const modalWrap = document.getElementById('modalCustomerPickerWrap');
+        if (modalWrap && !modalWrap.contains(e.target) && modalCustomerDropdown) {
+            modalCustomerDropdown.classList.add('hidden');
+        }
+    });
 
     // Keyboard Shortcuts
     window.addEventListener('keydown', function(e) {
@@ -1846,12 +2151,65 @@
         }
 
         if (paymentOpen) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                submitFinalCheckout();
-            } else if (e.key === 'Escape') {
+            const activeId = document.activeElement?.id || '';
+            if (e.key === 'Escape') {
                 e.preventDefault();
                 closePaymentModal();
+            } else if (e.key === 'F1') {
+                e.preventDefault();
+                showShortcutGuide();
+            } else if (e.key === 'F2') {
+                e.preventDefault();
+                const inp = document.getElementById('inputAmountPaid');
+                if (inp) {
+                    inp.focus({ preventScroll: true });
+                    inp.select();
+                }
+            } else if (e.key === 'F6') {
+                e.preventDefault();
+                setExactAmount();
+            } else if (e.key === 'F7') {
+                e.preventDefault();
+                setQuickAmount(50000);
+            } else if (e.key === 'F8') {
+                e.preventDefault();
+                setQuickAmount(100000);
+            } else if (e.key === 'F9') {
+                e.preventDefault();
+                if (e.shiftKey) {
+                    selectPayMethod('credit');
+                } else {
+                    submitFinalCheckout();
+                }
+            } else if (e.altKey && e.key === '1') {
+                e.preventDefault();
+                selectPayMethod('cash');
+            } else if (e.altKey && e.key === '2') {
+                e.preventDefault();
+                selectPayMethod('qris');
+            } else if (e.altKey && e.key === '3') {
+                e.preventDefault();
+                selectPayMethod('transfer');
+            } else if (e.altKey && e.key === '4') {
+                e.preventDefault();
+                selectPayMethod('debit');
+            } else if (e.altKey && e.key === '5') {
+                e.preventDefault();
+                selectPayMethod('credit');
+            } else if (e.altKey && (e.key === 'n' || e.key === 'N')) {
+                e.preventDefault();
+                openQuickCustomerModal();
+            } else if (e.key === 'Enter') {
+                if (activeId === 'inputVoucherCode') {
+                    e.preventDefault();
+                    applyVoucherCode();
+                } else if (activeId === 'quickCustomerName' || activeId === 'quickCustomerPhone') {
+                    e.preventDefault();
+                    saveQuickCustomer();
+                } else {
+                    e.preventDefault();
+                    submitFinalCheckout();
+                }
             }
             return;
         }
