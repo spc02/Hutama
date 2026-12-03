@@ -324,16 +324,17 @@ class AccessControlService
             return true;
         }
 
-        $granularAccountingKeys = [
+        $costSensitiveAccountingKeys = [
             'accounting.reports',
-            'accounting.cash_flow',
             'accounting.trial_balance',
             'accounting.journals',
             'accounting.coa',
             'accounting.fixed_assets',
         ];
 
-        if (static::isCostLocked($user) && in_array($permissionKey, array_merge(['accounting.view', 'reports.financial', 'reports.inventory', 'reports.kpi'], $granularAccountingKeys), true)) {
+        $granularAccountingKeys = array_merge($costSensitiveAccountingKeys, ['accounting.cash_flow']);
+
+        if (static::isCostLocked($user) && in_array($permissionKey, array_merge(['accounting.view', 'reports.financial', 'reports.inventory', 'reports.kpi'], $costSensitiveAccountingKeys), true)) {
             return false;
         }
 
