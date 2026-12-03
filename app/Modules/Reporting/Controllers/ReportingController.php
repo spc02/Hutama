@@ -353,19 +353,26 @@ class ReportingController extends Controller
         $staffDailyBreakdown = $shiftScopedSales
             ->when($selectedStaff !== 'all', fn ($c) => $c->filter(fn (Sale $s): bool => $resolveStaffName($s) === $selectedStaff))
             ->groupBy(fn (Sale $s): string => $s->sale_date->toDateString().'|'.$resolveStaffName($s))
-            ->map(function ($group) use ($resolveStaffName, $unfilteredItemStats): object {
+            ->map(function ($group) use ($resolveStaffName, $unfilteredItemStats, $returnsBySale): object {
                 $first = $group->first();
                 $txCount = $group->count();
-                $omzet = (float) $group->sum('grand_total');
+                $grossOmzet = (float) $group->sum('grand_total');
+                $returnTotal = (float) $group->sum(fn (Sale $s): float => (float) ($returnsBySale[$s->id] ?? 0));
+                $omzet = max(0.0, $grossOmzet - $returnTotal);
                 $hpp = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_hpp ?? 0));
                 $itemQty = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_qty ?? 0));
                 $margin = $omzet - $hpp;
+                $minTime = $group->sortBy('sale_date')->first()?->sale_date;
+                $maxTime = $group->sortByDesc('sale_date')->first()?->sale_date;
 
                 return (object) [
                     'date' => $first->sale_date->toDateString(),
                     'staff_name' => $resolveStaffName($first),
+                    'first_time' => $minTime ? $minTime->format('H:i') : '-',
+                    'last_time' => $maxTime ? $maxTime->format('H:i') : '-',
                     'tx_count' => $txCount,
                     'item_qty' => $itemQty,
+                    'return_total' => $returnTotal,
                     'omzet' => $omzet,
                     'hpp' => $hpp,
                     'margin' => $margin,

@@ -392,6 +392,7 @@
                                 <tr>
                                     <th class="py-2 px-3">Tanggal</th>
                                     <th class="py-2 px-3">Nama Staff</th>
+                                    <th class="py-2 px-3 text-center">Jam Aktif</th>
                                     <th class="py-2 px-3 text-center">Nota</th>
                                     <th class="py-2 px-3 text-center">Qty Item</th>
                                     <th class="py-2 px-3 text-right">Omzet</th>
@@ -406,6 +407,9 @@
                                     <tr class="hover:bg-slate-50">
                                         <td class="py-2 px-3 font-mono text-slate-600">{{ \Carbon\Carbon::parse($dRow->date)->format('d/m/Y') }}</td>
                                         <td class="py-2 px-3 font-semibold text-slate-900">{{ $dRow->staff_name }}</td>
+                                        <td class="py-2 px-3 text-center font-mono text-[11px] text-slate-600">
+                                            {{ ($dRow->first_time ?? '-') === ($dRow->last_time ?? '-') ? ($dRow->first_time ?? '-') : (($dRow->first_time ?? '-') . ' - ' . ($dRow->last_time ?? '-')) }}
+                                        </td>
                                         <td class="py-2 px-3 text-center font-mono">{{ $dRow->tx_count }}</td>
                                         <td class="py-2 px-3 text-center font-mono">{{ number_format($dRow->item_qty, 0, ',', '.') }}</td>
                                         <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">Rp {{ number_format($dRow->omzet, 0, ',', '.') }}</td>
@@ -423,6 +427,87 @@
                     </div>
                 </div>
             @endif
+
+            <!-- Detail Per Transaksi Per Staff (dengan Jam & Rincian Obat) -->
+            <div class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs font-bold text-slate-800">
+                        Detail Transaksi Per Staff (Jam &amp; Rincian Obat) {{ ($selectedStaff ?? 'all') !== 'all' ? "— {$selectedStaff}" : '' }}
+                        <span class="font-normal text-slate-500">({{ $salesList->count() }} transaksi)</span>
+                    </div>
+                </div>
+                <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                            <tr>
+                                <th class="py-2 px-3">Tanggal &amp; Jam</th>
+                                <th class="py-2 px-3">No. Nota</th>
+                                <th class="py-2 px-3">Staff / Shift</th>
+                                <th class="py-2 px-3">Pelanggan</th>
+                                <th class="py-2 px-3">Detail Item Obat</th>
+                                <th class="py-2 px-3 text-center">Metode</th>
+                                <th class="py-2 px-3 text-right">Total Netto</th>
+                                @if(! $hideCost)
+                                    <th class="py-2 px-3 text-right">HPP</th>
+                                    <th class="py-2 px-3 text-right">Margin</th>
+                                @endif
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700">
+                            @forelse($salesList as $sRow)
+                                @php
+                                    $rowStaff = $sRow->staff_name ?: ($sRow->cashierShift?->staff_name ?: ($sRow->cashier?->name ?? '-'));
+                                    $rowReturn = (float) ($returnsBySale[$sRow->id] ?? 0);
+                                    $rowNet = max(0.0, (float) $sRow->grand_total - $rowReturn);
+                                    $rowHpp = (float) ($hppBySale[$sRow->id] ?? 0);
+                                    $rowMargin = $rowNet - $rowHpp;
+                                @endphp
+                                <tr class="hover:bg-slate-50 align-top">
+                                    <td class="py-2 px-3 font-mono whitespace-nowrap">
+                                        <div class="font-semibold text-slate-900">{{ $sRow->sale_date->format('d/m/Y') }}</div>
+                                        <div class="text-[11px] font-bold text-emerald-700">{{ $sRow->sale_date->format('H:i:s') }}</div>
+                                    </td>
+                                    <td class="py-2 px-3 font-mono font-bold text-emerald-700 whitespace-nowrap">
+                                        <a href="{{ route('sales.receipt', $sRow->id) }}" target="_blank" class="hover:underline">{{ $sRow->invoice_number }}</a>
+                                        @if($rowReturn > 0)
+                                            <div class="text-[10px] font-sans text-rose-600 font-semibold">Retur: -Rp {{ number_format($rowReturn, 0, ',', '.') }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="py-2 px-3">
+                                        <div class="font-semibold text-slate-900">{{ $rowStaff }}</div>
+                                        @if($sRow->work_shift_name)
+                                            <div class="text-[10px] text-slate-500">{{ $sRow->work_shift_name }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="py-2 px-3 text-slate-700">{{ $sRow->customer->name ?? 'Umum' }}</td>
+                                    <td class="py-2 px-3">
+                                        <div class="space-y-0.5 text-[11px]">
+                                            @foreach($sRow->items as $it)
+                                                <div class="flex items-center justify-between gap-2">
+                                                    <span class="text-slate-800">{{ $it->product->name ?? '-' }}</span>
+                                                    <span class="font-mono text-slate-500 whitespace-nowrap">{{ number_format((float) $it->quantity, 0, ',', '.') }} {{ $it->product->baseUnit->code ?? 'pcs' }} &times; Rp {{ number_format((float) $it->unit_price, 0, ',', '.') }}</span>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </td>
+                                    <td class="py-2 px-3 text-center whitespace-nowrap">
+                                        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">{{ $sRow->payment_method }}</span>
+                                    </td>
+                                    <td class="py-2 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                        Rp {{ number_format($rowNet, 0, ',', '.') }}
+                                    </td>
+                                    @if(! $hideCost)
+                                        <td class="py-2 px-3 text-right font-mono text-rose-700 whitespace-nowrap">Rp {{ number_format($rowHpp, 0, ',', '.') }}</td>
+                                        <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">Rp {{ number_format($rowMargin, 0, ',', '.') }}</td>
+                                    @endif
+                                </tr>
+                            @empty
+                                <tr><td colspan="{{ $hideCost ? 7 : 9 }}" class="py-6 text-center text-slate-400">Belum ada detail transaksi pada periode ini.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </div>
 </div>
