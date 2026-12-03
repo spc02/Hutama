@@ -330,6 +330,12 @@ class ReportingController extends Controller
             ->sortByDesc('omzet')
             ->values();
 
+        if ($selectedStaff !== 'all') {
+            $staffBreakdown = $staffBreakdown
+                ->filter(fn (object $row): bool => $row->staff_name === $selectedStaff)
+                ->values();
+        }
+
         $staffDailyBreakdown = $shiftScopedSales
             ->when($selectedStaff !== 'all', fn ($c) => $c->filter(fn (Sale $s): bool => $resolveStaffName($s) === $selectedStaff))
             ->groupBy(fn (Sale $s): string => $s->sale_date->toDateString().'|'.$resolveStaffName($s))
