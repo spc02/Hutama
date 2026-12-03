@@ -106,7 +106,8 @@ class SalesController extends Controller
             ->latest('clock_in')
             ->first();
 
-        $defaultStaffName = $activeClockIn?->employee?->name ?? ($activeShift?->staff_name ?: $user->name);
+        $defaultStaffName = $activeClockIn?->employee?->name
+            ?? ($activeShift?->staff_name ?: ($branchEmployees->first()?->name ?? $user->name));
 
         return view('modules.sales.pos', compact(
             'activeBranch',

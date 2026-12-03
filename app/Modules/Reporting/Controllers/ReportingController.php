@@ -360,13 +360,20 @@ class ReportingController extends Controller
             ->where('is_active', true)
             ->pluck('name');
 
-        $staffOptions = $staffBreakdown->pluck('staff_name')
-            ->merge($branchEmployees)
-            ->map(fn ($v): string => trim((string) $v))
-            ->filter()
-            ->unique()
-            ->sort()
-            ->values();
+        $staffOptions = $branchEmployees->isNotEmpty()
+            ? $branchEmployees
+                ->merge($shiftScopedSales->pluck('staff_name'))
+                ->map(fn ($v): string => trim((string) $v))
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values()
+            : $staffBreakdown->pluck('staff_name')
+                ->map(fn ($v): string => trim((string) $v))
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values();
 
         $matchingSaleIds = ($selectedStaff !== 'all' || $selectedShift !== 'all')
             ? $shiftScopedSales
