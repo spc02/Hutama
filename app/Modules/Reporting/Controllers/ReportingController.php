@@ -284,18 +284,30 @@ class ReportingController extends Controller
                 ->keyBy('sale_id')
             : collect();
 
-        $allPeriodOmzet = (float) $shiftScopedSales->sum('grand_total');
+        $returnsBySale = $shiftScopedSales->isNotEmpty()
+            ? SaleReturn::where('status', 'completed')
+                ->whereIn('sale_id', $shiftScopedSales->pluck('id'))
+                ->select('sale_id', DB::raw('SUM(total_amount) as refunded_total'))
+                ->groupBy('sale_id')
+                ->pluck('refunded_total', 'sale_id')
+            : collect();
+
+        $allPeriodOmzet = (float) $shiftScopedSales->sum(
+            fn (Sale $s): float => max(0.0, (float) $s->grand_total - (float) ($returnsBySale[$s->id] ?? 0))
+        );
 
         $staffBreakdown = $shiftScopedSales
             ->groupBy($resolveStaffName)
-            ->map(function ($group, string $staffName) use ($unfilteredItemStats, $allPeriodOmzet): object {
+            ->map(function ($group, string $staffName) use ($unfilteredItemStats, $returnsBySale, $allPeriodOmzet): object {
                 $txCount = $group->count();
-                $omzet = (float) $group->sum('grand_total');
+                $grossOmzet = (float) $group->sum('grand_total');
+                $returnTotal = (float) $group->sum(fn (Sale $s): float => (float) ($returnsBySale[$s->id] ?? 0));
+                $omzet = max(0.0, $grossOmzet - $returnTotal);
                 $discountTotal = (float) $group->sum('discount_amount');
                 $cashAmount = (float) $group->where('payment_method', 'cash')->sum('grand_total');
                 $qrisAmount = (float) $group->where('payment_method', 'qris')->sum('grand_total');
-                $otherAmount = max(0.0, $omzet - $cashAmount - $qrisAmount);
-                $nonCashAmount = $omzet - $cashAmount;
+                $otherAmount = max(0.0, $grossOmzet - $cashAmount - $qrisAmount);
+                $nonCashAmount = $grossOmzet - $cashAmount;
                 $hpp = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_hpp ?? 0));
                 $itemQty = (float) $group->sum(fn (Sale $s): float => (float) ($unfilteredItemStats[$s->id]->total_qty ?? 0));
                 $margin = $omzet - $hpp;
@@ -315,10 +327,12 @@ class ReportingController extends Controller
                     'tx_count' => $txCount,
                     'item_qty' => $itemQty,
                     'discount_total' => $discountTotal,
+                    'return_total' => $returnTotal,
                     'cash_amount' => $cashAmount,
                     'qris_amount' => $qrisAmount,
                     'other_amount' => $otherAmount,
                     'non_cash_amount' => $nonCashAmount,
+                    'gross_omzet' => $grossOmzet,
                     'omzet' => $omzet,
                     'share_pct' => $sharePct,
                     'hpp' => $hpp,
@@ -418,8 +432,10 @@ class ReportingController extends Controller
             : collect();
 
         $totalHpp = (float) $hppBySale->sum();
-        $totalMargin = $totalSales - $totalHpp;
-        $marginPercent = $totalSales > 0 ? round(($totalMargin / $totalSales) * 100, 1) : 0.0;
+        $totalReturns = (float) $salesList->sum(fn (Sale $s): float => (float) ($returnsBySale[$s->id] ?? 0));
+        $netSales = max(0.0, $totalSales - $totalReturns);
+        $totalMargin = $netSales - $totalHpp;
+        $marginPercent = $netSales > 0 ? round(($totalMargin / $netSales) * 100, 1) : 0.0;
 
         $topProducts = SaleItem::select(
             'product_id',
@@ -454,6 +470,9 @@ class ReportingController extends Controller
             'staffBreakdown',
             'staffDailyBreakdown',
             'totalSales',
+            'totalReturns',
+            'netSales',
+            'returnsBySale',
             'totalHpp',
             'totalMargin',
             'marginPercent',

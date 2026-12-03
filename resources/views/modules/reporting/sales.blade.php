@@ -95,8 +95,15 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 {{ $hideCost ? 'lg:grid-cols-2' : 'lg:grid-cols-4' }} gap-3">
         <div class="bg-white p-4 rounded-lg border border-slate-200">
             <div class="text-[11px] font-semibold text-slate-500">Total Omzet Penjualan</div>
-            <div class="text-xl font-extrabold text-slate-900 font-mono mt-1">Rp {{ number_format($totalSales, 0, ',', '.') }}</div>
-            <div class="text-[11px] text-slate-500 mt-1">{{ $totalTransactions }} transaksi selesai</div>
+            <div class="text-xl font-extrabold text-slate-900 font-mono mt-1">Rp {{ number_format($netSales ?? $totalSales, 0, ',', '.') }}</div>
+            @if(($totalReturns ?? 0) > 0)
+                <div class="text-[11px] text-slate-500 mt-1">
+                    Bruto: Rp {{ number_format($totalSales, 0, ',', '.') }}
+                    &bull; <span class="text-rose-600 font-semibold">Retur: -Rp {{ number_format($totalReturns, 0, ',', '.') }}</span>
+                </div>
+            @else
+                <div class="text-[11px] text-slate-500 mt-1">{{ $totalTransactions }} transaksi selesai</div>
+            @endif
         </div>
         @if(! $hideCost)
             <div class="bg-white p-4 rounded-lg border border-slate-200">
@@ -160,7 +167,9 @@
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                     @forelse($salesList as $sale)
                         @php
-                            $omzet = (float) $sale->grand_total;
+                            $grossSale = (float) $sale->grand_total;
+                            $saleRet = (float) ($returnsBySale[$sale->id] ?? 0);
+                            $omzet = max(0.0, $grossSale - $saleRet);
                             $hpp = (float) ($hppBySale[$sale->id] ?? 0);
                             $margin = $omzet - $hpp;
                             $pct = $omzet > 0 ? ($margin / $omzet) * 100 : 0;
@@ -189,7 +198,12 @@
                             <td class="py-2.5 px-4 text-center">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-slate-100 text-slate-700">{{ $sale->payment_method }}</span>
                             </td>
-                            <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($omzet, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
+                                Rp {{ number_format($omzet, 0, ',', '.') }}
+                                @if($saleRet > 0)
+                                    <div class="text-[10px] font-semibold text-rose-600">Retur: -Rp {{ number_format($saleRet, 0, ',', '.') }}</div>
+                                @endif
+                            </td>
                             @if(! $hideCost)
                                 <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($hpp, 0, ',', '.') }}</td>
                                 <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
@@ -286,7 +300,8 @@
                             <th class="py-2.5 px-3 text-right">QRIS</th>
                             <th class="py-2.5 px-3 text-right">Lainnya</th>
                             <th class="py-2.5 px-3 text-right">Diskon</th>
-                            <th class="py-2.5 px-3 text-right">Total Omzet</th>
+                            <th class="py-2.5 px-3 text-right">Retur</th>
+                            <th class="py-2.5 px-3 text-right">Omzet Bersih</th>
                             <th class="py-2.5 px-3 text-center">Kontribusi</th>
                             @if(! $hideCost)
                                 <th class="py-2.5 px-3 text-right">HPP</th>
@@ -316,6 +331,7 @@
                                 <td class="py-2.5 px-3 text-right font-mono text-slate-600">Rp {{ number_format($row->qris_amount, 0, ',', '.') }}</td>
                                 <td class="py-2.5 px-3 text-right font-mono text-slate-600">Rp {{ number_format($row->other_amount, 0, ',', '.') }}</td>
                                 <td class="py-2.5 px-3 text-right font-mono text-amber-700">Rp {{ number_format($row->discount_total, 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono text-rose-600">{{ ($row->return_total ?? 0) > 0 ? '-Rp ' . number_format($row->return_total, 0, ',', '.') : 'Rp 0' }}</td>
                                 <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">Rp {{ number_format($row->omzet, 0, ',', '.') }}</td>
                                 <td class="py-2.5 px-3 text-center font-mono font-semibold text-emerald-700">{{ number_format($row->share_pct, 1, ',', '.') }}%</td>
                                 @if(! $hideCost)
@@ -353,6 +369,7 @@
                                 <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('qris_amount'), 0, ',', '.') }}</td>
                                 <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('other_amount'), 0, ',', '.') }}</td>
                                 <td class="py-2.5 px-3 text-right font-mono text-amber-700">Rp {{ number_format($staffBreakdown->sum('discount_total'), 0, ',', '.') }}</td>
+                                <td class="py-2.5 px-3 text-right font-mono text-rose-600">Rp {{ number_format($staffBreakdown->sum('return_total'), 0, ',', '.') }}</td>
                                 <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($staffBreakdown->sum('omzet'), 0, ',', '.') }}</td>
                                 <td class="py-2.5 px-3 text-center font-mono">100%</td>
                                 @if(! $hideCost)

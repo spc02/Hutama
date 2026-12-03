@@ -312,6 +312,7 @@
    <Column ss:Width="115"/>
    <Column ss:Width="115"/>
    <Column ss:Width="105"/>
+   <Column ss:Width="105"/>
    <Column ss:Width="130"/>
    <Column ss:Width="85"/>
    <Column ss:Width="120"/>
@@ -319,13 +320,13 @@
    <Column ss:Width="120"/>
 
    <Row ss:Height="24">
-    <Cell ss:MergeAcross="13" ss:StyleID="Title"><Data ss:Type="String">REKAP PENJUALAN PER STAFF</Data></Cell>
+    <Cell ss:MergeAcross="14" ss:StyleID="Title"><Data ss:Type="String">REKAP PENJUALAN PER STAFF</Data></Cell>
    </Row>
    <Row ss:Height="20">
-    <Cell ss:MergeAcross="13" ss:StyleID="Branch"><Data ss:Type="String">{!! $xml(strtoupper($branchName)) !!}</Data></Cell>
+    <Cell ss:MergeAcross="14" ss:StyleID="Branch"><Data ss:Type="String">{!! $xml(strtoupper($branchName)) !!}</Data></Cell>
    </Row>
    <Row ss:Height="18">
-    <Cell ss:MergeAcross="13" ss:StyleID="Subtitle"><Data ss:Type="String">Periode: {!! $xml($periodeStr) !!}</Data></Cell>
+    <Cell ss:MergeAcross="14" ss:StyleID="Subtitle"><Data ss:Type="String">Periode: {!! $xml($periodeStr) !!}</Data></Cell>
    </Row>
    <Row ss:Height="12"/>
 
@@ -339,7 +340,8 @@
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">QRIS (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Lainnya (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Diskon (Rp)</Data></Cell>
-    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Total Omzet (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Retur (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Omzet Bersih (Rp)</Data></Cell>
     <Cell ss:StyleID="ThCenter"><Data ss:Type="String">Kontribusi (%)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">HPP (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Margin / Laba (Rp)</Data></Cell>
@@ -356,6 +358,7 @@
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) ($row->qris_amount ?? 0) }}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) ($row->other_amount ?? 0) }}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) ($row->discount_total ?? 0) }}</Data></Cell>
+    <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) ($row->return_total ?? 0) }}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ (float) $row->omzet }}</Data></Cell>
     <Cell ss:StyleID="TdCenter"><Data ss:Type="Number">{{ (float) ($row->share_pct ?? 0) }}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ ($isCostLocked ?? false) ? 0 : (float) $row->hpp }}</Data></Cell>
@@ -364,12 +367,12 @@
    </Row>
    @empty
    <Row ss:Height="22">
-    <Cell ss:MergeAcross="13" ss:StyleID="TdCenter"><Data ss:Type="String">Belum ada data penjualan per staff pada periode ini.</Data></Cell>
+    <Cell ss:MergeAcross="14" ss:StyleID="TdCenter"><Data ss:Type="String">Belum ada data penjualan per staff pada periode ini.</Data></Cell>
    </Row>
    @endforelse
    @if($staffBreakdown->isNotEmpty())
    <Row ss:Height="22">
-    <Cell ss:MergeAcross="8" ss:StyleID="TotalLabel"><Data ss:Type="String">TOTAL SEMUA STAFF ({{ $staffBreakdown->count() }} Staff)</Data></Cell>
+    <Cell ss:MergeAcross="9" ss:StyleID="TotalLabel"><Data ss:Type="String">TOTAL SEMUA STAFF ({{ $staffBreakdown->count() }} Staff)</Data></Cell>
     <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ (float) $staffBreakdown->sum('omzet') }}</Data></Cell>
     <Cell ss:StyleID="TdCenter"><Data ss:Type="Number">100</Data></Cell>
     <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ ($isCostLocked ?? false) ? 0 : (float) $staffBreakdown->sum('hpp') }}</Data></Cell>
