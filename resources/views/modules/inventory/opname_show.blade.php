@@ -211,28 +211,6 @@
         </form>
     </div>
 
-    @if($hasAnyRack)
-        <div class="flex flex-wrap items-center gap-1.5 text-[11px] print:hidden">
-            <span class="text-slate-500 font-semibold mr-1">Rak:</span>
-            <a href="{{ route('inventory.opname.show', array_filter(['opname' => $opname, 'q' => $search ?: null, 'ed_status' => ($edStatus ?? 'all') !== 'all' ? $edStatus : null, 'only_diff' => $onlyDiff ? 1 : null])) }}"
-                class="px-2.5 py-1 rounded-full border font-medium transition {{ ($selectedRack ?? 'all') === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
-                Semua ({{ $totalItemsCount }})
-            </a>
-            @foreach($rackCounts as $rackName => $rackItemCount)
-                <a href="{{ route('inventory.opname.show', array_filter(['opname' => $opname, 'rack' => $rackName, 'q' => $search ?: null, 'ed_status' => ($edStatus ?? 'all') !== 'all' ? $edStatus : null, 'only_diff' => $onlyDiff ? 1 : null])) }}"
-                    class="px-2.5 py-1 rounded-full border font-medium transition {{ ($selectedRack ?? 'all') === $rackName ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">
-                    {{ $rackName }} <span class="opacity-75 font-mono">({{ $rackItemCount }})</span>
-                </a>
-            @endforeach
-            @if(($noRackCount ?? 0) > 0)
-                <a href="{{ route('inventory.opname.show', array_filter(['opname' => $opname, 'rack' => '__empty__', 'q' => $search ?: null, 'ed_status' => ($edStatus ?? 'all') !== 'all' ? $edStatus : null, 'only_diff' => $onlyDiff ? 1 : null])) }}"
-                    class="px-2.5 py-1 rounded-full border font-medium transition {{ ($selectedRack ?? 'all') === '__empty__' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' }}">
-                    Tanpa Rak <span class="opacity-75 font-mono">({{ $noRackCount }})</span>
-                </a>
-            @endif
-        </div>
-    @endif
-
     @if($opname->notes)
         <div class="bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 text-xs text-slate-600">
             <span class="font-semibold text-slate-700">Catatan Sesi:</span> {{ $opname->notes }}
