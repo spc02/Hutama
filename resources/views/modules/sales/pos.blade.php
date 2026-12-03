@@ -1375,7 +1375,8 @@
         const changeEl = document.getElementById('displayChangeDue');
         if (changeEl) changeEl.innerText = 'Rp' + changeDue.toLocaleString('id-ID');
 
-        if (method === 'qris' && QRIS_STATIC_PAYLOAD) {
+        const ENABLE_DYNAMIC_QRIS = false;
+        if (ENABLE_DYNAMIC_QRIS && method === 'qris' && QRIS_STATIC_PAYLOAD) {
             const dyn = buildDynamicQris(QRIS_STATIC_PAYLOAD, grandTotal);
             const payloadInput = document.getElementById('qrisDynamicPayload');
             const amtLbl = document.getElementById('qrisAmountLabel');
@@ -1400,7 +1401,7 @@
         const splitCaret = document.getElementById('splitCaret');
         if (splitCaret) splitCaret.innerText = method === 'split' ? '▼' : '▶';
 
-        document.getElementById('qrisPanel').classList.toggle('hidden', method !== 'qris');
+        document.getElementById('qrisPanel').classList.add('hidden');
         document.getElementById('creditPanel').classList.toggle('hidden', method !== 'credit');
         document.getElementById('splitPanel').classList.toggle('hidden', method !== 'split');
         document.getElementById('singleAmountWrapper').classList.toggle('hidden', method === 'split');
