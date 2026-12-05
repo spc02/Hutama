@@ -195,7 +195,8 @@
         searchQuery: '',
         openSubmenu: {
             dashboard: {{ request()->routeIs('dashboard*') ? 'true' : 'false' }},
-            sales: {{ request()->routeIs('sales.*', 'prescriptions.*', 'shifts.*') ? 'true' : 'false' }},
+            sales: {{ request()->routeIs('sales.*', 'shifts.*') ? 'true' : 'false' }},
+            pharmacy_care: {{ request()->routeIs('prescriptions.*') ? 'true' : 'false' }},
             marketing: {{ request()->routeIs('marketing.*') ? 'true' : 'false' }},
             inventory: {{ request()->routeIs('products.*') ? 'true' : 'false' }},
             stock: {{ request()->routeIs('inventory.*') ? 'true' : 'false' }},
@@ -420,6 +421,45 @@
                         $aclCurUser = auth()->user();
                         $aclMenuPref = $aclSvc::getMenuMode($aclCurUser);
                     @endphp
+
+                    <!-- Dropdown Accordion: Pelayanan Kefarmasian -->
+                    @if($aclSvc::can($aclCurUser, 'prescriptions.manage') || $aclSvc::can($aclCurUser, 'master.view') || $aclSvc::can($aclCurUser, 'reports.regulatory'))
+                    <div class="space-y-0.5">
+                        <button type="button" @click="toggleSubmenu('pharmacy_care')"
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900/80 transition-colors font-medium group">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="p-1 rounded-md bg-teal-500/10 text-teal-400 group-hover:bg-teal-500/20">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                </span>
+                                <span class="font-semibold text-xs">Pelayanan Kefarmasian</span>
+                            </div>
+                            <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" :class="openSubmenu.pharmacy_care ? 'rotate-180 text-teal-400' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+                        <div x-show="openSubmenu.pharmacy_care" x-cloak class="ml-4 pl-2.5 border-l border-slate-800 space-y-0.5 mt-0.5">
+                            @if($aclSvc::can($aclCurUser, 'prescriptions.manage'))
+                                <a href="{{ route('prescriptions.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('prescriptions.index') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                    Skrining &amp; Daftar Resep
+                                </a>
+                                <a href="{{ route('prescriptions.create') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('prescriptions.create') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                    Input &amp; Tebus Resep
+                                </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'master.view'))
+                                <a href="{{ route('doctors.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('doctors.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                    Data Dokter
+                                </a>
+                                <a href="{{ route('pharmacists.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('pharmacists.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                    Data Apoteker (SIPA)
+                                </a>
+                            @endif
+                            @if($aclSvc::can($aclCurUser, 'reports.regulatory'))
+                                <a href="{{ route('reports.regulatory') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.regulatory*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                    Laporan Regulasi (SIPNAP)
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                    @endif
 
                     <!-- Dropdown Accordion: Marketing -->
                     @if($aclSvc::can($aclCurUser, 'marketing.vouchers'))
