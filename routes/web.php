@@ -127,6 +127,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/purchasing/invoices/create', [InvoiceController::class, 'create'])->name('purchasing.invoices.create');
         Route::get('/purchasing/invoices/products', [InvoiceController::class, 'searchProducts'])->name('purchasing.invoices.products');
         Route::post('/purchasing/invoices', [InvoiceController::class, 'store'])->name('purchasing.invoices.store');
+        Route::get('/purchasing/invoices/{invoice}', [InvoiceController::class, 'show'])->name('purchasing.invoices.show');
+        Route::put('/purchasing/invoices/{invoice}', [InvoiceController::class, 'update'])->name('purchasing.invoices.update');
     });
     Route::middleware('perm:purchasing.payables')->group(function () {
         Route::get('/purchasing/payables', [PayableController::class, 'index'])->name('purchasing.payables');

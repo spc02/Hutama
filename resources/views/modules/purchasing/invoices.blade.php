@@ -38,12 +38,17 @@
                         @if($showDates)<th class="py-2.5 px-3">Tgl Faktur</th><th class="py-2.5 px-3">Jatuh Tempo</th>@endif
                         @if($showTotal)<th class="py-2.5 px-3 text-right">Total Faktur</th><th class="py-2.5 px-3 text-right">Sisa Hutang</th>@endif
                         @if($showStatus)<th class="py-2.5 px-3 text-center">Status Bayar</th>@endif
+                        <th class="py-2.5 px-3 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                     @forelse($invoices as $inv)
                         <tr class="hover:bg-slate-50/75 transition-colors">
-                            <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $inv->invoice_number }}</td>
+                            <td class="py-2.5 px-3 font-mono font-bold text-slate-900">
+                                <a href="{{ route('purchasing.invoices.show', $inv) }}" class="text-emerald-700 hover:underline">
+                                    {{ $inv->invoice_number }}
+                                </a>
+                            </td>
                             <td class="py-2.5 px-3 font-mono text-slate-600">{{ $inv->supplier_invoice_number ?? '-' }}</td>
                             @if($showSup)<td class="py-2.5 px-3 font-semibold">{{ $inv->supplier->name }}</td>@endif
                             @if($showDates)
@@ -65,10 +70,16 @@
                                     @endif
                                 </td>
                             @endif
+                            <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                                <a href="{{ route('purchasing.invoices.show', $inv) }}"
+                                    class="inline-flex items-center px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition">
+                                    Detail
+                                </a>
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="py-8 text-center text-slate-400 text-xs">Belum ada faktur pembelian tercatat. Silakan klik tombol "+ Terima Barang / Input Faktur".</td>
+                            <td colspan="9" class="py-8 text-center text-slate-400 text-xs">Belum ada faktur pembelian tercatat. Silakan klik tombol "+ Terima Barang / Input Faktur".</td>
                         </tr>
                     @endforelse
                 </tbody>

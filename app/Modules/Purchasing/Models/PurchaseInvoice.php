@@ -106,4 +106,9 @@ class PurchaseInvoice extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class);
+    }
 }

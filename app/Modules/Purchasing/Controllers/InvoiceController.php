@@ -9,11 +9,13 @@ use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Supplier;
+use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Product\Models\ProductUnitConversion;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\PurchaseInvoiceItem;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\PurchaseOrderItem;
 use App\Modules\Purchasing\Requests\StoreInvoiceRequest;
@@ -41,6 +43,75 @@ class InvoiceController extends Controller
             ->paginate(15);
 
         return view('modules.purchasing.invoices', compact('invoices'));
+    }
+
+    public function show(PurchaseInvoice $invoice): View
+    {
+        $branchId = TenantContext::getBranchId();
+        abort_unless((int) $invoice->branch_id === (int) $branchId, 403);
+
+        $invoice->load(['supplier', 'purchaseOrder', 'user', 'items.product.baseUnit', 'items.unit', 'payments']);
+
+        return view('modules.purchasing.invoices_show', compact('invoice'));
+    }
+
+    public function update(Request $request, PurchaseInvoice $invoice): RedirectResponse
+    {
+        $branchId = TenantContext::getBranchId();
+        abort_unless((int) $invoice->branch_id === (int) $branchId, 403);
+
+        $validated = $request->validate([
+            'supplier_invoice_number' => ['nullable', 'string', 'max:100'],
+            'invoice_date' => ['required', 'date'],
+            'due_date' => ['required', 'date', 'after_or_equal:invoice_date'],
+            'receiving_location' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'items' => ['nullable', 'array'],
+            'items.*.id' => ['required', 'integer'],
+            'items.*.batch_number' => ['required', 'string', 'max:100'],
+            'items.*.expired_date' => ['required', 'date'],
+        ]);
+
+        DB::transaction(function () use ($validated, $invoice, $branchId): void {
+            $invoice->update([
+                'supplier_invoice_number' => $validated['supplier_invoice_number'] ?? null,
+                'invoice_date' => $validated['invoice_date'],
+                'due_date' => $validated['due_date'],
+                'receiving_location' => $validated['receiving_location'] ?? $invoice->receiving_location,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            foreach ($validated['items'] ?? [] as $row) {
+                $item = PurchaseInvoiceItem::where('purchase_invoice_id', $invoice->id)
+                    ->where('id', $row['id'])
+                    ->first();
+
+                if (! $item) {
+                    continue;
+                }
+
+                $oldBatch = (string) $item->batch_number;
+                $newBatch = trim((string) $row['batch_number']);
+                $newExp = $row['expired_date'];
+
+                $item->update([
+                    'batch_number' => $newBatch,
+                    'expired_date' => $newExp,
+                ]);
+
+                ProductBatch::where('branch_id', $branchId)
+                    ->where('product_id', $item->product_id)
+                    ->where('batch_number', $oldBatch)
+                    ->update([
+                        'batch_number' => $newBatch,
+                        'expired_date' => $newExp,
+                    ]);
+            }
+        });
+
+        return redirect()
+            ->route('purchasing.invoices.show', $invoice)
+            ->with('success', "Faktur {$invoice->invoice_number} berhasil diperbarui.");
     }
 
     public function create(Request $request, InvoiceTextParserService $parser): View
