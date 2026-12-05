@@ -9,6 +9,8 @@ use App\Modules\Accounting\Models\ChartOfAccount;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Business\Models\Branch;
+use App\Modules\Business\Models\Customer;
+use App\Modules\Business\Models\Doctor;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\Business\Models\WorkShift;
 use App\Modules\HR\Models\Employee;
@@ -22,6 +24,7 @@ use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleItem;
 use App\Modules\Sales\Models\SaleReceivablePayment;
 use App\Modules\Sales\Models\SaleReturn;
+use App\Modules\Sales\Models\SaleReturnItem;
 use App\Modules\User\Services\AccessControlService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -239,6 +242,10 @@ class ReportingController extends Controller
             $selectedStaff = 'all';
         }
         $productQuery = trim((string) $request->input('product_q', ''));
+        $invoiceQuery = trim((string) $request->input('invoice_no', ''));
+        $selectedCustomer = (string) $request->input('customer_id', 'all');
+        $selectedDoctor = (string) $request->input('doctor_id', 'all');
+        $selectedPaymentMethod = (string) $request->input('payment_method', 'all');
         $selectedShift = trim((string) $request->input('shift', 'all'));
         if ($selectedShift === '') {
             $selectedShift = 'all';
@@ -262,8 +269,12 @@ class ReportingController extends Controller
         $unfilteredSales = Sale::where('branch_id', $branchId)
             ->where('status', 'completed')
             ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"])
-            ->with(['cashier:id,name', 'cashierShift:id,staff_name'])
-            ->get(['id', 'user_id', 'cashier_shift_id', 'staff_name', 'work_shift_name', 'sale_date', 'payment_method', 'discount_amount', 'grand_total']);
+            ->when($invoiceQuery !== '', fn ($q) => $q->where('invoice_number', 'like', "%{$invoiceQuery}%"))
+            ->when($selectedCustomer !== 'all' && $selectedCustomer !== '', fn ($q) => $q->where('customer_id', (int) $selectedCustomer))
+            ->when($selectedPaymentMethod !== 'all' && $selectedPaymentMethod !== '', fn ($q) => $q->where('payment_method', $selectedPaymentMethod))
+            ->when($selectedDoctor !== 'all' && $selectedDoctor !== '', fn ($q) => $q->whereHas('prescription', fn ($pq) => $pq->where('doctor_id', (int) $selectedDoctor)))
+            ->with(['cashier:id,name', 'cashierShift:id,staff_name', 'prescription:id,doctor_id'])
+            ->get(['id', 'user_id', 'cashier_shift_id', 'customer_id', 'prescription_id', 'invoice_number', 'staff_name', 'work_shift_name', 'sale_date', 'payment_method', 'subtotal', 'discount_amount', 'tax_amount', 'grand_total']);
 
         $shiftOptions = $unfilteredSales
             ->pluck('work_shift_name')
@@ -403,7 +414,7 @@ class ReportingController extends Controller
                 ->sort()
                 ->values();
 
-        $matchingSaleIds = ($selectedStaff !== 'all' || $selectedShift !== 'all')
+        $matchingSaleIds = ($selectedStaff !== 'all' || $selectedShift !== 'all' || $invoiceQuery !== '' || ($selectedCustomer !== 'all' && $selectedCustomer !== '') || ($selectedDoctor !== 'all' && $selectedDoctor !== '') || ($selectedPaymentMethod !== 'all' && $selectedPaymentMethod !== ''))
             ? $shiftScopedSales
                 ->filter(fn (Sale $s): bool => $selectedStaff === 'all' || $resolveStaffName($s) === $selectedStaff)
                 ->pluck('id')
@@ -512,6 +523,23 @@ class ReportingController extends Controller
                 ->values();
         }
 
+        $totalAdditionalDiscount = (float) $salesList->sum('discount_amount');
+        $totalTax = (float) $salesList->sum('tax_amount');
+        $totalItemDiscount = $salesList->isNotEmpty()
+            ? (float) SaleItem::whereIn('sale_id', $salesList->pluck('id'))->sum('discount_amount')
+            : 0.0;
+        $hppReturns = $salesList->isNotEmpty()
+            ? (float) SaleReturnItem::query()
+                ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
+                ->leftJoin('sale_items', 'sale_items.id', '=', 'sale_return_items.sale_item_id')
+                ->where('sale_returns.status', 'completed')
+                ->whereIn('sale_returns.sale_id', $salesList->pluck('id'))
+                ->selectRaw('COALESCE(SUM(sale_return_items.quantity * COALESCE(sale_items.cost_price, 0)), 0) as total_hpp_ret')
+                ->value('total_hpp_ret')
+            : 0.0;
+        $customerOptions = Customer::where('is_active', true)->orderBy('name')->take(200)->get(['id', 'name']);
+        $doctorOptions = Doctor::where('is_active', true)->orderBy('name')->get(['id', 'name']);
+
         return compact(
             'branch',
             'startDate',
@@ -519,6 +547,12 @@ class ReportingController extends Controller
             'selectedStaff',
             'selectedShift',
             'productQuery',
+            'invoiceQuery',
+            'selectedCustomer',
+            'selectedDoctor',
+            'selectedPaymentMethod',
+            'customerOptions',
+            'doctorOptions',
             'activeTab',
             'isCostLocked',
             'staffOptions',
@@ -528,6 +562,10 @@ class ReportingController extends Controller
             'productStaffBreakdown',
             'totalSales',
             'totalReturns',
+            'totalAdditionalDiscount',
+            'totalItemDiscount',
+            'totalTax',
+            'hppReturns',
             'netSales',
             'returnsBySale',
             'totalHpp',
