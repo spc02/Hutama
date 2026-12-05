@@ -1265,7 +1265,7 @@ class FinancialAuditFixesTest extends TestCase
             ->get(route('reports.sales', ['tab' => 'staff']));
 
         $resAll->assertOk()
-            ->assertSee('Rincian Transaksi (3)')
+            ->assertSee('(3 transaksi)')
             ->assertSee('Alya')
             ->assertSee('Titi')
             ->assertSee('INV-STAFF-1')
