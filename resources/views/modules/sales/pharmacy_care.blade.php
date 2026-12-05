@@ -69,20 +69,6 @@
         </div>
     @endif
 
-    <!-- Sub-Navigation Bar -->
-    <div class="bg-white rounded-xl border border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
-        <div class="flex flex-wrap items-center gap-1">
-            <span class="px-2.5 py-1.5 font-bold text-slate-900">Penjualan</span>
-            <span class="text-slate-300">|</span>
-            <a href="{{ route('sales.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Daftar Penjualan</a>
-            <a href="{{ route('sales.returns') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Retur Penjualan</a>
-            <a href="{{ route('sales.pharmacy_care') }}" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border-b-2 border-emerald-600 font-bold">Pelayanan Kefarmasian</a>
-        </div>
-        <a href="{{ route('prescriptions.index') }}" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-semibold">
-            Penjualan Resep &rarr;
-        </a>
-    </div>
-
     <!-- Filter & Catat Pelayanan Bar -->
     <div class="flex flex-wrap items-center justify-between gap-3">
         <form method="GET" action="{{ route('sales.pharmacy_care') }}" class="flex flex-wrap items-center gap-2 text-xs">
