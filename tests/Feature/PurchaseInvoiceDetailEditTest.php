@@ -10,6 +10,8 @@ use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseInvoiceItem;
+use App\Modules\Purchasing\Models\PurchaseOrder;
+use App\Modules\Purchasing\Services\PurchaseOrderService;
 use App\Modules\Tenant\Models\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -188,5 +190,42 @@ class PurchaseInvoiceDetailEditTest extends TestCase
             ->getJson(route('purchasing.products.history', $product))
             ->assertOk()
             ->assertJsonPath('history.0.buy_price', 50000);
+    }
+
+    public function test_po_merges_duplicate_products_and_supports_status_toggle(): void
+    {
+        $service = app(PurchaseOrderService::class);
+        $po = $service->createOrder(
+            $this->tenant->id,
+            $this->branch->id,
+            $this->owner->id,
+            $this->invoice->supplier_id,
+            now()->toDateString(),
+            null,
+            null,
+            [
+                ['product_id' => $this->item->product_id, 'quantity' => 30, 'buy_price' => 45000],
+                ['product_id' => $this->item->product_id, 'quantity' => 30, 'buy_price' => 45000],
+            ]
+        );
+
+        $this->assertSame(1, $po->items()->count());
+        $this->assertSame(60.0, (float) $po->items()->first()->quantity_ordered);
+
+        $this->actingAs($this->owner)
+            ->get(route('purchasing.orders', ['status' => 'baru_dibuat']))
+            ->assertOk()
+            ->assertSee($po->po_number);
+
+        $this->actingAs($this->owner)
+            ->patch(route('purchasing.orders.status', $po), ['status' => 'received_partial'])
+            ->assertRedirect();
+
+        $this->assertSame('received_partial', $po->fresh()->status);
+
+        $this->actingAs($this->owner)
+            ->get(route('purchasing.orders', ['status' => 'diproses']))
+            ->assertOk()
+            ->assertSee($po->po_number);
     }
 }

@@ -5,14 +5,35 @@
 @section('content')
 <div class="space-y-4">
     <!-- Header & Action -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-bold text-slate-900">Surat Pesanan Pembelian (Purchase Order)</h1>
             <p class="text-xs text-slate-500">Penerbitan Surat Pesanan (PO) resmi multi-item kepada Pedagang Besar Farmasi (PBF).</p>
         </div>
-        <a href="{{ route('purchasing.orders.create') }}" class="inline-block px-3.5 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition shadow-xs">
-            + Buat Surat Pesanan (PO)
-        </a>
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- Status Toggle Pills -->
+            <div class="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
+                <a href="{{ route('purchasing.orders', ['status' => 'all']) }}"
+                    class="px-2.5 py-1 rounded-md font-semibold transition {{ ($statusFilter ?? 'all') === 'all' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                    Semua ({{ $statusCounts['all'] ?? $orders->total() }})
+                </a>
+                <a href="{{ route('purchasing.orders', ['status' => 'baru_dibuat']) }}"
+                    class="px-2.5 py-1 rounded-md font-semibold transition {{ ($statusFilter ?? 'all') === 'baru_dibuat' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                    Baru Dibuat ({{ $statusCounts['baru_dibuat'] ?? 0 }})
+                </a>
+                <a href="{{ route('purchasing.orders', ['status' => 'diproses']) }}"
+                    class="px-2.5 py-1 rounded-md font-semibold transition {{ ($statusFilter ?? 'all') === 'diproses' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                    Diproses ({{ $statusCounts['diproses'] ?? 0 }})
+                </a>
+                <a href="{{ route('purchasing.orders', ['status' => 'diterima']) }}"
+                    class="px-2.5 py-1 rounded-md font-semibold transition {{ ($statusFilter ?? 'all') === 'diterima' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                    Sudah Diterima ({{ $statusCounts['diterima'] ?? 0 }})
+                </a>
+            </div>
+            <a href="{{ route('purchasing.orders.create') }}" class="inline-block px-3.5 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition shadow-xs">
+                + Buat Surat Pesanan (PO)
+            </a>
+        </div>
     </div>
 
     <!-- PO List Table -->

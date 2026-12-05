@@ -26,25 +26,33 @@ class PurchaseOrderService
         $poNumber = DocumentNumberGenerator::generate('po', $tenantId, $branchId, 'PO');
 
         $subtotal = 0;
-        $orderItems = [];
+        $groupedItems = [];
 
         foreach ($itemsInput as $item) {
-            $product = Product::findOrFail($item['product_id']);
+            $productId = (int) $item['product_id'];
             $qty = (float) $item['quantity'];
             $price = (float) $item['buy_price'];
-            $lineTotal = $qty * $price;
-            $subtotal += $lineTotal;
 
-            $orderItems[] = [
-                'product_id' => $product->id,
-                'unit_id' => $product->base_unit_id,
-                'quantity_ordered' => $qty,
-                'quantity_received' => 0,
-                'buy_price' => $price,
-                'discount_percentage' => 0,
-                'subtotal' => $lineTotal,
-            ];
+            if (isset($groupedItems[$productId])) {
+                $groupedItems[$productId]['quantity_ordered'] += $qty;
+                $groupedItems[$productId]['buy_price'] = $price;
+                $groupedItems[$productId]['subtotal'] = $groupedItems[$productId]['quantity_ordered'] * $price;
+            } else {
+                $product = Product::findOrFail($productId);
+                $groupedItems[$productId] = [
+                    'product_id' => $product->id,
+                    'unit_id' => $product->base_unit_id,
+                    'quantity_ordered' => $qty,
+                    'quantity_received' => 0,
+                    'buy_price' => $price,
+                    'discount_percentage' => 0,
+                    'subtotal' => $qty * $price,
+                ];
+            }
         }
+
+        $orderItems = array_values($groupedItems);
+        $subtotal = array_sum(array_column($orderItems, 'subtotal'));
 
         $po = PurchaseOrder::create([
             'tenant_id' => $tenantId,

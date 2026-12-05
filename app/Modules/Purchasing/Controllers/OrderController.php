@@ -11,6 +11,7 @@ use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Requests\StoreOrderRequest;
 use App\Modules\Purchasing\Services\PurchaseOrderService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -22,15 +23,43 @@ class OrderController extends Controller
         protected PurchaseOrderService $purchaseOrderService
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
         $branchId = TenantContext::getBranchId();
+        $statusFilter = (string) $request->input('status', 'all');
+
+        $baseCountQuery = PurchaseOrder::where('branch_id', $branchId);
+        $statusCounts = [
+            'all' => (clone $baseCountQuery)->count(),
+            'baru_dibuat' => (clone $baseCountQuery)->whereIn('status', ['draft', 'sent'])->count(),
+            'diproses' => (clone $baseCountQuery)->where('status', 'received_partial')->count(),
+            'diterima' => (clone $baseCountQuery)->whereIn('status', ['received', 'received_full'])->count(),
+        ];
+
         $orders = PurchaseOrder::with(['supplier', 'user', 'items.product'])
             ->where('branch_id', $branchId)
+            ->when($statusFilter === 'baru_dibuat', fn ($q) => $q->whereIn('status', ['draft', 'sent']))
+            ->when($statusFilter === 'diproses', fn ($q) => $q->where('status', 'received_partial'))
+            ->when($statusFilter === 'diterima', fn ($q) => $q->whereIn('status', ['received', 'received_full']))
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('modules.purchasing.orders', compact('orders'));
+        return view('modules.purchasing.orders', compact('orders', 'statusFilter', 'statusCounts'));
+    }
+
+    public function updateStatus(Request $request, PurchaseOrder $order): RedirectResponse
+    {
+        $branchId = TenantContext::getBranchId();
+        abort_if((int) $order->branch_id !== (int) $branchId, 403);
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:draft,sent,received_partial,received_full'],
+        ]);
+
+        $order->update(['status' => $validated['status']]);
+
+        return back()->with('success', "Status Surat Pesanan {$order->po_number} berhasil diperbarui.");
     }
 
     public function create(): View

@@ -178,7 +178,23 @@
 <body>
     <div class="no-print">
         <a href="{{ route('purchasing.orders') }}" class="btn">&larr; Kembali ke Daftar PO</a>
-        <div style="display: flex; gap: 8px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+            <form method="POST" action="{{ route('purchasing.orders.status', $order) }}" style="display: inline-flex; background: #e2e8f0; padding: 3px; border-radius: 6px; gap: 2px;">
+                @csrf
+                @method('PATCH')
+                <button type="submit" name="status" value="sent"
+                    style="padding: 5px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; border: none; cursor: pointer; {{ in_array($order->status, ['draft', 'sent'], true) ? 'background: #0f172a; color: #fff;' : 'background: transparent; color: #475569;' }}">
+                    Baru Dibuat
+                </button>
+                <button type="submit" name="status" value="received_partial"
+                    style="padding: 5px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; border: none; cursor: pointer; {{ $order->status === 'received_partial' ? 'background: #1d4ed8; color: #fff;' : 'background: transparent; color: #475569;' }}">
+                    Diproses
+                </button>
+                <button type="submit" name="status" value="received_full"
+                    style="padding: 5px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; border: none; cursor: pointer; {{ in_array($order->status, ['received', 'received_full'], true) ? 'background: #047857; color: #fff;' : 'background: transparent; color: #475569;' }}">
+                    Sudah Diterima
+                </button>
+            </form>
             <a href="{{ route('purchasing.orders.excel', $order) }}" class="btn btn-excel">Download Excel (.xls)</a>
             <button type="button" onclick="window.print()" class="btn btn-primary">Cetak / Simpan PDF</button>
         </div>
@@ -245,13 +261,24 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($order->items as $idx => $item)
+                @php
+                    $mergedPdfItems = $order->items->groupBy('product_id')->map(function ($group) {
+                        $first = $group->first();
+                        return (object) [
+                            'code' => $first->product?->code ?? '-',
+                            'name' => $first->product?->name ?? '-',
+                            'unit' => $first->unit?->name ?? $first->product?->baseUnit?->name ?? 'Pcs',
+                            'qty' => (float) $group->sum('quantity_ordered'),
+                        ];
+                    })->values();
+                @endphp
+                @foreach($mergedPdfItems as $idx => $item)
                     <tr>
                         <td class="text-center mono">{{ $idx + 1 }}</td>
-                        <td class="mono">{{ $item->product?->code ?? '-' }}</td>
-                        <td class="bold">{{ $item->product?->name ?? '-' }}</td>
-                        <td class="text-center">{{ $item->unit?->name ?? $item->product?->baseUnit?->name ?? 'Pcs' }}</td>
-                        <td class="text-right mono bold">{{ number_format((float) $item->quantity_ordered, 0, ',', '.') }}</td>
+                        <td class="mono">{{ $item->code }}</td>
+                        <td class="bold">{{ $item->name }}</td>
+                        <td class="text-center">{{ $item->unit }}</td>
+                        <td class="text-right mono bold">{{ number_format($item->qty, 0, ',', '.') }}</td>
                     </tr>
                 @endforeach
             </tbody>

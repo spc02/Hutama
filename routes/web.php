@@ -117,6 +117,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/purchasing/orders', [OrderController::class, 'store'])->name('purchasing.orders.store');
         Route::get('/purchasing/orders/{order}/pdf', [OrderController::class, 'pdf'])->name('purchasing.orders.pdf');
         Route::get('/purchasing/orders/{order}/excel', [OrderController::class, 'excel'])->name('purchasing.orders.excel');
+        Route::patch('/purchasing/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('purchasing.orders.status');
     });
     Route::middleware('perm:purchasing.invoices')->group(function () {
         Route::get('/purchasing/invoices', [InvoiceController::class, 'index'])->name('purchasing.invoices');
