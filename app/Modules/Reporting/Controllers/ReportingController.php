@@ -238,6 +238,7 @@ class ReportingController extends Controller
         if ($selectedStaff === '') {
             $selectedStaff = 'all';
         }
+        $productQuery = trim((string) $request->input('product_q', ''));
         $selectedShift = trim((string) $request->input('shift', 'all'));
         if ($selectedShift === '') {
             $selectedShift = 'all';
@@ -444,7 +445,7 @@ class ReportingController extends Controller
         $totalMargin = $netSales - $totalHpp;
         $marginPercent = $netSales > 0 ? round(($totalMargin / $netSales) * 100, 1) : 0.0;
 
-        $topProducts = SaleItem::select(
+        $topProductsQuery = SaleItem::select(
             'product_id',
             DB::raw('SUM(quantity) as total_qty'),
             DB::raw('SUM(subtotal) as total_revenue'),
@@ -457,12 +458,59 @@ class ReportingController extends Controller
                 if ($matchingSaleIds !== null) {
                     $sq->whereIn('id', $matchingSaleIds);
                 }
-            })
+            });
+
+        if ($productQuery !== '') {
+            $topProductsQuery->whereHas('product', function ($pq) use ($productQuery): void {
+                $pq->where('name', 'like', "%{$productQuery}%")
+                    ->orWhere('code', 'like', "%{$productQuery}%");
+            });
+        }
+
+        $topProducts = $topProductsQuery
             ->groupBy('product_id')
             ->orderByDesc('total_qty')
             ->with('product.baseUnit')
-            ->take(10)
+            ->when($productQuery === '', fn ($q) => $q->take(10))
             ->get();
+
+        $productStaffBreakdown = collect();
+        if ($productQuery !== '') {
+            $matchedItems = SaleItem::with(['product.baseUnit', 'sale.cashier', 'sale.cashierShift'])
+                ->whereHas('sale', function ($sq) use ($branchId, $startDate, $endDate, $matchingSaleIds): void {
+                    $sq->where('branch_id', $branchId)
+                        ->where('status', 'completed')
+                        ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"]);
+                    if ($matchingSaleIds !== null) {
+                        $sq->whereIn('id', $matchingSaleIds);
+                    }
+                })
+                ->whereHas('product', function ($pq) use ($productQuery): void {
+                    $pq->where('name', 'like', "%{$productQuery}%")
+                        ->orWhere('code', 'like', "%{$productQuery}%");
+                })
+                ->get();
+
+            $productStaffBreakdown = $matchedItems
+                ->groupBy(function (SaleItem $it) use ($resolveStaffName): string {
+                    return $it->product_id.'|'.$resolveStaffName($it->sale);
+                })
+                ->map(function ($group) use ($resolveStaffName): object {
+                    $first = $group->first();
+                    $staffName = $resolveStaffName($first->sale);
+
+                    return (object) [
+                        'product_name' => $first->product->name ?? '-',
+                        'unit_code' => $first->product->baseUnit->code ?? 'PCS',
+                        'staff_name' => $staffName,
+                        'tx_count' => $group->pluck('sale_id')->unique()->count(),
+                        'total_qty' => (float) $group->sum('quantity'),
+                        'total_revenue' => (float) $group->sum('subtotal'),
+                    ];
+                })
+                ->sortByDesc('tx_count')
+                ->values();
+        }
 
         return compact(
             'branch',
@@ -470,12 +518,14 @@ class ReportingController extends Controller
             'endDate',
             'selectedStaff',
             'selectedShift',
+            'productQuery',
             'activeTab',
             'isCostLocked',
             'staffOptions',
             'shiftOptions',
             'staffBreakdown',
             'staffDailyBreakdown',
+            'productStaffBreakdown',
             'totalSales',
             'totalReturns',
             'netSales',

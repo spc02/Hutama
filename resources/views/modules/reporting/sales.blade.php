@@ -79,7 +79,9 @@
                     @endforeach
                 </select>
             @endif
-            @if(($selectedStaff ?? 'all') !== 'all' || ($selectedShift ?? 'all') !== 'all')
+            <input type="text" name="product_q" value="{{ $productQuery ?? '' }}" placeholder="Cari obat (mis. Paracetamol / Krim)..."
+                class="w-52 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700">
+            @if(($selectedStaff ?? 'all') !== 'all' || ($selectedShift ?? 'all') !== 'all' || ($productQuery ?? '') !== '')
                 <a href="{{ route('reports.sales', ['start_date' => $startDate, 'end_date' => $endDate, 'tab' => $activeTab]) }}"
                     class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100 font-medium">
                     Reset Filter
@@ -90,6 +92,47 @@
             </button>
         </form>
     </div>
+
+    @if(($productQuery ?? '') !== '')
+        <div class="bg-white rounded-lg border border-emerald-200 shadow-xs overflow-hidden">
+            <div class="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between text-xs">
+                <div class="font-bold text-emerald-900">
+                    Rekap Penjualan Produk "{{ $productQuery }}" Per Staff
+                </div>
+                <span class="font-mono font-semibold text-emerald-800">
+                    Total: {{ $productStaffBreakdown->sum('tx_count') }} kali transaksi &bull; {{ number_format($productStaffBreakdown->sum('total_qty'), 0, ',', '.') }} item
+                </span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                        <tr>
+                            <th class="py-2 px-4">Nama Produk</th>
+                            <th class="py-2 px-4">Staff / Kasir</th>
+                            <th class="py-2 px-4 text-center">Berapa Kali Terjual (Nota)</th>
+                            <th class="py-2 px-4 text-center">Total Qty</th>
+                            <th class="py-2 px-4 text-right">Total Omzet</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-slate-700">
+                        @forelse($productStaffBreakdown as $psRow)
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-2 px-4 font-semibold text-slate-900">{{ $psRow->product_name }}</td>
+                                <td class="py-2 px-4 font-bold text-emerald-700">{{ $psRow->staff_name }}</td>
+                                <td class="py-2 px-4 text-center font-mono font-extrabold text-slate-900">{{ $psRow->tx_count }}x</td>
+                                <td class="py-2 px-4 text-center font-mono">{{ number_format($psRow->total_qty, 0, ',', '.') }} {{ $psRow->unit_code }}</td>
+                                <td class="py-2 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($psRow->total_revenue, 0, ',', '.') }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="py-5 text-center text-slate-400">Tidak ada penjualan untuk produk "{{ $productQuery }}" pada periode ini.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 
     <!-- Kartu Ringkasan: Omzet, HPP, Margin, Metode Bayar -->
     <div class="grid grid-cols-1 sm:grid-cols-2 {{ $hideCost ? 'lg:grid-cols-2' : 'lg:grid-cols-4' }} gap-3">
