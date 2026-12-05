@@ -413,6 +413,9 @@
                             <a href="{{ route('sales.returns') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.returns*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Retur Penjualan
                             </a>
+                            <a href="{{ route('sales.pharmacy_care') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.pharmacy_care*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Pelayanan Kefarmasian
+                            </a>
                         </div>
                     </div>
 

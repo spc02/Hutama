@@ -15,6 +15,7 @@ use App\Modules\Purchasing\Controllers\OrderController;
 use App\Modules\Purchasing\Controllers\PayableController;
 use App\Modules\Purchasing\Controllers\ReturnController as PurchasingReturnController;
 use App\Modules\Reporting\Controllers\ReportingController;
+use App\Modules\Sales\Controllers\PharmacyCareController;
 use App\Modules\Sales\Controllers\SalesController;
 use App\Modules\User\Controllers\AuthController;
 use App\Modules\User\Controllers\UserController;
@@ -172,6 +173,10 @@ Route::middleware('auth')->group(function () {
     });
     Route::middleware('perm:sales.view')->group(function () {
         Route::get('/sales', [SalesController::class, 'index'])->name('sales.index');
+        Route::get('/sales/pharmacy-care', [PharmacyCareController::class, 'index'])->name('sales.pharmacy_care');
+        Route::post('/sales/pharmacy-care', [PharmacyCareController::class, 'store'])->name('sales.pharmacy_care.store');
+        Route::put('/sales/pharmacy-care/{record}', [PharmacyCareController::class, 'update'])->name('sales.pharmacy_care.update');
+        Route::delete('/sales/pharmacy-care/{record}', [PharmacyCareController::class, 'destroy'])->name('sales.pharmacy_care.destroy');
         Route::get('/sales/{sale}/receipt', [SalesController::class, 'receipt'])->name('sales.receipt');
         Route::get('/sales/{sale}/etiket', [SalesController::class, 'etiket'])->name('sales.etiket');
     });
