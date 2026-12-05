@@ -20,6 +20,8 @@ class StoreProductRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'generic_name' => ['nullable', 'string', 'max:255'],
             'product_category_id' => ['nullable', 'exists:product_categories,id'],
+            'margin_category_id' => ['nullable', 'exists:margin_categories,id'],
+            'product_class_id' => ['nullable', 'exists:product_classes,id'],
             'base_unit_id' => ['required', 'exists:product_units,id'],
             'buy_price' => ['required', 'numeric', 'min:0'],
             'sell_price' => ['required', 'numeric', 'min:0'],

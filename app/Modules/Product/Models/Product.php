@@ -19,6 +19,8 @@ class Product extends Model
     protected $fillable = [
         'tenant_id',
         'product_category_id',
+        'margin_category_id',
+        'product_class_id',
         'base_unit_id',
         'code',
         'barcode',
@@ -54,6 +56,16 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(ProductCategory::class, 'product_category_id');
+    }
+
+    public function marginCategory(): BelongsTo
+    {
+        return $this->belongsTo(MarginCategory::class, 'margin_category_id');
+    }
+
+    public function productClass(): BelongsTo
+    {
+        return $this->belongsTo(ProductClass::class, 'product_class_id');
     }
 
     /**

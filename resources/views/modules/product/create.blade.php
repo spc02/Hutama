@@ -76,16 +76,51 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Kategori Margin</label>
+                    <select name="margin_category_id" id="createMarginCatSelect" onchange="applyCreateMarginMarkup()" class="w-full px-3 py-1.5 rounded border border-slate-300">
+                        <option value="" data-markup="0">-- Pilih Kategori Margin (Opsional) --</option>
+                        @foreach($marginCategories ?? [] as $mc)
+                            <option value="{{ $mc->id }}" data-markup="{{ $mc->markup_main }}" {{ old('margin_category_id') == $mc->id ? 'selected' : '' }}>
+                                {{ $mc->name }} (+{{ number_format((float) $mc->markup_main, 1) }}%)
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Kelas Produk</label>
+                    <select name="product_class_id" class="w-full px-3 py-1.5 rounded border border-slate-300">
+                        <option value="">-- Pilih Kelas Produk (Opsional) --</option>
+                        @foreach($productClasses ?? [] as $pc)
+                            <option value="{{ $pc->id }}" {{ old('product_class_id') == $pc->id ? 'selected' : '' }}>
+                                {{ $pc->name }}{{ $pc->code ? ' (' . $pc->code . ')' : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
                     <label class="block font-semibold text-slate-700 mb-1">Harga Beli Terakhir (Rp) *</label>
-                    <input type="number" step="0.01" name="buy_price" value="{{ old('buy_price', 0) }}" required
+                    <input type="number" step="0.01" name="buy_price" id="createBuyPrice" value="{{ old('buy_price', 0) }}" required oninput="applyCreateMarginMarkup()"
                         class="w-full px-3 py-1.5 rounded border border-slate-300">
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Harga Jual Satuan Dasar (Rp) *</label>
-                    <input type="number" step="0.01" name="sell_price" value="{{ old('sell_price', 0) }}" required
+                    <input type="number" step="0.01" name="sell_price" id="createSellPrice" value="{{ old('sell_price', 0) }}" required
                         class="w-full px-3 py-1.5 rounded border border-slate-300 font-bold text-slate-900">
                 </div>
             </div>
+            <script>
+                function applyCreateMarginMarkup() {
+                    const sel = document.getElementById('createMarginCatSelect');
+                    const buy = parseFloat(document.getElementById('createBuyPrice')?.value) || 0;
+                    const markup = parseFloat(sel?.options[sel.selectedIndex]?.dataset?.markup) || 0;
+                    if (sel && sel.value && buy > 0 && markup > 0) {
+                        document.getElementById('createSellPrice').value = Math.round(buy * (1 + markup / 100));
+                    }
+                }
+            </script>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>

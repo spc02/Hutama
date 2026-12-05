@@ -55,9 +55,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/units', [ProductController::class, 'units'])->middleware('perm:products.view')->name('products.units');
     Route::post('/products/units', [ProductController::class, 'storeUnit'])->middleware('perm:products.manage')->name('products.units.store');
     Route::get('/products/margin-categories', [ProductController::class, 'marginCategories'])->middleware('perm:products.view')->name('products.margin_categories');
+    Route::post('/products/margin-categories', [ProductController::class, 'storeMarginCategory'])->middleware('perm:products.manage')->name('products.margin_categories.store');
+    Route::put('/products/margin-categories/{marginCategory}', [ProductController::class, 'updateMarginCategory'])->middleware('perm:products.manage')->name('products.margin_categories.update');
+    Route::delete('/products/margin-categories/{marginCategory}', [ProductController::class, 'destroyMarginCategory'])->middleware('perm:products.manage')->name('products.margin_categories.destroy');
     Route::get('/products/categories', [ProductController::class, 'categories'])->middleware('perm:products.view')->name('products.categories');
     Route::post('/products/categories', [ProductController::class, 'storeCategory'])->middleware('perm:products.manage')->name('products.categories.store');
     Route::get('/products/classes', [ProductController::class, 'classes'])->middleware('perm:products.view')->name('products.classes');
+    Route::post('/products/classes', [ProductController::class, 'storeClass'])->middleware('perm:products.manage')->name('products.classes.store');
+    Route::put('/products/classes/{productClass}', [ProductController::class, 'updateClass'])->middleware('perm:products.manage')->name('products.classes.update');
+    Route::delete('/products/classes/{productClass}', [ProductController::class, 'destroyClass'])->middleware('perm:products.manage')->name('products.classes.destroy');
     Route::get('/products/create', [ProductController::class, 'create'])->middleware('perm:products.manage')->name('products.create');
     Route::get('/products/import', [ProductController::class, 'importForm'])->middleware('perm:products.manage')->name('products.import');
     Route::get('/products/import/template', [ProductController::class, 'downloadImportTemplate'])->middleware('perm:products.manage')->name('products.import.template');

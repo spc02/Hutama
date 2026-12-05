@@ -9,8 +9,10 @@ use App\Modules\AuditLog\Models\ActivityLog;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Product\Models\HppCorrection;
+use App\Modules\Product\Models\MarginCategory;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
+use App\Modules\Product\Models\ProductClass;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Product\Requests\ImportProductRequest;
 use App\Modules\Product\Requests\StoreProductRequest;
@@ -80,8 +82,10 @@ class ProductController extends Controller
     {
         $categories = ProductCategory::orderBy('name')->get();
         $units = ProductUnit::orderBy('name')->get();
+        $marginCategories = MarginCategory::where('is_active', true)->orderBy('name')->get();
+        $productClasses = ProductClass::where('is_active', true)->orderBy('name')->get();
 
-        return view('modules.product.create', compact('categories', 'units'));
+        return view('modules.product.create', compact('categories', 'units', 'marginCategories', 'productClasses'));
     }
 
     public function store(StoreProductRequest $request): RedirectResponse
@@ -106,8 +110,10 @@ class ProductController extends Controller
     {
         $categories = ProductCategory::orderBy('name')->get();
         $units = ProductUnit::orderBy('name')->get();
+        $marginCategories = MarginCategory::where('is_active', true)->orderBy('name')->get();
+        $productClasses = ProductClass::where('is_active', true)->orderBy('name')->get();
 
-        return view('modules.product.edit', compact('product', 'categories', 'units'));
+        return view('modules.product.edit', compact('product', 'categories', 'units', 'marginCategories', 'productClasses'));
     }
 
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse
@@ -603,15 +609,72 @@ class ProductController extends Controller
     }
 
     // --- KATEGORI MARGIN ---
-    public function marginCategories(): View
+    public function marginCategories(Request $request): View
     {
-        $categories = ProductCategory::withCount('products')->orderBy('name')->get();
-        $products = Product::with('category:id,name')
-            ->select('id', 'product_category_id', 'name', 'code', 'buy_price', 'sell_price', 'margin_percentage')
-            ->orderByDesc('margin_percentage')
-            ->paginate(20);
+        $search = trim((string) $request->input('q', ''));
+        $status = $request->input('status', 'active');
 
-        return view('modules.product.margin_categories', compact('categories', 'products'));
+        $marginCategories = MarginCategory::withCount('products')
+            ->when($search !== '', fn ($q) => $q->where('name', 'like', "%{$search}%"))
+            ->when($status === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($status === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('modules.product.margin_categories', compact('marginCategories', 'search', 'status'));
+    }
+
+    public function storeMarginCategory(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'markup_main' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'markup_prescription' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'markup_wholesale' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+
+        MarginCategory::create([
+            'tenant_id' => $tenantId,
+            'name' => trim($validated['name']),
+            'markup_main' => (float) $validated['markup_main'],
+            'markup_prescription' => (float) $validated['markup_prescription'],
+            'markup_wholesale' => (float) $validated['markup_wholesale'],
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+        ]);
+
+        return back()->with('success', "Kategori margin '{$validated['name']}' berhasil ditambahkan.");
+    }
+
+    public function updateMarginCategory(Request $request, MarginCategory $marginCategory): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'markup_main' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'markup_prescription' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'markup_wholesale' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $marginCategory->update([
+            'name' => trim($validated['name']),
+            'markup_main' => (float) $validated['markup_main'],
+            'markup_prescription' => (float) $validated['markup_prescription'],
+            'markup_wholesale' => (float) $validated['markup_wholesale'],
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        return back()->with('success', "Kategori margin '{$marginCategory->name}' berhasil diperbarui.");
+    }
+
+    public function destroyMarginCategory(MarginCategory $marginCategory): RedirectResponse
+    {
+        $marginCategory->delete();
+
+        return back()->with('success', "Kategori margin '{$marginCategory->name}' berhasil dihapus.");
     }
 
     // --- KATEGORI PRODUK ---
@@ -641,20 +704,67 @@ class ProductController extends Controller
         return back()->with('success', "Kategori '{$validated['name']}' berhasil ditambahkan.");
     }
 
-    // --- KELAS PRODUK (GOLONGAN OBAT) ---
+    // --- KELAS PRODUK ---
     public function classes(Request $request): View
     {
-        $selectedClass = $request->input('drug_class', 'all');
-        $classCounts = Product::select('drug_class', DB::raw('COUNT(*) as total'))
-            ->groupBy('drug_class')
-            ->pluck('total', 'drug_class');
+        $search = trim((string) $request->input('q', ''));
+        $status = $request->input('status', 'all');
 
-        $products = Product::with(['category:id,name', 'baseUnit:id,code'])
-            ->when($selectedClass !== 'all', fn ($q) => $q->where('drug_class', $selectedClass))
+        $productClasses = ProductClass::withCount('products')
+            ->when($search !== '', fn ($q) => $q->where(function ($sub) use ($search) {
+                $sub->where('name', 'like', "%{$search}%")
+                    ->orWhere('code', 'like', "%{$search}%");
+            }))
+            ->when($status === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($status === 'inactive', fn ($q) => $q->where('is_active', false))
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();
 
-        return view('modules.product.classes', compact('selectedClass', 'classCounts', 'products'));
+        return view('modules.product.classes', compact('productClasses', 'search', 'status'));
+    }
+
+    public function storeClass(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'code' => ['nullable', 'string', 'max:50'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
+
+        ProductClass::create([
+            'tenant_id' => $tenantId,
+            'name' => trim($validated['name']),
+            'code' => ! empty($validated['code']) ? strtoupper(trim($validated['code'])) : null,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+        ]);
+
+        return back()->with('success', "Kelas produk '{$validated['name']}' berhasil ditambahkan.");
+    }
+
+    public function updateClass(Request $request, ProductClass $productClass): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'code' => ['nullable', 'string', 'max:50'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $productClass->update([
+            'name' => trim($validated['name']),
+            'code' => ! empty($validated['code']) ? strtoupper(trim($validated['code'])) : null,
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        return back()->with('success', "Kelas produk '{$productClass->name}' berhasil diperbarui.");
+    }
+
+    public function destroyClass(ProductClass $productClass): RedirectResponse
+    {
+        $productClass->delete();
+
+        return back()->with('success', "Kelas produk '{$productClass->name}' berhasil dihapus.");
     }
 }

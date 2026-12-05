@@ -57,6 +57,31 @@
                 </div>
             </div>
 
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Kategori Margin</label>
+                    <select name="margin_category_id" class="w-full px-2.5 py-1.5 border border-slate-300 rounded">
+                        <option value="">-- Pilih Kategori Margin --</option>
+                        @foreach($marginCategories ?? [] as $mc)
+                            <option value="{{ $mc->id }}" {{ old('margin_category_id', $product->margin_category_id) == $mc->id ? 'selected' : '' }}>
+                                {{ $mc->name }} (+{{ number_format((float) $mc->markup_main, 1) }}%)
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Kelas Produk</label>
+                    <select name="product_class_id" class="w-full px-2.5 py-1.5 border border-slate-300 rounded">
+                        <option value="">-- Pilih Kelas Produk --</option>
+                        @foreach($productClasses ?? [] as $pc)
+                            <option value="{{ $pc->id }}" {{ old('product_class_id', $product->product_class_id) == $pc->id ? 'selected' : '' }}>
+                                {{ $pc->name }}{{ $pc->code ? ' (' . $pc->code . ')' : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
             <div class="grid grid-cols-3 gap-3">
                 <div>
                     <label class="block font-medium text-slate-700 mb-1">Satuan Dasar <span class="text-rose-500">*</span></label>

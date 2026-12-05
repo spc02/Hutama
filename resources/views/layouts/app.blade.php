@@ -476,8 +476,17 @@
                             <a href="{{ route('products.consignment') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.consignment*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Konsinyasi
                             </a>
-                            <a href="{{ route('products.units') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.units*', 'products.categories*', 'products.margin_categories*', 'products.classes*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
-                                Kategori &amp; Satuan
+                            <a href="{{ route('products.units') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.units*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Satuan Produk
+                            </a>
+                            <a href="{{ route('products.categories') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.categories*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kategori Produk
+                            </a>
+                            <a href="{{ route('products.margin_categories') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.margin_categories*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kategori Margin
+                            </a>
+                            <a href="{{ route('products.classes') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('products.classes*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Kelas Produk
                             </a>
                         </div>
                     </div>
