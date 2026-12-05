@@ -1265,12 +1265,11 @@ class FinancialAuditFixesTest extends TestCase
             ->get(route('reports.sales', ['tab' => 'staff']));
 
         $resAll->assertOk()
-            ->assertSee('Per Staff (2)')
+            ->assertSee('Rincian Transaksi (3)')
             ->assertSee('Alya')
             ->assertSee('Titi')
-            ->assertSee('25.000')
-            ->assertSee('20.000')
-            ->assertSee('Penjualan Per Staff');
+            ->assertSee('INV-STAFF-1')
+            ->assertSee('INV-STAFF-3');
 
         $staffBreakdown = $resAll->viewData('staffBreakdown');
         $this->assertCount(2, $staffBreakdown);
