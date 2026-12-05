@@ -161,6 +161,9 @@ class PurchaseInvoiceDetailEditTest extends TestCase
                         'id' => $this->item->id,
                         'batch_number' => 'BATCH-NEW',
                         'expired_date' => '2028-06-30',
+                        'buy_price' => 50000,
+                        'product_buy_price' => 50000,
+                        'product_sell_price' => 70000,
                     ],
                 ],
             ])
@@ -169,11 +172,21 @@ class PurchaseInvoiceDetailEditTest extends TestCase
         $this->invoice->refresh();
         $this->item->refresh();
         $this->batch->refresh();
+        $product = Product::withoutGlobalScopes()->find($this->item->product_id);
 
         $this->assertSame('FKT-NEW-99', $this->invoice->supplier_invoice_number);
         $this->assertSame('Pelayanan', $this->invoice->receiving_location);
         $this->assertSame('BATCH-NEW', $this->item->batch_number);
         $this->assertSame('BATCH-NEW', $this->batch->batch_number);
         $this->assertSame('2028-06-30', $this->batch->expired_date->toDateString());
+        $this->assertSame(500000.0, (float) $this->invoice->grand_total);
+        $this->assertSame(50000.0, (float) $product->buy_price);
+        $this->assertSame(70000.0, (float) $product->sell_price);
+        $this->assertSame(40.0, (float) $product->margin_percentage);
+
+        $this->actingAs($this->owner)
+            ->getJson(route('purchasing.products.history', $product))
+            ->assertOk()
+            ->assertJsonPath('history.0.buy_price', 50000);
     }
 }

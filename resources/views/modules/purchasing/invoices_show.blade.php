@@ -115,9 +115,15 @@
         </div>
 
         <!-- Tabel Rincian Obat -->
+        @php
+            $canEditInvoiceBuyPrice = $invoice->payment_status === 'unpaid' && (float) $invoice->amount_paid <= 0;
+        @endphp
         <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                <h2 class="text-sm font-bold text-slate-900">Rincian Item Obat ({{ $invoice->items->count() }} item)</h2>
+            <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">Rincian Item Obat ({{ $invoice->items->count() }} item)</h2>
+                    <p class="text-[11px] text-slate-500">Anda bisa cek riwayat harga beli PBF dan langsung menaikkan/mengubah Harga Beli &amp; Harga Jual produk di sini.</p>
+                </div>
                 @if(auth()->user()?->hasPermission('products.view'))
                     <a href="{{ route('products.pricing') }}" class="text-xs font-bold text-emerald-700 hover:underline print:hidden">
                         Buka Pengaturan Harga &amp; Margin &rarr;
@@ -129,14 +135,14 @@
                     <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
                         <tr>
                             <th class="py-2.5 px-3">Obat / Produk</th>
-                            <th class="py-2.5 px-3 w-36">No. Batch</th>
-                            <th class="py-2.5 px-3 w-36">Expired Date</th>
+                            <th class="py-2.5 px-3 w-32">No. Batch</th>
+                            <th class="py-2.5 px-3 w-32">Expired Date</th>
                             <th class="py-2.5 px-3 text-center">Qty</th>
-                            <th class="py-2.5 px-3 text-right">Harga Beli</th>
-                            <th class="py-2.5 px-3 text-center">Disk / PPN</th>
-                            <th class="py-2.5 px-3 text-right">HPP / Unit</th>
+                            <th class="py-2.5 px-3 text-right w-32">Harga Beli Faktur</th>
                             <th class="py-2.5 px-3 text-right">Subtotal</th>
-                            <th class="py-2.5 px-3 text-right print:hidden">Harga Jual Saat Ini</th>
+                            <th class="py-2.5 px-3 text-right w-32 print:hidden">Harga Beli Master</th>
+                            <th class="py-2.5 px-3 text-right w-32 print:hidden">Harga Jual Master</th>
+                            <th class="py-2.5 px-3 text-center print:hidden">Riwayat</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -160,25 +166,37 @@
                                     <span class="text-slate-500">{{ $item->unit->code ?? ($item->product->baseUnit->code ?? 'PCS') }}</span>
                                 </td>
                                 <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
-                                    Rp {{ number_format((float) $item->buy_price, 0, ',', '.') }}
-                                </td>
-                                <td class="py-2.5 px-3 text-center font-mono text-[11px] text-slate-500">
-                                    {{ number_format((float) $item->discount_percentage, 1) }}% / {{ number_format((float) $item->tax_percentage, 1) }}%
-                                </td>
-                                <td class="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
-                                    Rp {{ number_format((float) $item->hpp_per_base_unit, 0, ',', '.') }}
+                                    @if($canEditInvoiceBuyPrice)
+                                        <input type="number" step="1" min="0" name="items[{{ $idx }}][buy_price]" value="{{ old("items.{$idx}.buy_price", (float) $item->buy_price) }}"
+                                            class="w-28 px-2 py-1 rounded border border-slate-300 font-mono text-right text-xs bg-white">
+                                    @else
+                                        <div>Rp {{ number_format((float) $item->buy_price, 0, ',', '.') }}</div>
+                                        <div class="text-[10px] text-slate-400">HPP: Rp {{ number_format((float) $item->hpp_per_base_unit, 0, ',', '.') }}</div>
+                                    @endif
                                 </td>
                                 <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                                     Rp {{ number_format((float) $item->subtotal, 0, ',', '.') }}
                                 </td>
-                                <td class="py-2.5 px-3 text-right whitespace-nowrap print:hidden">
+                                <td class="py-2.5 px-3 text-right print:hidden">
                                     @if($item->product)
-                                        <div class="font-mono font-bold text-emerald-700">Rp {{ number_format((float) $item->product->sell_price, 0, ',', '.') }}</div>
-                                        @if(auth()->user()?->hasPermission('products.manage'))
-                                            <a href="{{ route('products.edit', $item->product) }}" class="text-[10px] font-semibold text-blue-600 hover:underline">
-                                                Ubah Harga Jual
-                                            </a>
-                                        @endif
+                                        <input type="number" step="1" min="0" name="items[{{ $idx }}][product_buy_price]"
+                                            value="{{ old("items.{$idx}.product_buy_price", (float) $item->product->buy_price) }}"
+                                            class="w-28 px-2 py-1 rounded border border-slate-300 font-mono text-right text-xs bg-white">
+                                    @endif
+                                </td>
+                                <td class="py-2.5 px-3 text-right print:hidden">
+                                    @if($item->product)
+                                        <input type="number" step="1" min="0" name="items[{{ $idx }}][product_sell_price]"
+                                            value="{{ old("items.{$idx}.product_sell_price", (float) $item->product->sell_price) }}"
+                                            class="w-28 px-2 py-1 rounded border border-emerald-300 font-mono font-bold text-emerald-700 text-right text-xs bg-white">
+                                    @endif
+                                </td>
+                                <td class="py-2.5 px-3 text-center whitespace-nowrap print:hidden">
+                                    @if($item->product)
+                                        <button type="button" onclick="openPurchaseHistoryModal({{ $item->product_id }})"
+                                            class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                                            Riwayat Beli
+                                        </button>
                                     @endif
                                 </td>
                             </tr>
@@ -186,10 +204,15 @@
                     </tbody>
                 </table>
             </div>
-            <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between print:hidden">
-                <span class="text-[11px] text-slate-500">Perubahan No. Batch &amp; Expired Date otomatis disinkronkan ke stok batch FEFO.</span>
+            <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 print:hidden">
+                <span class="text-[11px] text-slate-500">
+                    Perubahan No. Batch, ED, Harga Beli &amp; Harga Jual Master akan langsung tersimpan.
+                    @if(!$canEditInvoiceBuyPrice)
+                        (Harga beli faktur dikunci karena faktur sudah ada pembayaran.)
+                    @endif
+                </span>
                 <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer transition">
-                    Simpan Perubahan Faktur
+                    Simpan Perubahan Faktur &amp; Harga
                 </button>
             </div>
         </div>
@@ -223,4 +246,73 @@
         </div>
     @endif
 </div>
+
+<!-- Modal Riwayat Harga Beli Produk -->
+<div id="modalPurchaseHistory" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-900/50 print:hidden">
+    <div class="bg-white rounded-xl max-w-2xl w-full border border-slate-200 shadow-xl overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <div>
+                <h3 class="text-sm font-bold text-slate-900">Riwayat Harga Beli PBF</h3>
+                <p id="historyProdTitle" class="text-xs text-slate-500">-</p>
+            </div>
+            <button type="button" onclick="closePurchaseHistoryModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
+        </div>
+        <div class="p-4 max-h-96 overflow-y-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+                    <tr>
+                        <th class="py-2 px-2.5">Tanggal</th>
+                        <th class="py-2 px-2.5">No. Faktur</th>
+                        <th class="py-2 px-2.5">Supplier / PBF</th>
+                        <th class="py-2 px-2.5 text-center">Qty</th>
+                        <th class="py-2 px-2.5 text-right">Harga Beli</th>
+                        <th class="py-2 px-2.5 text-right">HPP / Unit</th>
+                    </tr>
+                </thead>
+                <tbody id="historyTableBody" class="divide-y divide-slate-100 text-slate-700">
+                    <tr><td colspan="6" class="py-6 text-center text-slate-400">Memuat riwayat...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    function closePurchaseHistoryModal() {
+        document.getElementById('modalPurchaseHistory').classList.add('hidden');
+    }
+
+    async function openPurchaseHistoryModal(productId) {
+        const modal = document.getElementById('modalPurchaseHistory');
+        const tbody = document.getElementById('historyTableBody');
+        const title = document.getElementById('historyProdTitle');
+        modal.classList.remove('hidden');
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Memuat riwayat...</td></tr>';
+
+        try {
+            const url = @json(route('purchasing.products.history', ['product' => '__PID__'])).replace('__PID__', productId);
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+            title.innerText = (data.product?.name || '-') + ' (' + (data.product?.code || '') + ')';
+
+            const rows = data.history || [];
+            if (rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Belum ada riwayat pembelian.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = rows.map(r => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2 px-2.5 font-mono">${r.invoice_date}</td>
+                    <td class="py-2 px-2.5 font-mono font-semibold">${r.invoice_number}</td>
+                    <td class="py-2 px-2.5">${r.supplier_name}</td>
+                    <td class="py-2 px-2.5 text-center font-mono">${r.quantity} ${r.unit_name}</td>
+                    <td class="py-2 px-2.5 text-right font-mono">Rp ${Math.round(r.buy_price).toLocaleString('id-ID')}</td>
+                    <td class="py-2 px-2.5 text-right font-mono font-bold text-emerald-700">Rp ${Math.round(r.hpp_acquisition).toLocaleString('id-ID')}</td>
+                </tr>
+            `).join('');
+        } catch (e) {
+            tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-rose-500">Gagal memuat riwayat harga beli.</td></tr>';
+        }
+    }
+</script>
 @endsection

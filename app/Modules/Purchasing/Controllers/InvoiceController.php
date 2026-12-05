@@ -70,6 +70,9 @@ class InvoiceController extends Controller
             'items.*.id' => ['required', 'integer'],
             'items.*.batch_number' => ['required', 'string', 'max:100'],
             'items.*.expired_date' => ['required', 'date'],
+            'items.*.buy_price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.product_buy_price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.product_sell_price' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         DB::transaction(function () use ($validated, $invoice, $branchId): void {
@@ -80,6 +83,8 @@ class InvoiceController extends Controller
                 'receiving_location' => $validated['receiving_location'] ?? $invoice->receiving_location,
                 'notes' => $validated['notes'] ?? null,
             ]);
+
+            $canEditInvoiceBuyPrice = $invoice->payment_status === 'unpaid' && (float) $invoice->amount_paid <= 0;
 
             foreach ($validated['items'] ?? [] as $row) {
                 $item = PurchaseInvoiceItem::where('purchase_invoice_id', $invoice->id)
@@ -94,18 +99,67 @@ class InvoiceController extends Controller
                 $newBatch = trim((string) $row['batch_number']);
                 $newExp = $row['expired_date'];
 
-                $item->update([
+                $itemUpdates = [
                     'batch_number' => $newBatch,
                     'expired_date' => $newExp,
-                ]);
+                ];
+
+                $batchUpdates = [
+                    'batch_number' => $newBatch,
+                    'expired_date' => $newExp,
+                ];
+
+                if ($canEditInvoiceBuyPrice && array_key_exists('buy_price', $row) && $row['buy_price'] !== null && $row['buy_price'] !== '') {
+                    $newBuy = (float) $row['buy_price'];
+                    $qty = (float) $item->quantity;
+                    $baseQty = max(1.0, (float) $item->base_quantity);
+                    $discFactor = max(0.0, 1 - ((float) $item->discount_percentage / 100));
+                    $taxFactor = 1 + ((float) $item->tax_percentage / 100);
+                    $lineSub = round($qty * $newBuy * $discFactor * $taxFactor, 2);
+                    $hppPerBase = round($lineSub / $baseQty, 2);
+
+                    $itemUpdates['buy_price'] = $newBuy;
+                    $itemUpdates['subtotal'] = $lineSub;
+                    $itemUpdates['hpp_per_base_unit'] = $hppPerBase;
+                    $itemUpdates['hpp_acquisition'] = $hppPerBase;
+                    $batchUpdates['buy_price'] = $hppPerBase;
+                }
+
+                $item->update($itemUpdates);
 
                 ProductBatch::where('branch_id', $branchId)
                     ->where('product_id', $item->product_id)
                     ->where('batch_number', $oldBatch)
-                    ->update([
-                        'batch_number' => $newBatch,
-                        'expired_date' => $newExp,
-                    ]);
+                    ->update($batchUpdates);
+
+                $product = Product::find($item->product_id);
+                if ($product) {
+                    $prodBuy = array_key_exists('product_buy_price', $row) && $row['product_buy_price'] !== null && $row['product_buy_price'] !== ''
+                        ? (float) $row['product_buy_price']
+                        : (float) $product->buy_price;
+                    $prodSell = array_key_exists('product_sell_price', $row) && $row['product_sell_price'] !== null && $row['product_sell_price'] !== ''
+                        ? (float) $row['product_sell_price']
+                        : (float) $product->sell_price;
+
+                    if (abs($prodBuy - (float) $product->buy_price) > 0.001 || abs($prodSell - (float) $product->sell_price) > 0.001) {
+                        $margin = $prodBuy > 0 ? round((($prodSell - $prodBuy) / $prodBuy) * 100, 2) : 0.0;
+                        $product->update([
+                            'buy_price' => $prodBuy,
+                            'sell_price' => $prodSell,
+                            'margin_percentage' => $margin,
+                        ]);
+                    }
+                }
+            }
+
+            if ($canEditInvoiceBuyPrice) {
+                $newSubtotal = (float) PurchaseInvoiceItem::where('purchase_invoice_id', $invoice->id)->sum('subtotal');
+                $newGrandTotal = max(0.0, $newSubtotal - (float) $invoice->cashback_amount + (float) $invoice->other_cost_amount);
+                $invoice->update([
+                    'subtotal' => $newSubtotal,
+                    'grand_total' => $newGrandTotal,
+                    'balance_due' => max(0.0, $newGrandTotal - (float) $invoice->amount_paid),
+                ]);
             }
         });
 
