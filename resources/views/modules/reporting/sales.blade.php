@@ -313,28 +313,13 @@
         </div>
     </div>
 
-    <!-- Tab Transaksi, Per Staff & Produk Terlaris -->
+    <!-- Rincian Transaksi -->
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center gap-2 text-xs">
-            <button type="button" @click="tab = 'transactions'"
-                :class="tab === 'transactions' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
-                class="px-3 py-1.5 rounded-md font-semibold cursor-pointer">
-                Rincian Transaksi ({{ $salesList->count() }})
-            </button>
-            <button type="button" @click="tab = 'staff'"
-                :class="tab === 'staff' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
-                class="px-3 py-1.5 rounded-md font-semibold cursor-pointer">
-                Per Staff ({{ $staffBreakdown->count() }})
-            </button>
-            <button type="button" @click="tab = 'products'"
-                :class="tab === 'products' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'"
-                class="px-3 py-1.5 rounded-md font-semibold cursor-pointer">
-                10 Produk Terlaris ({{ $topProducts->count() }})
-            </button>
+        <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
+            <h3 class="font-bold text-slate-900">Rincian Transaksi ({{ $salesList->count() }})</h3>
         </div>
 
-        <!-- TAB 1: RINCIAN TRANSAKSI -->
-        <div x-show="tab === 'transactions'" class="overflow-x-auto">
+        <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse">
                 <thead class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold">
                     <tr>
@@ -404,50 +389,14 @@
                 </tbody>
             </table>
         </div>
+    </div>
 
-        <!-- TAB 2: 10 PRODUK TERLARIS -->
-        <div x-show="tab === 'products'" x-cloak class="overflow-x-auto">
-            <table class="w-full text-left text-xs border-collapse">
-                <thead class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold">
-                    <tr>
-                        <th class="py-2.5 px-4">Nama Produk Obat</th>
-                        <th class="py-2.5 px-4 text-center">Terjual</th>
-                        <th class="py-2.5 px-4 text-right">Omzet</th>
-                        @if(! $hideCost)
-                            <th class="py-2.5 px-4 text-right">HPP</th>
-                            <th class="py-2.5 px-4 text-right">Margin (Laba)</th>
-                        @endif
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-slate-700">
-                    @forelse($topProducts as $tp)
-                        @php
-                            $pOmzet = (float) $tp->total_revenue;
-                            $pHpp = (float) ($tp->total_hpp ?? 0);
-                            $pMargin = $pOmzet - $pHpp;
-                            $pPct = $pOmzet > 0 ? ($pMargin / $pOmzet) * 100 : 0;
-                        @endphp
-                        <tr class="hover:bg-slate-50">
-                            <td class="py-2.5 px-4 font-bold text-slate-900">{{ $tp->product?->name ?? 'Produk' }}</td>
-                            <td class="py-2.5 px-4 text-center font-mono font-bold">{{ (float) $tp->total_qty }} {{ $tp->product?->baseUnit?->code ?? '' }}</td>
-                            <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">Rp {{ number_format($pOmzet, 0, ',', '.') }}</td>
-                            @if(! $hideCost)
-                                <td class="py-2.5 px-4 text-right font-mono text-rose-700">Rp {{ number_format($pHpp, 0, ',', '.') }}</td>
-                                <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">
-                                    Rp {{ number_format($pMargin, 0, ',', '.') }}
-                                    <span class="text-[10px] text-slate-400 font-normal">({{ number_format($pPct, 1, ',', '.') }}%)</span>
-                                </td>
-                            @endif
-                        </tr>
-                    @empty
-                        <tr><td colspan="{{ $hideCost ? 3 : 5 }}" class="py-8 text-center text-slate-400">Belum ada data penjualan pada periode ini.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+    <!-- Rekap Penjualan Per Staff -->
+    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
+            <h3 class="font-bold text-slate-900">Per Staff ({{ $staffBreakdown->count() }})</h3>
         </div>
-
-        <!-- TAB 3: REKAP PENJUALAN PER STAFF -->
-        <div x-show="tab === 'staff'" x-cloak class="space-y-4 p-4">
+        <div class="space-y-4 p-4">
             @if($staffBreakdown->isNotEmpty())
                 @php
                     $topByOmzet = $staffBreakdown->sortByDesc('omzet')->first();
