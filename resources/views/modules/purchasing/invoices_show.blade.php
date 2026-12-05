@@ -142,6 +142,7 @@
                             <th class="py-2.5 px-3 text-right">Subtotal</th>
                             <th class="py-2.5 px-3 text-right w-32 print:hidden">Harga Beli Master</th>
                             <th class="py-2.5 px-3 text-right w-32 print:hidden">Harga Jual Master</th>
+                            <th class="py-2.5 px-3 text-center w-24 print:hidden">Margin (%)</th>
                             <th class="py-2.5 px-3 text-center print:hidden">Riwayat</th>
                         </tr>
                     </thead>
@@ -181,14 +182,31 @@
                                     @if($item->product)
                                         <input type="number" step="1" min="0" name="items[{{ $idx }}][product_buy_price]"
                                             value="{{ old("items.{$idx}.product_buy_price", (float) $item->product->buy_price) }}"
-                                            class="w-28 px-2 py-1 rounded border border-slate-300 font-mono text-right text-xs bg-white">
+                                            oninput="recalcRowMargin(this)"
+                                            class="inv-buy-input w-28 px-2 py-1 rounded border border-slate-300 font-mono text-right text-xs bg-white">
                                     @endif
                                 </td>
                                 <td class="py-2.5 px-3 text-right print:hidden">
                                     @if($item->product)
                                         <input type="number" step="1" min="0" name="items[{{ $idx }}][product_sell_price]"
                                             value="{{ old("items.{$idx}.product_sell_price", (float) $item->product->sell_price) }}"
-                                            class="w-28 px-2 py-1 rounded border border-emerald-300 font-mono font-bold text-emerald-700 text-right text-xs bg-white">
+                                            oninput="recalcRowMargin(this)"
+                                            class="inv-sell-input w-28 px-2 py-1 rounded border border-emerald-300 font-mono font-bold text-emerald-700 text-right text-xs bg-white">
+                                    @endif
+                                </td>
+                                <td class="py-2.5 px-3 text-center print:hidden">
+                                    @if($item->product)
+                                        @php
+                                            $pBuy = (float) $item->product->buy_price;
+                                            $pSell = (float) $item->product->sell_price;
+                                            $pMargin = $pBuy > 0 ? round((($pSell - $pBuy) / $pBuy) * 100, 1) : 0;
+                                        @endphp
+                                        <div class="inline-flex items-center gap-0.5">
+                                            <input type="number" step="0.1" value="{{ $pMargin }}"
+                                                oninput="recalcRowSellFromMargin(this)"
+                                                class="inv-margin-input w-16 px-1.5 py-1 rounded border border-slate-300 font-mono font-bold text-center text-xs bg-white {{ $pMargin >= 20 ? 'text-emerald-700' : ($pMargin >= 10 ? 'text-blue-700' : 'text-rose-600') }}">
+                                            <span class="text-[11px] text-slate-400 font-mono">%</span>
+                                        </div>
                                     @endif
                                 </td>
                                 <td class="py-2.5 px-3 text-center whitespace-nowrap print:hidden">
@@ -278,6 +296,35 @@
 </div>
 
 <script>
+    function applyMarginColor(el, margin) {
+        el.classList.remove('text-emerald-700', 'text-blue-700', 'text-rose-600');
+        if (margin >= 20) el.classList.add('text-emerald-700');
+        else if (margin >= 10) el.classList.add('text-blue-700');
+        else el.classList.add('text-rose-600');
+    }
+
+    function recalcRowMargin(input) {
+        const row = input.closest('tr');
+        const buy = parseFloat(row.querySelector('.inv-buy-input')?.value) || 0;
+        const sell = parseFloat(row.querySelector('.inv-sell-input')?.value) || 0;
+        const marginInp = row.querySelector('.inv-margin-input');
+        if (!marginInp) return;
+        const margin = buy > 0 ? Math.round(((sell - buy) / buy) * 1000) / 10 : 0;
+        marginInp.value = margin;
+        applyMarginColor(marginInp, margin);
+    }
+
+    function recalcRowSellFromMargin(marginInp) {
+        const row = marginInp.closest('tr');
+        const buy = parseFloat(row.querySelector('.inv-buy-input')?.value) || 0;
+        const sellInp = row.querySelector('.inv-sell-input');
+        const margin = parseFloat(marginInp.value) || 0;
+        if (sellInp && buy > 0) {
+            sellInp.value = Math.round(buy * (1 + (margin / 100)));
+        }
+        applyMarginColor(marginInp, margin);
+    }
+
     function closePurchaseHistoryModal() {
         document.getElementById('modalPurchaseHistory').classList.add('hidden');
     }
