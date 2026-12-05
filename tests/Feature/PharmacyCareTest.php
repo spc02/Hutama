@@ -51,12 +51,17 @@ class PharmacyCareTest extends TestCase
     {
         $this->actingAs($this->owner)
             ->post(route('sales.pharmacy_care.store'), [
-                'service_date' => now()->toDateString(),
+                'service_at' => now()->format('Y-m-d\TH:i'),
                 'service_type' => 'home_care',
                 'patient_name' => 'Bpk. Ahmad',
+                'patient_age' => 52,
+                'patient_gender' => 'L',
+                'patient_phone' => '081234567890',
                 'complaint' => 'Cek kepatuhan minum obat hipertensi di rumah',
+                'pharmacist_assessment' => 'Pasien sering lupa minum dosis pagi',
                 'action_taken' => 'Edukasi minum Amlodipine pagi hari rutin',
                 'medicine_info' => 'Amlodipine 5mg',
+                'follow_up_date' => now()->addDays(7)->toDateString(),
                 'staff_name' => 'Apt. Care',
             ])
             ->assertRedirect();
@@ -64,6 +69,9 @@ class PharmacyCareTest extends TestCase
         $record = PharmacyCareRecord::withoutGlobalScopes()->first();
         $this->assertNotNull($record);
         $this->assertSame('home_care', $record->service_type);
+        $this->assertSame(52, $record->patient_age);
+        $this->assertSame('L', $record->patient_gender);
+        $this->assertSame('081234567890', $record->patient_phone);
 
         $this->actingAs($this->owner)
             ->get(route('sales.pharmacy_care', ['type' => 'home_care']))

@@ -99,27 +99,42 @@ class PharmacyCareController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'service_date' => ['required', 'date'],
+            'service_date' => ['nullable', 'date'],
+            'service_at' => ['nullable', 'date'],
             'service_type' => ['required', 'in:swamedikasi,pio,konseling,meso,home_care'],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'patient_name' => ['required', 'string', 'max:255'],
+            'patient_age' => ['nullable', 'integer', 'min:0', 'max:150'],
+            'patient_gender' => ['nullable', 'in:L,P'],
+            'patient_phone' => ['nullable', 'string', 'max:30'],
             'complaint' => ['required', 'string', 'max:1000'],
-            'action_taken' => ['required', 'string', 'max:1000'],
+            'pharmacist_assessment' => ['nullable', 'string', 'max:1000'],
+            'action_taken' => ['nullable', 'string', 'max:1000'],
             'medicine_info' => ['nullable', 'string', 'max:255'],
-            'staff_name' => ['required', 'string', 'max:100'],
+            'follow_up_date' => ['nullable', 'date'],
+            'staff_name' => ['nullable', 'string', 'max:100'],
         ]);
+
+        $rawAt = $validated['service_at'] ?? $validated['service_date'] ?? now()->toDateTimeString();
+        $ts = strtotime((string) $rawAt) ?: time();
 
         PharmacyCareRecord::create([
             'tenant_id' => TenantContext::getTenantId() ?? auth()->user()->tenant_id,
             'branch_id' => TenantContext::getBranchId(),
-            'service_date' => $validated['service_date'],
+            'service_date' => date('Y-m-d', $ts),
+            'service_time' => date('H:i', $ts),
             'service_type' => $validated['service_type'],
             'customer_id' => $validated['customer_id'] ?? null,
             'patient_name' => trim($validated['patient_name']),
+            'patient_age' => $validated['patient_age'] ?? null,
+            'patient_gender' => $validated['patient_gender'] ?? null,
+            'patient_phone' => ! empty($validated['patient_phone']) ? trim($validated['patient_phone']) : null,
             'complaint' => trim($validated['complaint']),
-            'action_taken' => trim($validated['action_taken']),
+            'pharmacist_assessment' => ! empty($validated['pharmacist_assessment']) ? trim($validated['pharmacist_assessment']) : null,
+            'action_taken' => ! empty($validated['action_taken']) ? trim($validated['action_taken']) : '-',
             'medicine_info' => ! empty($validated['medicine_info']) ? trim($validated['medicine_info']) : null,
-            'staff_name' => trim($validated['staff_name']),
+            'follow_up_date' => $validated['follow_up_date'] ?? null,
+            'staff_name' => ! empty($validated['staff_name']) ? trim($validated['staff_name']) : auth()->user()->name,
             'user_id' => auth()->id(),
         ]);
 
@@ -131,25 +146,40 @@ class PharmacyCareController extends Controller
         abort_unless((int) $record->branch_id === (int) TenantContext::getBranchId(), 403);
 
         $validated = $request->validate([
-            'service_date' => ['required', 'date'],
+            'service_date' => ['nullable', 'date'],
+            'service_at' => ['nullable', 'date'],
             'service_type' => ['required', 'in:swamedikasi,pio,konseling,meso,home_care'],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'patient_name' => ['required', 'string', 'max:255'],
+            'patient_age' => ['nullable', 'integer', 'min:0', 'max:150'],
+            'patient_gender' => ['nullable', 'in:L,P'],
+            'patient_phone' => ['nullable', 'string', 'max:30'],
             'complaint' => ['required', 'string', 'max:1000'],
-            'action_taken' => ['required', 'string', 'max:1000'],
+            'pharmacist_assessment' => ['nullable', 'string', 'max:1000'],
+            'action_taken' => ['nullable', 'string', 'max:1000'],
             'medicine_info' => ['nullable', 'string', 'max:255'],
-            'staff_name' => ['required', 'string', 'max:100'],
+            'follow_up_date' => ['nullable', 'date'],
+            'staff_name' => ['nullable', 'string', 'max:100'],
         ]);
 
+        $rawAt = $validated['service_at'] ?? $validated['service_date'] ?? $record->service_date?->toDateString() ?? now()->toDateTimeString();
+        $ts = strtotime((string) $rawAt) ?: time();
+
         $record->update([
-            'service_date' => $validated['service_date'],
+            'service_date' => date('Y-m-d', $ts),
+            'service_time' => date('H:i', $ts),
             'service_type' => $validated['service_type'],
             'customer_id' => $validated['customer_id'] ?? null,
             'patient_name' => trim($validated['patient_name']),
+            'patient_age' => $validated['patient_age'] ?? null,
+            'patient_gender' => $validated['patient_gender'] ?? null,
+            'patient_phone' => ! empty($validated['patient_phone']) ? trim($validated['patient_phone']) : null,
             'complaint' => trim($validated['complaint']),
-            'action_taken' => trim($validated['action_taken']),
+            'pharmacist_assessment' => ! empty($validated['pharmacist_assessment']) ? trim($validated['pharmacist_assessment']) : null,
+            'action_taken' => ! empty($validated['action_taken']) ? trim($validated['action_taken']) : '-',
             'medicine_info' => ! empty($validated['medicine_info']) ? trim($validated['medicine_info']) : null,
-            'staff_name' => trim($validated['staff_name']),
+            'follow_up_date' => $validated['follow_up_date'] ?? null,
+            'staff_name' => ! empty($validated['staff_name']) ? trim($validated['staff_name']) : $record->staff_name,
         ]);
 
         return back()->with('success', 'Catatan pelayanan kefarmasian berhasil diperbarui.');

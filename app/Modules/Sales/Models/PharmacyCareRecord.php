@@ -18,18 +18,26 @@ class PharmacyCareRecord extends Model
         'tenant_id',
         'branch_id',
         'service_date',
+        'service_time',
         'service_type',
         'customer_id',
         'patient_name',
+        'patient_age',
+        'patient_gender',
+        'patient_phone',
         'complaint',
+        'pharmacist_assessment',
         'action_taken',
         'medicine_info',
+        'follow_up_date',
         'staff_name',
         'user_id',
     ];
 
     protected $casts = [
         'service_date' => 'date',
+        'follow_up_date' => 'date',
+        'patient_age' => 'integer',
     ];
 
     public function customer(): BelongsTo
