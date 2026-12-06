@@ -27,6 +27,7 @@ use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleItem;
 use App\Modules\Sales\Models\SaleReturn;
+use App\Modules\Sales\Models\SaleReturnItem;
 use App\Modules\Tenant\Models\Tenant;
 use App\Modules\User\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -1699,5 +1700,98 @@ class FinancialAuditFixesTest extends TestCase
 
         $this->assertDatabaseMissing('stock_opname_items', ['id' => $addedItem->id]);
         $this->assertDatabaseMissing('product_batches', ['id' => $addedBatch->id]);
+    }
+
+    public function test_sales_report_calculates_net_hpp_and_allows_hpp_retur_adjustment(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $batch = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'B-HPP-RET',
+            'expired_date' => now()->addYear()->toDateString(),
+            'initial_stock' => 20,
+            'current_stock' => 20,
+            'buy_price' => 3000,
+        ]);
+
+        $sale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'invoice_number' => 'INV-HPP-RET-1',
+            'sale_date' => now(),
+            'subtotal' => 20000,
+            'grand_total' => 20000,
+            'amount_paid' => 20000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+        ]);
+
+        $saleItem = SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $env['productA']->id,
+            'product_batch_id' => $batch->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 4,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'subtotal' => 20000,
+        ]);
+
+        $saleReturn = SaleReturn::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'sale_id' => $sale->id,
+            'return_number' => 'RET-HPP-1',
+            'return_date' => now(),
+            'total_amount' => 5000,
+            'compensation_type' => 'money',
+            'refund_method' => 'cash',
+            'user_id' => $env['kasir']->id,
+            'reason' => 'Tukar obat',
+            'status' => 'completed',
+        ]);
+
+        SaleReturnItem::create([
+            'sale_return_id' => $saleReturn->id,
+            'sale_item_id' => $saleItem->id,
+            'product_id' => $env['productA']->id,
+            'product_batch_id' => $batch->id,
+            'quantity' => 1,
+            'refund_price' => 5000,
+            'subtotal' => 5000,
+        ]);
+
+        // Net sales = 20000 - 5000 = 15000; HPP = 4*3000 = 12000; HPP Retur = 1*3000 = 3000
+        // HPP Netto = 12000 - 3000 = 9000; Margin = 15000 - 9000 = 6000 (40.0%)
+        $resAuto = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales'));
+
+        $resAuto->assertOk()
+            ->assertSee('HPP Netto')
+            ->assertSee('Rata-rata / Hari')
+            ->assertSee('hpp-retur-input');
+
+        $this->assertEquals(3000.0, $resAuto->viewData('systemHppReturns'));
+        $this->assertEquals(3000.0, $resAuto->viewData('hppReturns'));
+        $this->assertEquals(9000.0, $resAuto->viewData('netHpp'));
+        $this->assertEquals(6000.0, $resAuto->viewData('totalMargin'));
+        $this->assertEquals(40.0, $resAuto->viewData('marginPercent'));
+        $this->assertEquals(15000.0, $resAuto->viewData('avgSalesPerDay'));
+
+        // Optional manual adjustment via ?hpp_retur=5000 -> HPP Netto = 7000, Margin = 8000
+        $resManual = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales', ['hpp_retur' => 5000]));
+
+        $resManual->assertOk();
+        $this->assertTrue($resManual->viewData('isHppReturnOverridden'));
+        $this->assertEquals(5000.0, $resManual->viewData('hppReturns'));
+        $this->assertEquals(7000.0, $resManual->viewData('netHpp'));
+        $this->assertEquals(8000.0, $resManual->viewData('totalMargin'));
     }
 }
