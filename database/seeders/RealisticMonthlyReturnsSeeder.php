@@ -201,7 +201,8 @@ class RealisticMonthlyReturnsSeeder extends Seeder
                                 'reference_id' => $saleReturn->id,
                                 'total_debit' => $retAmt + $hppRet,
                                 'total_credit' => $retAmt + $hppRet,
-                                'created_by' => $sale->user_id,
+                                'status' => 'posted',
+                                'user_id' => $sale->user_id,
                             ]);
 
                             JournalEntryLine::create([
@@ -430,7 +431,8 @@ class RealisticMonthlyReturnsSeeder extends Seeder
                                 'reference_id' => $purchaseReturn->id,
                                 'total_debit' => $retAmt,
                                 'total_credit' => $retAmt,
-                                'created_by' => $invoice->user_id,
+                                'status' => 'posted',
+                                'user_id' => $invoice->user_id,
                             ]);
 
                             if ($compensationType === 'money') {
