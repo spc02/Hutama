@@ -22,30 +22,7 @@
     $hideCost = (bool) ($isCostLocked ?? false);
 @endphp
 
-<div x-data="{
-    tab: @js($activeTab ?? 'transactions'),
-    systemHppRetur: {{ (float) ($systemHppReturns ?? 0) }},
-    hppRetur: {{ (float) ($hppReturns ?? 0) }},
-    hppTotal: {{ (float) $totalHpp }},
-    netSales: {{ (float) ($netSales ?? $totalSales) }},
-    get isHppOverridden() {
-        return Math.abs((Number(this.hppRetur) || 0) - this.systemHppRetur) > 0.01;
-    },
-    get netHpp() {
-        return Math.max(0, this.hppTotal - Math.max(0, Number(this.hppRetur) || 0));
-    },
-    get marginAmount() {
-        return this.netSales - this.netHpp;
-    },
-    get marginPct() {
-        return this.netSales > 0 ? ((this.marginAmount / this.netSales) * 100).toFixed(1) : '0.0';
-    },
-    formatRp(val) {
-        const num = Math.round(Number(val) || 0);
-        const sign = num < 0 ? '-' : '';
-        return sign + 'Rp ' + Math.abs(num).toLocaleString('id-ID');
-    }
-}" class="space-y-4">
+<div x-data="{ tab: @js($activeTab ?? 'transactions') }" class="space-y-4">
     <!-- Header Simpel -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -77,7 +54,6 @@
         <div class="lg:col-span-5 bg-white p-4 rounded-xl border border-slate-200 shadow-xs print:hidden">
             <form method="GET" action="{{ route('reports.sales') }}" class="space-y-2.5 text-xs">
                 <input type="hidden" name="tab" :value="tab">
-                <input type="hidden" name="hpp_retur" :value="isHppOverridden ? (Number(hppRetur) || 0) : ''">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                     <span class="font-bold text-slate-900">Filter Resume Penjualan</span>
                     <div class="flex items-center gap-1.5">
@@ -183,8 +159,8 @@
         </div>
 
         <!-- Kanan: Resume Penjualan (2 Kolom Rapi) -->
-        <div class="lg:col-span-7 bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col gap-3">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <div class="lg:col-span-7 bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
                 <div>
                     <h2 class="text-sm font-bold text-slate-900">Resume Penjualan</h2>
                     <p class="text-[11px] text-slate-500">{{ $branch?->name ?? 'Semua Cabang' }} &bull; {{ $totalTransactions }} transaksi</p>
@@ -192,31 +168,6 @@
                 <span class="px-2.5 py-1 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
                     {{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d/m/Y') }}
                 </span>
-            </div>
-
-            <!-- Strip Metrik Cepat -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Rata-rata / Hari</div>
-                    <div class="font-mono font-bold text-slate-900 text-sm mt-0.5">Rp {{ number_format($avgSalesPerDay ?? 0, 0, ',', '.') }}</div>
-                    <div class="text-[10px] text-slate-500 mt-0.5">{{ $periodDays ?? 1 }} hari ({{ $activeSaleDays ?? 0 }} hari aktif)</div>
-                </div>
-                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Rata-rata / Transaksi</div>
-                    <div class="font-mono font-bold text-slate-900 text-sm mt-0.5">Rp {{ number_format($avgTransactionValue ?? 0, 0, ',', '.') }}</div>
-                    <div class="text-[10px] text-slate-500 mt-0.5">dari {{ $totalTransactions }} transaksi</div>
-                </div>
-                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Metode Pembayaran</div>
-                    <div class="flex items-center justify-between text-[11px] mt-1">
-                        <span class="text-slate-600">Tunai</span>
-                        <span class="font-mono font-bold text-slate-900">Rp {{ number_format($cashTotal, 0, ',', '.') }}</span>
-                    </div>
-                    <div class="flex items-center justify-between text-[11px] mt-0.5">
-                        <span class="text-slate-600">Non-Tunai</span>
-                        <span class="font-mono font-bold text-emerald-700">Rp {{ number_format($qrisTotal + $otherTotal, 0, ',', '.') }}</span>
-                    </div>
-                </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
@@ -243,29 +194,9 @@
                             <span class="text-slate-600">HPP</span>
                             <span class="font-mono font-semibold text-rose-700">Rp {{ number_format($totalHpp, 0, ',', '.') }}</span>
                         </div>
-                        <div class="py-1 border-b border-slate-100">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-1.5">
-                                    <label for="hpp-retur-input" class="text-slate-600">HPP Retur</label>
-                                    <button type="button" x-show="isHppOverridden" x-cloak @click="hppRetur = systemHppRetur"
-                                        class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 cursor-pointer"
-                                        title="Kembalikan ke nilai otomatis sistem">
-                                        Auto
-                                    </button>
-                                </div>
-                                <div class="flex items-center gap-1">
-                                    <span class="font-mono text-slate-500">Rp</span>
-                                    <input id="hpp-retur-input" type="number" min="0" step="100" x-model.number="hppRetur"
-                                        class="w-28 px-2 py-0.5 rounded border border-slate-300 bg-white text-right font-mono font-semibold text-slate-800 focus:outline-none focus:border-emerald-500">
-                                </div>
-                            </div>
-                            <div x-show="isHppOverridden" x-cloak class="text-[10px] text-slate-400 text-right mt-0.5 font-mono">
-                                Sistem: Rp {{ number_format($systemHppReturns ?? 0, 0, ',', '.') }}
-                            </div>
-                        </div>
-                        <div class="flex items-center justify-between py-1.5 border-b border-slate-200 bg-slate-50/70 px-2 rounded">
-                            <span class="font-bold text-slate-800">HPP Netto</span>
-                            <span class="font-mono font-extrabold text-rose-700" x-text="formatRp(netHpp)">Rp {{ number_format($netHpp ?? $totalHpp, 0, ',', '.') }}</span>
+                        <div class="flex items-center justify-between py-1 border-b border-slate-100">
+                            <span class="text-slate-600">HPP Retur</span>
+                            <span class="font-mono font-semibold text-slate-700">Rp {{ number_format($hppReturns ?? 0, 0, ',', '.') }}</span>
                         </div>
                     @endif
                 </div>
@@ -295,9 +226,9 @@
                         <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between mt-2">
                             <div>
                                 <div class="text-[11px] font-bold text-emerald-800">Margin Keuntungan</div>
-                                <div class="text-[10px] text-emerald-700 font-mono">(<span x-text="marginPct">{{ number_format($marginPercent, 1) }}</span>% dari netto)</div>
+                                <div class="text-[10px] text-emerald-700 font-mono">({{ number_format($marginPercent, 1) }}% dari netto)</div>
                             </div>
-                            <span class="font-mono font-extrabold text-base text-emerald-700" x-text="formatRp(marginAmount)">Rp {{ number_format($totalMargin, 0, ',', '.') }}</span>
+                            <span class="font-mono font-extrabold text-base text-emerald-700">Rp {{ number_format($totalMargin, 0, ',', '.') }}</span>
                         </div>
                     @endif
                 </div>

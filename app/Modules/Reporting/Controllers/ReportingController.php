@@ -453,6 +453,8 @@ class ReportingController extends Controller
         $totalHpp = (float) $hppBySale->sum();
         $totalReturns = (float) $salesList->sum(fn (Sale $s): float => (float) ($returnsBySale[$s->id] ?? 0));
         $netSales = max(0.0, $totalSales - $totalReturns);
+        $totalMargin = $netSales - $totalHpp;
+        $marginPercent = $netSales > 0 ? round(($totalMargin / $netSales) * 100, 1) : 0.0;
 
         $topProductsQuery = SaleItem::select(
             'product_id',
@@ -526,7 +528,7 @@ class ReportingController extends Controller
         $totalItemDiscount = $salesList->isNotEmpty()
             ? (float) SaleItem::whereIn('sale_id', $salesList->pluck('id'))->sum('discount_amount')
             : 0.0;
-        $systemHppReturns = $salesList->isNotEmpty()
+        $hppReturns = $salesList->isNotEmpty()
             ? (float) SaleReturnItem::query()
                 ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
                 ->leftJoin('sale_items', 'sale_items.id', '=', 'sale_return_items.sale_item_id')
@@ -535,22 +537,6 @@ class ReportingController extends Controller
                 ->selectRaw('COALESCE(SUM(sale_return_items.quantity * COALESCE(sale_items.cost_price, 0)), 0) as total_hpp_ret')
                 ->value('total_hpp_ret')
             : 0.0;
-
-        $hppReturnInput = $request->input('hpp_retur');
-        $isHppReturnOverridden = $hppReturnInput !== null && $hppReturnInput !== '' && is_numeric($hppReturnInput);
-        $hppReturns = $isHppReturnOverridden
-            ? max(0.0, (float) $hppReturnInput)
-            : $systemHppReturns;
-
-        $netHpp = max(0.0, $totalHpp - $hppReturns);
-        $totalMargin = $netSales - $netHpp;
-        $marginPercent = $netSales > 0 ? round(($totalMargin / $netSales) * 100, 1) : 0.0;
-
-        $periodDays = max(1, Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) + 1);
-        $activeSaleDays = $salesList->map(fn (Sale $s): string => $s->sale_date->toDateString())->unique()->count();
-        $avgSalesPerDay = round($netSales / $periodDays, 2);
-        $avgSalesPerActiveDay = $activeSaleDays > 0 ? round($netSales / $activeSaleDays, 2) : 0.0;
-        $avgTransactionValue = $totalTransactions > 0 ? round($netSales / $totalTransactions, 2) : 0.0;
         $customerOptions = Customer::where('is_active', true)->orderBy('name')->take(200)->get(['id', 'name']);
         $doctorOptions = Doctor::where('is_active', true)->orderBy('name')->get(['id', 'name']);
 
@@ -579,20 +565,12 @@ class ReportingController extends Controller
             'totalAdditionalDiscount',
             'totalItemDiscount',
             'totalTax',
-            'systemHppReturns',
             'hppReturns',
-            'isHppReturnOverridden',
-            'netHpp',
             'netSales',
             'returnsBySale',
             'totalHpp',
             'totalMargin',
             'marginPercent',
-            'periodDays',
-            'activeSaleDays',
-            'avgSalesPerDay',
-            'avgSalesPerActiveDay',
-            'avgTransactionValue',
             'hppBySale',
             'totalTransactions',
             'paymentBreakdown',
