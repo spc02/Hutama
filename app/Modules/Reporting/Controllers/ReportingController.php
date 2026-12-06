@@ -537,6 +537,11 @@ class ReportingController extends Controller
                 ->selectRaw('COALESCE(SUM(sale_return_items.quantity * COALESCE(sale_items.cost_price, 0)), 0) as total_hpp_ret')
                 ->value('total_hpp_ret')
             : 0.0;
+
+        $periodDays = max(1, Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) + 1);
+        $activeSaleDays = $salesList->map(fn (Sale $s): string => $s->sale_date->toDateString())->unique()->count();
+        $avgSalesPerDay = round($netSales / $periodDays, 2);
+        $avgTransactionValue = $totalTransactions > 0 ? round($netSales / $totalTransactions, 2) : 0.0;
         $customerOptions = Customer::where('is_active', true)->orderBy('name')->take(200)->get(['id', 'name']);
         $doctorOptions = Doctor::where('is_active', true)->orderBy('name')->get(['id', 'name']);
 
@@ -571,6 +576,10 @@ class ReportingController extends Controller
             'totalHpp',
             'totalMargin',
             'marginPercent',
+            'periodDays',
+            'activeSaleDays',
+            'avgSalesPerDay',
+            'avgTransactionValue',
             'hppBySale',
             'totalTransactions',
             'paymentBreakdown',

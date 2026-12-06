@@ -159,8 +159,8 @@
         </div>
 
         <!-- Kanan: Resume Penjualan (2 Kolom Rapi) -->
-        <div class="lg:col-span-7 bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
+        <div class="lg:col-span-7 bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                 <div>
                     <h2 class="text-sm font-bold text-slate-900">Resume Penjualan</h2>
                     <p class="text-[11px] text-slate-500">{{ $branch?->name ?? 'Semua Cabang' }} &bull; {{ $totalTransactions }} transaksi</p>
@@ -168,6 +168,31 @@
                 <span class="px-2.5 py-1 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
                     {{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d/m/Y') }}
                 </span>
+            </div>
+
+            <!-- Strip Metrik Cepat -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Rata-rata / Hari</div>
+                    <div class="font-mono font-bold text-slate-900 text-sm mt-0.5">Rp {{ number_format($avgSalesPerDay ?? 0, 0, ',', '.') }}</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">{{ $periodDays ?? 1 }} hari ({{ $activeSaleDays ?? 0 }} hari aktif)</div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Rata-rata / Transaksi</div>
+                    <div class="font-mono font-bold text-slate-900 text-sm mt-0.5">Rp {{ number_format($avgTransactionValue ?? 0, 0, ',', '.') }}</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">dari {{ $totalTransactions }} transaksi</div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Metode Pembayaran</div>
+                    <div class="flex items-center justify-between text-[11px] mt-1">
+                        <span class="text-slate-600">Tunai</span>
+                        <span class="font-mono font-bold text-slate-900">Rp {{ number_format($cashTotal, 0, ',', '.') }}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] mt-0.5">
+                        <span class="text-slate-600">Non-Tunai</span>
+                        <span class="font-mono font-bold text-emerald-700">Rp {{ number_format($qrisTotal + $otherTotal, 0, ',', '.') }}</span>
+                    </div>
+                </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
