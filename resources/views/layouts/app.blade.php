@@ -1367,5 +1367,108 @@
         })();
     </script>
 
+    <!-- Global Sleek Confirmation Modal -->
+    <div id="apotek-confirm-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[1px]">
+        <div id="apotek-confirm-dialog" class="bg-white rounded-2xl max-w-sm w-full border border-slate-200 shadow-2xl overflow-hidden transform transition-all">
+            <div class="p-5 flex items-start gap-3.5">
+                <div class="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h3 id="apotek-confirm-title" class="text-sm font-bold text-slate-900">Konfirmasi Aksi</h3>
+                    <p id="apotek-confirm-message" class="text-xs text-slate-600 mt-1 leading-relaxed"></p>
+                </div>
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 text-xs">
+                <button type="button" id="apotek-confirm-cancel"
+                    class="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer transition">
+                    Batal
+                </button>
+                <button type="button" id="apotek-confirm-ok"
+                    class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer transition shadow-xs">
+                    Ya, Lanjutkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const modal = document.getElementById('apotek-confirm-modal');
+            const titleEl = document.getElementById('apotek-confirm-title');
+            const msgEl = document.getElementById('apotek-confirm-message');
+            const okBtn = document.getElementById('apotek-confirm-ok');
+            const cancelBtn = document.getElementById('apotek-confirm-cancel');
+            if (!modal || !okBtn || !cancelBtn) return;
+
+            let activeResolve = null;
+
+            function closeConfirm(result) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                if (activeResolve) {
+                    const resolve = activeResolve;
+                    activeResolve = null;
+                    resolve(result);
+                }
+            }
+
+            window.apotekConfirm = function (message, opts) {
+                opts = opts || {};
+                const isDelete = /hapus|delete/i.test(String(message || ''));
+                titleEl.textContent = opts.title || (isDelete ? 'Konfirmasi Hapus' : 'Konfirmasi Aksi');
+                msgEl.textContent = message || 'Apakah Anda yakin ingin melanjutkan?';
+                okBtn.textContent = opts.confirmText || (isDelete ? 'Ya, Hapus' : 'Ya, Lanjutkan');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                setTimeout(() => okBtn.focus(), 20);
+                return new Promise((resolve) => { activeResolve = resolve; });
+            };
+
+            okBtn.addEventListener('click', () => closeConfirm(true));
+            cancelBtn.addEventListener('click', () => closeConfirm(false));
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) closeConfirm(false);
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+                    closeConfirm(false);
+                }
+            });
+
+            document.addEventListener('submit', function (e) {
+                const form = e.target;
+                if (!form || form.tagName !== 'FORM') return;
+                if (form.dataset.apotekConfirmed === '1') {
+                    delete form.dataset.apotekConfirmed;
+                    return;
+                }
+
+                let confirmMsg = form.getAttribute('data-confirm');
+                if (!confirmMsg) {
+                    const inlineOnsubmit = form.getAttribute('onsubmit') || '';
+                    const match = inlineOnsubmit.match(/confirm\s*\(\s*(['"])(.*?)\1\s*\)/);
+                    if (match) {
+                        confirmMsg = match[2];
+                    }
+                }
+
+                if (!confirmMsg) return;
+
+                e.preventDefault();
+                e.stopImmediatePropagation();
+
+                window.apotekConfirm(confirmMsg).then((confirmed) => {
+                    if (confirmed) {
+                        form.dataset.apotekConfirmed = '1';
+                        HTMLFormElement.prototype.submit.call(form);
+                    }
+                });
+            }, true);
+        })();
+    </script>
+
 </body>
 </html>

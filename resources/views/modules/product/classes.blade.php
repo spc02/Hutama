@@ -96,7 +96,7 @@
                                         class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer">
                                         Edit
                                     </button>
-                                    <form method="POST" action="{{ route('products.classes.destroy', $pc) }}" class="inline" onsubmit="return confirm('Hapus kelas produk ini?')">
+                                    <form method="POST" action="{{ route('products.classes.destroy', $pc) }}" class="inline" data-confirm="Hapus kelas produk ini?">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="px-2.5 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[11px] font-semibold text-rose-700 cursor-pointer">
