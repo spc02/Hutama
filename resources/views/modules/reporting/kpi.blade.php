@@ -19,9 +19,10 @@
     $periodeText = \Carbon\Carbon::parse($startDate)->format('d M Y') . ' - ' . \Carbon\Carbon::parse($endDate)->format('d M Y');
     $avgPerNota = $totalTrx > 0 ? ($overallUnitCost ?? ($totalOmzet / $totalTrx)) : 0;
     $rankedStaff = $cashierSummary->sortByDesc('op_omzet')->values();
+    $qualifiedCount = $rankedStaff->where('op_bonus', '>', 0)->count();
 @endphp
 
-<div class="space-y-4" x-data="{ opBonusPct: 5 }">
+<div class="space-y-4" x-data="{ showTierConfig: false }">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -138,19 +139,69 @@
 
         <div class="bg-white p-4 rounded-xl border border-amber-200 bg-amber-50/30 shadow-xs">
             <div class="flex items-center justify-between gap-2">
-                <label for="op-bonus-pct" class="text-[11px] font-semibold text-amber-800 uppercase tracking-wide">Total Estimasi Bonus</label>
-                <div class="flex items-center gap-1 text-xs">
-                    <input id="op-bonus-pct" type="number" min="0" max="100" step="0.5" x-model.number="opBonusPct"
-                        class="w-16 px-2 py-0.5 rounded border border-amber-300 bg-white text-right font-mono font-bold text-amber-900">
-                    <span class="font-mono font-bold text-amber-800">%</span>
-                </div>
+                <span class="text-[11px] font-semibold text-amber-800 uppercase tracking-wide">Total Bonus OP (Tier)</span>
+                <button type="button" @click="showTierConfig = !showTierConfig"
+                    class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer">
+                    Atur Tier
+                </button>
             </div>
-            <div class="text-xl font-extrabold text-amber-800 font-mono mt-1"
-                x-text="'Rp ' + Math.round({{ max(0, (float) ($totalOpMargin ?? 0)) }} * ((Number(opBonusPct) || 0) / 100)).toLocaleString('id-ID')">
-                Rp {{ number_format(max(0, (float) ($totalOpMargin ?? 0)) * 0.05, 0, ',', '.') }}
+            <div class="text-xl font-extrabold text-amber-800 font-mono mt-1">
+                Rp {{ number_format($totalOpBonus ?? 0, 0, ',', '.') }}
             </div>
-            <div class="text-[11px] text-amber-700 mt-1">Dihitung dari <span x-text="opBonusPct">5</span>% Margin OP</div>
+            <div class="text-[11px] text-amber-700 mt-1">{{ $qualifiedCount }} dari {{ $rankedStaff->count() }} staff capai target</div>
         </div>
+    </div>
+
+    <!-- Pengaturan Skema Tier Bonus OP (Collapsible) -->
+    <div x-show="showTierConfig" x-cloak class="bg-white p-4 rounded-xl border border-amber-200 shadow-xs space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-2">
+            <div>
+                <h3 class="font-bold text-slate-900">Pengaturan Tier Bonus OP (% terhadap Omzet/Bulan)</h3>
+                <p class="text-[11px] text-slate-500">Kosongkan kolom Maks (%) pada tier tertinggi agar berlaku tak terbatas (&ge; Min %).</p>
+            </div>
+            <form method="POST" action="{{ route('reports.kpi.bonus_tiers') }}">
+                @csrf
+                <input type="hidden" name="reset_default" value="1">
+                <button type="submit" class="px-2.5 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-600 font-semibold cursor-pointer">
+                    Reset Default
+                </button>
+            </form>
+        </div>
+
+        <form method="POST" action="{{ route('reports.kpi.bonus_tiers') }}" class="space-y-3">
+            @csrf
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                @foreach($opBonusTiers ?? [] as $tIdx => $tier)
+                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                        <div class="font-bold text-slate-800">Tier {{ $tIdx + 1 }}</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] text-slate-500 mb-0.5">Min (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" name="tiers[{{ $tIdx }}][min_pct]"
+                                    value="{{ $tier['min_pct'] }}" required
+                                    class="w-full px-2 py-1 rounded border border-slate-300 bg-white font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-500 mb-0.5">Maks (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" name="tiers[{{ $tIdx }}][max_pct]"
+                                    value="{{ $tier['max_pct'] ?? '' }}" placeholder="&infin;"
+                                    class="w-full px-2 py-1 rounded border border-slate-300 bg-white font-mono">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-500 mb-0.5">Nominal Bonus (Rp)</label>
+                            <input type="number" step="1000" min="0" name="tiers[{{ $tIdx }}][bonus]"
+                                value="{{ (int) $tier['bonus'] }}" required
+                                class="w-full px-2 py-1 rounded border border-slate-300 bg-white font-mono font-bold text-amber-800">
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+            <div class="flex justify-end gap-2">
+                <button type="button" @click="showTierConfig = false" class="px-3 py-1.5 rounded border border-slate-300 text-slate-600 cursor-pointer">Tutup</button>
+                <button type="submit" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer">Simpan Tier Bonus</button>
+            </div>
+        </form>
     </div>
 
     <!-- Tabel Utama: Rekap KPI & Bonus OP Per Karyawan -->
@@ -159,7 +210,10 @@
             <div>
                 <h2 class="text-sm font-bold text-slate-900">Rekap KPI &amp; Bonus Obat Prioritas (OP) Per Karyawan</h2>
                 <p class="text-[11px] text-slate-500 mt-0.5">
-                    Rumus: <span class="font-mono font-semibold text-slate-700">Persentase OP = (Subtotal Pendapatan OP &divide; Subtotal Pendapatan Total) &times; 100%</span>
+                    Skema aktif:
+                    @foreach($opBonusTiers ?? [] as $tIdx => $tier)
+                        <span class="font-mono font-semibold text-slate-700">{{ $tier['label'] }}: Rp {{ number_format($tier['bonus'], 0, ',', '.') }}</span>{{ ! $loop->last ? ' • ' : '' }}
+                    @endforeach
                 </p>
             </div>
             <span class="px-2.5 py-1 rounded-md bg-white border border-slate-200 font-mono font-semibold text-slate-700">
@@ -180,7 +234,8 @@
                         <th class="py-2.5 px-3 text-center">Persentase OP</th>
                         <th class="py-2.5 px-3 text-right">HPP OP</th>
                         <th class="py-2.5 px-3 text-right">Margin OP</th>
-                        <th class="py-2.5 px-3 text-right">Estimasi Bonus (<span x-text="opBonusPct">5</span>%)</th>
+                        <th class="py-2.5 px-3 text-center">Tier Capaian</th>
+                        <th class="py-2.5 px-3 text-right">Nominal Bonus</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -194,6 +249,7 @@
                                 default => 'bg-slate-50 text-slate-500 border-slate-200',
                             };
                             $opMarginVal = (float) ($cs['op_margin'] ?? 0);
+                            $opBonusVal = (float) ($cs['op_bonus'] ?? 0);
                         @endphp
                         <tr class="hover:bg-slate-50/80 transition-colors">
                             <td class="py-3 px-3 text-center">
@@ -219,14 +275,18 @@
                                 <div class="font-mono font-bold text-blue-800">Rp {{ number_format($opMarginVal, 0, ',', '.') }}</div>
                                 <div class="text-[10px] font-mono text-blue-600">{{ $cs['op_margin_pct'] ?? 0 }}%</div>
                             </td>
-                            <td class="py-3 px-3 text-right font-mono font-extrabold text-amber-700"
-                                x-text="'Rp ' + Math.round({{ max(0, $opMarginVal) }} * ((Number(opBonusPct) || 0) / 100)).toLocaleString('id-ID')">
-                                Rp {{ number_format(max(0, $opMarginVal) * 0.05, 0, ',', '.') }}
+                            <td class="py-3 px-3 text-center">
+                                <span class="px-2 py-0.5 rounded text-[11px] font-semibold {{ $opBonusVal > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500' }}">
+                                    {{ $cs['op_bonus_tier'] ?? '-' }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-3 text-right font-mono font-extrabold {{ $opBonusVal > 0 ? 'text-amber-700' : 'text-slate-400' }}">
+                                Rp {{ number_format($opBonusVal, 0, ',', '.') }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="py-10 text-center text-slate-400 text-xs">Belum ada transaksi kasir pada periode ini.</td>
+                            <td colspan="11" class="py-10 text-center text-slate-400 text-xs">Belum ada transaksi kasir pada periode ini.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -241,10 +301,8 @@
                         <td class="py-2.5 px-3 text-center font-mono text-emerald-800">{{ number_format($overallOpPct ?? 0, 2, ',', '.') }}%</td>
                         <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($totalOpHpp ?? 0, 0, ',', '.') }}</td>
                         <td class="py-2.5 px-3 text-right font-mono text-blue-800">Rp {{ number_format($totalOpMargin ?? 0, 0, ',', '.') }}</td>
-                        <td class="py-2.5 px-3 text-right font-mono text-amber-700"
-                            x-text="'Rp ' + Math.round({{ max(0, (float) ($totalOpMargin ?? 0)) }} * ((Number(opBonusPct) || 0) / 100)).toLocaleString('id-ID')">
-                            Rp {{ number_format(max(0, (float) ($totalOpMargin ?? 0)) * 0.05, 0, ',', '.') }}
-                        </td>
+                        <td class="py-2.5 px-3 text-center font-mono text-slate-500">{{ $qualifiedCount }} lolos</td>
+                        <td class="py-2.5 px-3 text-right font-mono text-amber-700">Rp {{ number_format($totalOpBonus ?? 0, 0, ',', '.') }}</td>
                     </tr>
                 </tfoot>
                 @endif

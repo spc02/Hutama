@@ -1921,6 +1921,8 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertEquals(10000.0, $anggiKpi['op_omzet']);
         $this->assertEquals(33.33, $anggiKpi['op_pct']);
         $this->assertEquals(2000.0, $anggiKpi['op_margin']);
+        $this->assertEquals('30,01% - 35%', $anggiKpi['op_bonus_tier']);
+        $this->assertEquals(100000.0, $anggiKpi['op_bonus']);
 
         $resKpiExcel = $this->actingAs($env['owner'])
             ->withSession(['active_branch_id' => $env['branch']->id])
@@ -1928,6 +1930,151 @@ class FinancialAuditFixesTest extends TestCase
 
         $resKpiExcel->assertOk()
             ->assertSee('Omzet OP (Rp)', false)
-            ->assertSee('33,33%', false);
+            ->assertSee('Bonus OP (Rp)', false)
+            ->assertSee('33,33%', false)
+            ->assertSee('100000', false);
+    }
+
+    public function test_kpi_tiered_op_bonus_calculation_and_custom_tiers(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $opClass = ProductClass::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'OP',
+            'name' => 'Obat Prioritas',
+            'is_active' => true,
+        ]);
+
+        $nonClass = ProductClass::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'NON',
+            'name' => 'Non Prioritas',
+            'is_active' => true,
+        ]);
+
+        $cat = ProductCategory::withoutGlobalScopes()->where('tenant_id', $env['tenant']->id)->firstOrFail();
+
+        $opProduct = Product::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'product_category_id' => $cat->id,
+            'product_class_id' => $opClass->id,
+            'base_unit_id' => $env['unit']->id,
+            'code' => 'OP-TIER',
+            'name' => 'Produk OP Tier',
+            'buy_price' => 500,
+            'sell_price' => 1000,
+            'min_stock' => 5,
+            'is_active' => true,
+        ]);
+
+        $nonProduct = Product::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'product_category_id' => $cat->id,
+            'product_class_id' => $nonClass->id,
+            'base_unit_id' => $env['unit']->id,
+            'code' => 'NON-TIER',
+            'name' => 'Produk NON Tier',
+            'buy_price' => 700,
+            'sell_price' => 1000,
+            'min_stock' => 5,
+            'is_active' => true,
+        ]);
+
+        // Helper to create 100k sale with exact OP% (20%, 28%, 32%, 38%, 45%)
+        $cases = [
+            'CITRA' => 20, // < 27% -> 0
+            'DINA' => 28,  // 27-30% -> 50.000
+            'EKA' => 32,   // 30.01-35% -> 100.000
+            'FANI' => 38,  // 35.01-40% -> 150.000
+            'GITA' => 45,  // >= 40.01% -> 175.000
+        ];
+
+        $seq = 1;
+        foreach ($cases as $staff => $opPct) {
+            $opAmt = $opPct * 1000;
+            $nonAmt = (100 - $opPct) * 1000;
+
+            $sale = Sale::withoutGlobalScopes()->create([
+                'tenant_id' => $env['tenant']->id,
+                'branch_id' => $env['branch']->id,
+                'user_id' => $env['kasir']->id,
+                'staff_name' => $staff,
+                'invoice_number' => 'INV-TIER-'.$seq++,
+                'sale_date' => now(),
+                'subtotal' => 100000,
+                'grand_total' => 100000,
+                'amount_paid' => 100000,
+                'payment_method' => 'cash',
+                'status' => 'completed',
+            ]);
+
+            SaleItem::create([
+                'sale_id' => $sale->id,
+                'product_id' => $opProduct->id,
+                'unit_id' => $env['unit']->id,
+                'quantity' => $opPct,
+                'unit_price' => 1000,
+                'cost_price' => 500,
+                'subtotal' => $opAmt,
+            ]);
+
+            SaleItem::create([
+                'sale_id' => $sale->id,
+                'product_id' => $nonProduct->id,
+                'unit_id' => $env['unit']->id,
+                'quantity' => 100 - $opPct,
+                'unit_price' => 1000,
+                'cost_price' => 700,
+                'subtotal' => $nonAmt,
+            ]);
+        }
+
+        $res = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.kpi', ['branch_id' => $env['branch']->id]));
+
+        $res->assertOk();
+        $summary = collect($res->viewData('cashierSummary'))->keyBy('cashier_name');
+
+        $this->assertEquals(0.0, $summary['CITRA']['op_bonus']);
+        $this->assertEquals(50000.0, $summary['DINA']['op_bonus']);
+        $this->assertEquals(100000.0, $summary['EKA']['op_bonus']);
+        $this->assertEquals(150000.0, $summary['FANI']['op_bonus']);
+        $this->assertEquals(175000.0, $summary['GITA']['op_bonus']);
+        $this->assertEquals(475000.0, $res->viewData('totalOpBonus'));
+
+        // Owner updates custom tiers
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('reports.kpi.bonus_tiers'), [
+                'tiers' => [
+                    ['min_pct' => 25, 'max_pct' => 35, 'bonus' => 75000],
+                    ['min_pct' => 35.01, 'max_pct' => null, 'bonus' => 200000],
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $resCustom = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.kpi', ['branch_id' => $env['branch']->id]));
+
+        $customSummary = collect($resCustom->viewData('cashierSummary'))->keyBy('cashier_name');
+        $this->assertEquals(0.0, $customSummary['CITRA']['op_bonus']);
+        $this->assertEquals(75000.0, $customSummary['DINA']['op_bonus']);
+        $this->assertEquals(75000.0, $customSummary['EKA']['op_bonus']);
+        $this->assertEquals(200000.0, $customSummary['FANI']['op_bonus']);
+        $this->assertEquals(200000.0, $customSummary['GITA']['op_bonus']);
+
+        // Reset back to default
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('reports.kpi.bonus_tiers'), ['reset_default' => 1])
+            ->assertSessionHas('success');
+
+        $resReset = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.kpi', ['branch_id' => $env['branch']->id]));
+        $this->assertEquals(475000.0, $resReset->viewData('totalOpBonus'));
     }
 }

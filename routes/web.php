@@ -290,6 +290,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/sales/export', [ReportingController::class, 'exportSalesExcel'])->middleware('perm:reports.sales')->name('reports.sales.export');
     Route::get('/reports/kpi', [ReportingController::class, 'kpi'])->middleware('perm:reports.kpi')->name('reports.kpi');
     Route::get('/reports/kpi/export', [ReportingController::class, 'exportKpiExcel'])->middleware('perm:reports.kpi')->name('reports.kpi.export');
+    Route::post('/reports/kpi/bonus-tiers', [ReportingController::class, 'updateKpiBonusTiers'])->middleware('perm:reports.kpi')->name('reports.kpi.bonus_tiers');
     Route::get('/reports/inventory', [ReportingController::class, 'inventory'])->middleware('perm:reports.inventory')->name('reports.inventory');
     Route::get('/reports/financial', [ReportingController::class, 'financial'])->middleware('perm:reports.financial')->name('reports.financial');
     Route::get('/reports/revenue', [ReportingController::class, 'revenue'])->middleware('perm:reports.financial')->name('reports.revenue');

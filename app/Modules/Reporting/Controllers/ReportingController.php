@@ -11,6 +11,7 @@ use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Business\Models\Customer;
 use App\Modules\Business\Models\Doctor;
+use App\Modules\Business\Models\PharmacySetting;
 use App\Modules\Business\Models\Supplier;
 use App\Modules\Business\Models\WorkShift;
 use App\Modules\HR\Models\Employee;
@@ -495,6 +496,7 @@ class ReportingController extends Controller
             ->get(['id', 'code', 'name']);
 
         $opClassIds = $this->resolveOpClassIds($tenantId);
+        $opBonusTiers = $this->getKpiOpBonusTiers($tenantId);
         $returnItemsBySaleItem = $salesList->isNotEmpty()
             ? SaleReturnItem::query()
                 ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
@@ -916,6 +918,7 @@ class ReportingController extends Controller
             : collect();
 
         $opClassIds = $this->resolveOpClassIds($tenantId);
+        $opBonusTiers = $this->getKpiOpBonusTiers($tenantId);
         $returnItemsBySaleItem = $salesList->isNotEmpty()
             ? SaleReturnItem::query()
                 ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
@@ -995,7 +998,7 @@ class ReportingController extends Controller
 
         $cashierSummary = $netSalesList
             ->groupBy(fn ($s) => strtolower($s->staff_display_name).'|'.($s->branch_id ?? 0))
-            ->map(function ($group) use ($totalOmzet) {
+            ->map(function ($group) use ($totalOmzet, $opBonusTiers) {
                 $first = $group->first();
                 $omzet = (float) $group->sum('net_grand_total');
                 $hpp = (float) $group->sum('hpp_total');
@@ -1014,6 +1017,7 @@ class ReportingController extends Controller
                 $opPct = $omzet > 0 ? round(($opOmzet / $omzet) * 100, 2) : 0.0;
                 $opQty = round((float) $group->sum('op_qty'), 2);
                 $opTrxCount = $group->where('has_op', true)->count();
+                $tierMatch = $this->resolveOpBonusTier($opPct, $opBonusTiers);
 
                 return [
                     'cashier_name' => $first->staff_display_name,
@@ -1033,6 +1037,8 @@ class ReportingController extends Controller
                     'op_margin' => $opMargin,
                     'op_margin_pct' => $opMarginPct,
                     'op_pct' => $opPct,
+                    'op_bonus_tier' => $tierMatch['label'],
+                    'op_bonus' => $tierMatch['bonus'],
                     'avg_basket' => $unitCost,
                     'unit_cost' => $unitCost,
                     'share_pct' => $totalOmzet > 0 ? round(($omzet / $totalOmzet) * 100, 1) : 0,
@@ -1040,6 +1046,8 @@ class ReportingController extends Controller
             })
             ->sortByDesc('total_omzet')
             ->values();
+
+        $totalOpBonus = round((float) $cashierSummary->sum('op_bonus'), 2);
 
         $unitCostDailyRows = $netSalesList
             ->groupBy(fn ($s) => $s->sale_date->toDateString().'|'.strtolower($s->staff_display_name).'|'.($s->branch_id ?? 0))
@@ -1188,6 +1196,8 @@ class ReportingController extends Controller
             'totalOpMargin',
             'overallOpPct',
             'hasOpProducts',
+            'opBonusTiers',
+            'totalOpBonus',
             'totalTrx',
             'overallUnitCost',
             'cashierSummary',
@@ -1196,6 +1206,117 @@ class ReportingController extends Controller
             'shiftSummary',
             'dailySaleDetails'
         );
+    }
+
+    /** @return array<int, array{min_pct: float, max_pct: ?float, bonus: float, label: string}> */
+    private function defaultKpiOpBonusTiers(): array
+    {
+        return [
+            ['min_pct' => 27.00, 'max_pct' => 30.00, 'bonus' => 50000.0, 'label' => '27% - 30%'],
+            ['min_pct' => 30.01, 'max_pct' => 35.00, 'bonus' => 100000.0, 'label' => '30,01% - 35%'],
+            ['min_pct' => 35.01, 'max_pct' => 40.00, 'bonus' => 150000.0, 'label' => '35,01% - 40%'],
+            ['min_pct' => 40.01, 'max_pct' => null, 'bonus' => 175000.0, 'label' => '>= 40,01%'],
+        ];
+    }
+
+    /** @return array<int, array{min_pct: float, max_pct: ?float, bonus: float, label: string}> */
+    private function getKpiOpBonusTiers(int $tenantId): array
+    {
+        $raw = PharmacySetting::getValue($tenantId, 'kpi_op_bonus_tiers');
+        if (! $raw) {
+            return $this->defaultKpiOpBonusTiers();
+        }
+
+        $decoded = json_decode($raw, true);
+        if (! is_array($decoded) || count($decoded) === 0) {
+            return $this->defaultKpiOpBonusTiers();
+        }
+
+        return collect($decoded)
+            ->map(function ($row): array {
+                $min = round((float) ($row['min_pct'] ?? 0), 2);
+                $max = isset($row['max_pct']) && $row['max_pct'] !== '' && $row['max_pct'] !== null
+                    ? round((float) $row['max_pct'], 2)
+                    : null;
+                $bonus = round(max(0.0, (float) ($row['bonus'] ?? 0)), 2);
+                $minFmt = str_replace('.', ',', rtrim(rtrim(number_format($min, 2, '.', ''), '0'), '.'));
+                $maxFmt = $max !== null ? str_replace('.', ',', rtrim(rtrim(number_format($max, 2, '.', ''), '0'), '.')) : null;
+                $label = $maxFmt !== null ? "{$minFmt}% - {$maxFmt}%" : ">= {$minFmt}%";
+
+                return [
+                    'min_pct' => $min,
+                    'max_pct' => $max,
+                    'bonus' => $bonus,
+                    'label' => $label,
+                ];
+            })
+            ->sortBy('min_pct')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<int, array{min_pct: float, max_pct: ?float, bonus: float, label: string}>  $tiers
+     * @return array{label: string, bonus: float}
+     */
+    private function resolveOpBonusTier(float $opPct, array $tiers): array
+    {
+        $sorted = collect($tiers)->sortByDesc('min_pct')->values();
+
+        foreach ($sorted as $tier) {
+            $min = (float) $tier['min_pct'];
+            $max = $tier['max_pct'];
+            if ($opPct + 0.0001 >= $min && ($max === null || $opPct - 0.0001 <= (float) $max)) {
+                return [
+                    'label' => (string) $tier['label'],
+                    'bonus' => (float) $tier['bonus'],
+                ];
+            }
+        }
+
+        $lowestMin = (float) (collect($tiers)->min('min_pct') ?? 27.0);
+        $lowestFmt = str_replace('.', ',', rtrim(rtrim(number_format($lowestMin, 2, '.', ''), '0'), '.'));
+
+        return [
+            'label' => "Belum Capai (< {$lowestFmt}%)",
+            'bonus' => 0.0,
+        ];
+    }
+
+    public function updateKpiBonusTiers(Request $request)
+    {
+        $user = auth()->user();
+        $canViewAll = (bool) ($user?->is_super_admin || $user?->hasPermissionToAccessAllBranches());
+        abort_unless($canViewAll, 403, 'Hanya Owner yang dapat mengubah skema bonus KPI.');
+
+        $tenantId = TenantContext::getTenantId();
+
+        if ($request->boolean('reset_default')) {
+            PharmacySetting::setValue($tenantId, 'kpi_op_bonus_tiers', null);
+
+            return back()->with('success', 'Skema tier bonus OP dikembalikan ke default.');
+        }
+
+        $validated = $request->validate([
+            'tiers' => ['required', 'array', 'min:1', 'max:10'],
+            'tiers.*.min_pct' => ['required', 'numeric', 'min:0', 'max:100'],
+            'tiers.*.max_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'tiers.*.bonus' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $clean = collect($validated['tiers'])
+            ->map(fn (array $t): array => [
+                'min_pct' => round((float) $t['min_pct'], 2),
+                'max_pct' => isset($t['max_pct']) && $t['max_pct'] !== '' && $t['max_pct'] !== null ? round((float) $t['max_pct'], 2) : null,
+                'bonus' => round((float) $t['bonus'], 2),
+            ])
+            ->sortBy('min_pct')
+            ->values()
+            ->all();
+
+        PharmacySetting::setValue($tenantId, 'kpi_op_bonus_tiers', json_encode($clean));
+
+        return back()->with('success', 'Skema tier bonus OP berhasil disimpan.');
     }
 
     public function kpi(Request $request): View
