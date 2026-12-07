@@ -24,7 +24,7 @@
     $memberCount = isset($dailySaleDetails) ? $dailySaleDetails->where('is_member', true)->count() : 0;
 @endphp
 
-<div class="space-y-5" x-data="{ tab: 'kasir', searchDaily: '', searchDetail: '', onlyMember: false }">
+<div class="space-y-5" x-data="{ tab: 'kasir', searchDaily: '', searchDetail: '', onlyMember: false, opBonusPct: 5 }">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -150,6 +150,32 @@
         </div>
     </div>
 
+    <!-- Ringkasan Obat Prioritas (OP) -->
+    <div class="bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+            <div>
+                <span class="font-bold text-emerald-900 text-sm">Rekap Obat Prioritas (OP)</span>
+                @if(! ($hasOpProducts ?? false))
+                    <span class="ml-2 text-[11px] text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                        Belum ada Kelas Produk berkode <strong>OP</strong> — buat di <a href="{{ route('products.classes') }}" class="underline font-semibold">Master Produk &rarr; Kelas Produk</a>
+                    </span>
+                @endif
+            </div>
+            <div>
+                <span class="text-slate-600">Pendapatan OP:</span>
+                <span class="font-mono font-bold text-emerald-800 ml-1">Rp {{ number_format($totalOpOmzet ?? 0, 0, ',', '.') }}</span>
+            </div>
+            <div>
+                <span class="text-slate-600">Margin OP:</span>
+                <span class="font-mono font-bold text-blue-800 ml-1">Rp {{ number_format($totalOpMargin ?? 0, 0, ',', '.') }}</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="text-emerald-800 font-semibold">Persentase OP Keseluruhan:</span>
+            <span class="px-2.5 py-1 rounded-md bg-emerald-600 text-white font-mono font-bold">{{ number_format($overallOpPct ?? 0, 2, ',', '.') }}%</span>
+        </div>
+    </div>
+
     <!-- Navigasi Multi-Tab Simpel -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-4 pt-3 border-b border-slate-200 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2">
@@ -159,6 +185,13 @@
                     class="px-3.5 py-2 text-xs rounded-t-lg border-b-2 transition flex items-center gap-1.5">
                     <span>KPI Staff / Sales</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 text-slate-700 font-mono">{{ $cashierSummary->count() }}</span>
+                </button>
+
+                <button type="button" @click="tab = 'op'"
+                    :class="tab === 'op' ? 'border-emerald-600 text-emerald-700 bg-white font-bold shadow-2xs' : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'"
+                    class="px-3.5 py-2 text-xs rounded-t-lg border-b-2 transition flex items-center gap-1.5">
+                    <span>Obat Prioritas (OP) &amp; Bonus</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-mono font-bold">{{ number_format($overallOpPct ?? 0, 1, ',', '.') }}%</span>
                 </button>
 
                 @if(isset($unitCostDailyRows))
@@ -211,6 +244,7 @@
                         <th class="py-2.5 px-3">Nama Staff / Sales</th>
                         <th class="py-2.5 px-3 text-center">Nota</th>
                         <th class="py-2.5 px-3 text-right">Total Pendapatan</th>
+                        <th class="py-2.5 px-3 text-right">Omzet OP (% OP)</th>
                         <th class="py-2.5 px-3 text-right">HPP Obat</th>
                         <th class="py-2.5 px-3 text-right">Margin (Laba)</th>
                         <th class="py-2.5 px-3 text-right">Rata-rata / Nota</th>
@@ -240,6 +274,10 @@
                             </td>
                             <td class="py-3 px-3 text-center font-mono font-semibold">{{ number_format($cs['trx_count'], 0, ',', '.') }}</td>
                             <td class="py-3 px-3 text-right font-mono font-bold text-emerald-700">Rp {{ number_format($cs['total_omzet'], 0, ',', '.') }}</td>
+                            <td class="py-3 px-3 text-right">
+                                <div class="font-mono font-bold text-amber-700">Rp {{ number_format($cs['op_omzet'] ?? 0, 0, ',', '.') }}</div>
+                                <div class="text-[10px] font-mono text-emerald-700 font-semibold">{{ number_format($cs['op_pct'] ?? 0, 2, ',', '.') }}%</div>
+                            </td>
                             <td class="py-3 px-3 text-right font-mono text-slate-600">Rp {{ number_format($cs['total_hpp'] ?? 0, 0, ',', '.') }}</td>
                             <td class="py-3 px-3 text-right">
                                 <div class="font-mono font-bold text-blue-800">Rp {{ number_format($cs['total_margin'] ?? 0, 0, ',', '.') }}</div>
@@ -257,7 +295,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="py-10 text-center text-slate-400 text-xs">Belum ada transaksi kasir pada periode ini.</td>
+                            <td colspan="9" class="py-10 text-center text-slate-400 text-xs">Belum ada transaksi kasir pada periode ini.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -267,6 +305,7 @@
                         <td colspan="2" class="py-2.5 px-3 text-right">Total Keseluruhan</td>
                         <td class="py-2.5 px-3 text-center font-mono">{{ number_format($totalTrx, 0, ',', '.') }}</td>
                         <td class="py-2.5 px-3 text-right font-mono text-emerald-700">Rp {{ number_format($totalOmzet, 0, ',', '.') }}</td>
+                        <td class="py-2.5 px-3 text-right font-mono text-amber-700">Rp {{ number_format($totalOpOmzet ?? 0, 0, ',', '.') }} ({{ number_format($overallOpPct ?? 0, 2, ',', '.') }}%)</td>
                         <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($totalHpp ?? 0, 0, ',', '.') }}</td>
                         <td class="py-2.5 px-3 text-right font-mono text-blue-800">Rp {{ number_format($totalMargin ?? 0, 0, ',', '.') }} ({{ $overallMarginPct ?? 0 }}%)</td>
                         <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($avgPerNota, 0, ',', '.') }}</td>
@@ -275,6 +314,87 @@
                 </tfoot>
                 @endif
             </table>
+        </div>
+
+        <!-- TAB 1B: OBAT PRIORITAS (OP) & BONUS KARYAWAN -->
+        <div x-show="tab === 'op'" x-cloak>
+            <div class="p-3 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="text-slate-600">
+                    Rumus: <span class="font-mono font-semibold text-slate-800">Persentase OP = (Subtotal Pendapatan OP &divide; Subtotal Pendapatan Total) &times; 100%</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="op-bonus-pct" class="font-semibold text-slate-700">Tarif Bonus (% dari Margin OP):</label>
+                    <input id="op-bonus-pct" type="number" min="0" max="100" step="0.5" x-model.number="opBonusPct"
+                        class="w-20 px-2.5 py-1 rounded-md border border-slate-300 bg-white text-right font-mono font-bold text-emerald-700">
+                    <span class="font-mono font-bold text-slate-600">%</span>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                        <tr>
+                            <th class="py-2.5 px-3 text-center w-12">Rank</th>
+                            <th class="py-2.5 px-3">Nama Staff / Sales</th>
+                            <th class="py-2.5 px-3 text-right">Subtotal Pendapatan Total</th>
+                            <th class="py-2.5 px-3 text-right">Subtotal Pendapatan OP</th>
+                            <th class="py-2.5 px-3 text-center">Persentase OP</th>
+                            <th class="py-2.5 px-3 text-right">HPP OP</th>
+                            <th class="py-2.5 px-3 text-right">Margin OP</th>
+                            <th class="py-2.5 px-3 text-right">Estimasi Bonus</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-slate-700">
+                        @forelse($cashierSummary->sortByDesc('op_omzet')->values() as $opIdx => $cs)
+                            @php
+                                $opMarginVal = (float) ($cs['op_margin'] ?? 0);
+                            @endphp
+                            <tr class="hover:bg-slate-50/80 transition-colors">
+                                <td class="py-3 px-3 text-center font-mono font-bold text-slate-500">{{ $opIdx + 1 }}</td>
+                                <td class="py-3 px-3">
+                                    <div class="font-bold text-slate-900">{{ $cs['cashier_name'] }}</div>
+                                    <div class="text-[11px] text-slate-500">{{ $cs['branch_name'] }} &bull; {{ number_format($cs['op_qty'] ?? 0, 0, ',', '.') }} item OP</div>
+                                </td>
+                                <td class="py-3 px-3 text-right font-mono text-slate-700">Rp {{ number_format($cs['total_omzet'], 0, ',', '.') }}</td>
+                                <td class="py-3 px-3 text-right font-mono font-bold text-emerald-700">Rp {{ number_format($cs['op_omzet'] ?? 0, 0, ',', '.') }}</td>
+                                <td class="py-3 px-3 text-center">
+                                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono font-bold">
+                                        {{ number_format($cs['op_pct'] ?? 0, 2, ',', '.') }}%
+                                    </span>
+                                </td>
+                                <td class="py-3 px-3 text-right font-mono text-slate-600">Rp {{ number_format($cs['op_hpp'] ?? 0, 0, ',', '.') }}</td>
+                                <td class="py-3 px-3 text-right">
+                                    <div class="font-mono font-bold text-blue-800">Rp {{ number_format($opMarginVal, 0, ',', '.') }}</div>
+                                    <div class="text-[10px] font-mono text-blue-600">{{ $cs['op_margin_pct'] ?? 0 }}%</div>
+                                </td>
+                                <td class="py-3 px-3 text-right font-mono font-extrabold text-emerald-700"
+                                    x-text="'Rp ' + Math.round({{ max(0, $opMarginVal) }} * ((Number(opBonusPct) || 0) / 100)).toLocaleString('id-ID')">
+                                    Rp {{ number_format(max(0, $opMarginVal) * 0.05, 0, ',', '.') }}
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="8" class="py-10 text-center text-slate-400 text-xs">Belum ada data penjualan Obat Prioritas (OP) pada periode ini.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    @if($cashierSummary->isNotEmpty())
+                    <tfoot class="bg-slate-50 border-t border-slate-200 font-bold text-slate-900">
+                        <tr>
+                            <td colspan="2" class="py-2.5 px-3 text-right">Total Keseluruhan</td>
+                            <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($totalOmzet, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono text-emerald-700">Rp {{ number_format($totalOpOmzet ?? 0, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-3 text-center font-mono text-emerald-800">{{ number_format($overallOpPct ?? 0, 2, ',', '.') }}%</td>
+                            <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($totalOpHpp ?? 0, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono text-blue-800">Rp {{ number_format($totalOpMargin ?? 0, 0, ',', '.') }}</td>
+                            <td class="py-2.5 px-3 text-right font-mono text-emerald-700"
+                                x-text="'Rp ' + Math.round({{ max(0, (float) ($totalOpMargin ?? 0)) }} * ((Number(opBonusPct) || 0) / 100)).toLocaleString('id-ID')">
+                                Rp {{ number_format(max(0, (float) ($totalOpMargin ?? 0)) * 0.05, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                    </tfoot>
+                    @endif
+                </table>
+            </div>
         </div>
 
         <!-- TAB 2: PENDAPATAN HARIAN ANAK-ANAK (PER TANGGAL & STAFF) -->
@@ -425,6 +545,7 @@
                         <th class="py-2.5 px-3">Jadwal Shift</th>
                         <th class="py-2.5 px-3 text-center">Jml Nota</th>
                         <th class="py-2.5 px-3 text-right">Total Pendapatan</th>
+                        <th class="py-2.5 px-3 text-right">Omzet OP (% OP)</th>
                         <th class="py-2.5 px-3 text-right">HPP Obat</th>
                         <th class="py-2.5 px-3 text-right">Margin (Laba)</th>
                         <th class="py-2.5 px-3 text-right">Rata-rata / Nota</th>
@@ -471,6 +592,7 @@
                         <th class="py-2.5 px-3 text-center">Kode</th>
                         <th class="py-2.5 px-3 text-center">Nota</th>
                         <th class="py-2.5 px-3 text-right">Total Pendapatan</th>
+                        <th class="py-2.5 px-3 text-right">Omzet OP (% OP)</th>
                         <th class="py-2.5 px-3 text-right">HPP Obat</th>
                         <th class="py-2.5 px-3 text-right">Margin (Laba)</th>
                         <th class="py-2.5 px-3 text-right">Rata-rata / Nota</th>

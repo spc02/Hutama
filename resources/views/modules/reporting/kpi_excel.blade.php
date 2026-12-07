@@ -83,6 +83,9 @@
    <Column ss:Width="120"/>
    <Column ss:Width="120"/>
    <Column ss:Width="135"/>
+   <Column ss:Width="125"/>
+   <Column ss:Width="80"/>
+   <Column ss:Width="125"/>
    <Column ss:Width="130"/>
    <Column ss:Width="130"/>
    <Column ss:Width="85"/>
@@ -90,13 +93,13 @@
    <Column ss:Width="85"/>
 
    <Row ss:Height="24">
-    <Cell ss:MergeAcross="12" ss:StyleID="Title"><Data ss:Type="String">LAPORAN PENILAIAN KPI PENDAPATAN, HPP &amp; MARGIN PER STAFF</Data></Cell>
+    <Cell ss:MergeAcross="15" ss:StyleID="Title"><Data ss:Type="String">LAPORAN PENILAIAN KPI PENDAPATAN, HPP &amp; MARGIN PER STAFF</Data></Cell>
    </Row>
    <Row ss:Height="20">
-    <Cell ss:MergeAcross="12" ss:StyleID="Branch"><Data ss:Type="String">{!! $xml(strtoupper($selectedBranchName)) !!}</Data></Cell>
+    <Cell ss:MergeAcross="15" ss:StyleID="Branch"><Data ss:Type="String">{!! $xml(strtoupper($selectedBranchName)) !!}</Data></Cell>
    </Row>
    <Row ss:Height="18">
-    <Cell ss:MergeAcross="12" ss:StyleID="Subtitle"><Data ss:Type="String">Periode: {!! $xml($periodeStr) !!} | Dicetak: {{ now()->format('d/m/Y H:i') }} WIB</Data></Cell>
+    <Cell ss:MergeAcross="15" ss:StyleID="Subtitle"><Data ss:Type="String">Periode: {!! $xml($periodeStr) !!} | Dicetak: {{ now()->format('d/m/Y H:i') }} WIB</Data></Cell>
    </Row>
    <Row ss:Height="12"/>
 
@@ -109,6 +112,9 @@
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">QRIS (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Transfer/Lain (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Total Pendapatan (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Omzet OP (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThCenter"><Data ss:Type="String">% OP</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Margin OP (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">HPP Obat (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Margin / Laba (Rp)</Data></Cell>
     <Cell ss:StyleID="ThCenter"><Data ss:Type="String">% Margin</Data></Cell>
@@ -125,6 +131,9 @@
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ $cs['qris_total'] }}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ $cs['other_total'] }}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ $cs['total_omzet'] }}</Data></Cell>
+    <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ $cs['op_omzet'] ?? 0 }}</Data></Cell>
+    <Cell ss:StyleID="TdCenter"><Data ss:Type="String">{{ number_format($cs['op_pct'] ?? 0, 2, ',', '.') }}%</Data></Cell>
+    <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ $cs['op_margin'] ?? 0 }}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ $cs['total_hpp'] ?? 0 }}</Data></Cell>
     <Cell ss:StyleID="TdRp"><Data ss:Type="Number">{{ $cs['total_margin'] ?? 0 }}</Data></Cell>
     <Cell ss:StyleID="TdCenter"><Data ss:Type="String">{{ $cs['margin_pct'] ?? 0 }}%</Data></Cell>
@@ -133,7 +142,7 @@
    </Row>
    @empty
    <Row ss:Height="22">
-    <Cell ss:MergeAcross="12" ss:StyleID="TdCenter"><Data ss:Type="String">Belum ada data transaksi pada periode ini.</Data></Cell>
+    <Cell ss:MergeAcross="15" ss:StyleID="TdCenter"><Data ss:Type="String">Belum ada data transaksi pada periode ini.</Data></Cell>
    </Row>
    @endforelse
    @if($cashierSummary->isNotEmpty())
@@ -144,6 +153,9 @@
     <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ $cashierSummary->sum('qris_total') }}</Data></Cell>
     <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ $cashierSummary->sum('other_total') }}</Data></Cell>
     <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ $cashierSummary->sum('total_omzet') }}</Data></Cell>
+    <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ $totalOpOmzet ?? 0 }}</Data></Cell>
+    <Cell ss:StyleID="TotalLabel"><Data ss:Type="String">{{ number_format($overallOpPct ?? 0, 2, ',', '.') }}%</Data></Cell>
+    <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ $totalOpMargin ?? 0 }}</Data></Cell>
     <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ $totalHpp ?? 0 }}</Data></Cell>
     <Cell ss:StyleID="TotalRp"><Data ss:Type="Number">{{ $totalMargin ?? 0 }}</Data></Cell>
     <Cell ss:StyleID="TotalLabel"><Data ss:Type="String">{{ $overallMarginPct ?? 0 }}%</Data></Cell>
@@ -181,6 +193,9 @@
     <Cell ss:StyleID="ThCenter"><Data ss:Type="String">Kode</Data></Cell>
     <Cell ss:StyleID="ThCenter"><Data ss:Type="String">Jumlah Nota</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Total Pendapatan (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Omzet OP (Rp)</Data></Cell>
+    <Cell ss:StyleID="ThCenter"><Data ss:Type="String">% OP</Data></Cell>
+    <Cell ss:StyleID="ThRight"><Data ss:Type="String">Margin OP (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">HPP Obat (Rp)</Data></Cell>
     <Cell ss:StyleID="ThRight"><Data ss:Type="String">Margin / Laba (Rp)</Data></Cell>
     <Cell ss:StyleID="ThCenter"><Data ss:Type="String">% Margin</Data></Cell>

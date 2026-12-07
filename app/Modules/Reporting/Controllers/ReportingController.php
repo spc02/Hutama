@@ -17,6 +17,7 @@ use App\Modules\HR\Models\Employee;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Product\Models\Product;
+use App\Modules\Product\Models\ProductClass;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\SupplierPayment;
 use App\Modules\Sales\Models\CashierShift;
@@ -229,6 +230,33 @@ class ReportingController extends Controller
             ->header('Cache-Control', 'max-age=0');
     }
 
+    /** @return array<int, int> */
+    private function resolveOpClassIds(int $tenantId): array
+    {
+        return ProductClass::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->get(['id', 'code', 'name'])
+            ->filter(function (ProductClass $pc): bool {
+                $code = strtoupper(trim((string) ($pc->code ?? '')));
+                $name = strtolower(trim((string) ($pc->name ?? '')));
+
+                if ($code === 'OP') {
+                    return true;
+                }
+
+                if ($code !== '') {
+                    return false;
+                }
+
+                return $name === 'obat prioritas' || $name === 'op';
+            })
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
     /** @return array<string, mixed> */
     private function buildSalesReportData(Request $request): array
     {
@@ -246,6 +274,10 @@ class ReportingController extends Controller
         $selectedCustomer = (string) $request->input('customer_id', 'all');
         $selectedDoctor = (string) $request->input('doctor_id', 'all');
         $selectedPaymentMethod = (string) $request->input('payment_method', 'all');
+        $selectedProductClass = trim((string) $request->input('product_class', 'all'));
+        if ($selectedProductClass === '') {
+            $selectedProductClass = 'all';
+        }
         $selectedShift = trim((string) $request->input('shift', 'all'));
         if ($selectedShift === '') {
             $selectedShift = 'all';
@@ -439,7 +471,7 @@ class ReportingController extends Controller
             ->keyBy('payment_method');
 
         $salesList = (clone $baseQuery)
-            ->with(['customer', 'cashier', 'cashierShift', 'items.product.baseUnit'])
+            ->with(['customer', 'cashier', 'cashierShift', 'items.product.baseUnit', 'items.product.productClass'])
             ->latest('sale_date')
             ->get();
 
@@ -455,6 +487,78 @@ class ReportingController extends Controller
         $netSales = max(0.0, $totalSales - $totalReturns);
         $totalMargin = $netSales - $totalHpp;
         $marginPercent = $netSales > 0 ? round(($totalMargin / $netSales) * 100, 1) : 0.0;
+
+        $productClassOptions = ProductClass::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name']);
+
+        $opClassIds = $this->resolveOpClassIds($tenantId);
+        $returnItemsBySaleItem = $salesList->isNotEmpty()
+            ? SaleReturnItem::query()
+                ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
+                ->where('sale_returns.status', 'completed')
+                ->whereIn('sale_returns.sale_id', $salesList->pluck('id'))
+                ->whereNotNull('sale_return_items.sale_item_id')
+                ->groupBy('sale_return_items.sale_item_id')
+                ->select(
+                    'sale_return_items.sale_item_id',
+                    DB::raw('SUM(sale_return_items.quantity) as ret_qty'),
+                    DB::raw('SUM(sale_return_items.subtotal) as ret_amount')
+                )
+                ->get()
+                ->keyBy('sale_item_id')
+            : collect();
+
+        $allClassNetSales = $netSales;
+        $opGrossSales = 0.0;
+        $opReturns = 0.0;
+        $opHpp = 0.0;
+        $opHppReturns = 0.0;
+
+        $itemStatsById = [];
+        foreach ($salesList as $sObj) {
+            $saleGross = (float) $sObj->grand_total;
+            $saleRawSubtotal = (float) $sObj->subtotal;
+            $saleScale = $saleRawSubtotal > 0 ? ($saleGross / $saleRawSubtotal) : 1.0;
+            $saleRetSum = (float) ($returnsBySale[$sObj->id] ?? 0);
+            $itemRetSum = (float) $sObj->items->sum(fn ($it): float => (float) ($returnItemsBySaleItem[$it->id]->ret_amount ?? 0));
+            $unmappedRet = max(0.0, $saleRetSum - $itemRetSum);
+
+            foreach ($sObj->items as $it) {
+                $itGross = round((float) $it->subtotal * $saleScale, 2);
+                $itRet = (float) ($returnItemsBySaleItem[$it->id]->ret_amount ?? 0);
+                if ($unmappedRet > 0 && $saleGross > 0) {
+                    $itRet += round($unmappedRet * ($itGross / $saleGross), 2);
+                }
+                $itRetQty = (float) ($returnItemsBySaleItem[$it->id]->ret_qty ?? 0);
+                $itHpp = round((float) $it->quantity * (float) $it->cost_price, 2);
+                $itHppRet = round($itRetQty * (float) $it->cost_price, 2);
+                $itNet = max(0.0, $itGross - $itRet);
+
+                $itemStatsById[$it->id] = [
+                    'gross' => $itGross,
+                    'return' => $itRet,
+                    'net' => $itNet,
+                    'hpp' => $itHpp,
+                    'hpp_return' => $itHppRet,
+                    'item_discount' => (float) ($it->discount_amount ?? 0),
+                ];
+
+                $pcId = $it->product?->product_class_id;
+                if ($pcId !== null && in_array((int) $pcId, $opClassIds, true)) {
+                    $opGrossSales += $itGross;
+                    $opReturns += $itRet;
+                    $opHpp += $itHpp;
+                    $opHppReturns += $itHppRet;
+                }
+            }
+        }
+
+        $opNetSales = max(0.0, $opGrossSales - $opReturns);
+        $opMargin = $opNetSales - $opHpp;
+        $opPercentage = $allClassNetSales > 0 ? round(($opNetSales / $allClassNetSales) * 100, 2) : 0.0;
 
         $topProductsQuery = SaleItem::select(
             'product_id',
@@ -542,6 +646,122 @@ class ReportingController extends Controller
         $activeSaleDays = $salesList->map(fn (Sale $s): string => $s->sale_date->toDateString())->unique()->count();
         $avgSalesPerDay = round($netSales / $periodDays, 2);
         $avgTransactionValue = $totalTransactions > 0 ? round($netSales / $totalTransactions, 2) : 0.0;
+
+        $selectedProductClassLabel = 'Semua Kategori';
+        $filteredItemsBySale = [];
+        $filteredRowMetricsBySale = [];
+
+        if ($selectedProductClass !== 'all') {
+            $filterClassIds = null;
+            if ($selectedProductClass === 'uncategorized') {
+                $selectedProductClassLabel = 'Tidak Berkategori';
+            } elseif (is_numeric($selectedProductClass)) {
+                $matchedPc = $productClassOptions->firstWhere('id', (int) $selectedProductClass);
+                $filterClassIds = [(int) $selectedProductClass];
+                $selectedProductClassLabel = $matchedPc
+                    ? trim(($matchedPc->code ? "{$matchedPc->code} — " : '').$matchedPc->name)
+                    : 'Kategori #'.$selectedProductClass;
+            } else {
+                $matchedPcs = $productClassOptions->filter(
+                    fn (ProductClass $pc): bool => strcasecmp(trim((string) $pc->code), $selectedProductClass) === 0
+                        || strcasecmp(trim((string) $pc->name), $selectedProductClass) === 0
+                );
+                $filterClassIds = $matchedPcs->pluck('id')->map(fn ($id): int => (int) $id)->all();
+                $firstPc = $matchedPcs->first();
+                $selectedProductClassLabel = $firstPc
+                    ? trim(($firstPc->code ? "{$firstPc->code} — " : '').$firstPc->name)
+                    : strtoupper($selectedProductClass);
+            }
+
+            $filteredSales = collect();
+            $catTotalSales = 0.0;
+            $catTotalReturns = 0.0;
+            $catTotalHpp = 0.0;
+            $catHppReturns = 0.0;
+            $catItemDiscount = 0.0;
+            $catAdditionalDiscount = 0.0;
+            $catTax = 0.0;
+            $catPaymentTotals = [];
+
+            foreach ($salesList as $sObj) {
+                $matchedItems = $sObj->items->filter(function ($it) use ($selectedProductClass, $filterClassIds): bool {
+                    $pcId = $it->product?->product_class_id;
+                    if ($selectedProductClass === 'uncategorized') {
+                        return $pcId === null;
+                    }
+
+                    return $pcId !== null && in_array((int) $pcId, $filterClassIds ?? [], true);
+                })->values();
+
+                if ($matchedItems->isEmpty()) {
+                    continue;
+                }
+
+                $rowGross = 0.0;
+                $rowReturn = 0.0;
+                $rowNet = 0.0;
+                $rowHpp = 0.0;
+                $rowHppRet = 0.0;
+                $rowItemDisc = 0.0;
+
+                foreach ($matchedItems as $it) {
+                    $st = $itemStatsById[$it->id] ?? ['gross' => 0.0, 'return' => 0.0, 'net' => 0.0, 'hpp' => 0.0, 'hpp_return' => 0.0, 'item_discount' => 0.0];
+                    $rowGross += $st['gross'];
+                    $rowReturn += $st['return'];
+                    $rowNet += $st['net'];
+                    $rowHpp += $st['hpp'];
+                    $rowHppRet += $st['hpp_return'];
+                    $rowItemDisc += $st['item_discount'];
+                }
+
+                $saleGross = (float) $sObj->grand_total;
+                $ratio = $saleGross > 0 ? min(1.0, $rowGross / $saleGross) : 0.0;
+                $catAdditionalDiscount += round((float) $sObj->discount_amount * $ratio, 2);
+                $catTax += round((float) $sObj->tax_amount * $ratio, 2);
+
+                $pm = (string) ($sObj->payment_method ?? 'cash');
+                if (! isset($catPaymentTotals[$pm])) {
+                    $catPaymentTotals[$pm] = (object) ['payment_method' => $pm, 'total_count' => 0, 'total_amount' => 0.0];
+                }
+                $catPaymentTotals[$pm]->total_count++;
+                $catPaymentTotals[$pm]->total_amount += $rowGross;
+
+                $catTotalSales += $rowGross;
+                $catTotalReturns += $rowReturn;
+                $catTotalHpp += $rowHpp;
+                $catHppReturns += $rowHppRet;
+                $catItemDiscount += $rowItemDisc;
+
+                $filteredItemsBySale[$sObj->id] = $matchedItems;
+                $filteredRowMetricsBySale[$sObj->id] = [
+                    'gross' => $rowGross,
+                    'return' => $rowReturn,
+                    'net' => $rowNet,
+                    'hpp' => $rowHpp,
+                    'margin' => $rowNet - $rowHpp,
+                ];
+                $filteredSales->push($sObj);
+            }
+
+            $salesList = $filteredSales;
+            $totalSales = round($catTotalSales, 2);
+            $totalReturns = round($catTotalReturns, 2);
+            $netSales = max(0.0, $totalSales - $totalReturns);
+            $totalHpp = round($catTotalHpp, 2);
+            $hppReturns = round($catHppReturns, 2);
+            $totalMargin = $netSales - $totalHpp;
+            $marginPercent = $netSales > 0 ? round(($totalMargin / $netSales) * 100, 1) : 0.0;
+            $totalTransactions = $salesList->count();
+            $totalAdditionalDiscount = round($catAdditionalDiscount, 2);
+            $totalItemDiscount = round($catItemDiscount, 2);
+            $totalTax = round($catTax, 2);
+            $paymentBreakdown = collect($catPaymentTotals);
+            $activeSaleDays = $salesList->map(fn (Sale $s): string => $s->sale_date->toDateString())->unique()->count();
+            $avgSalesPerDay = round($netSales / $periodDays, 2);
+            $avgTransactionValue = $totalTransactions > 0 ? round($netSales / $totalTransactions, 2) : 0.0;
+        }
+
+        $selectedCategoryPercentage = $allClassNetSales > 0 ? round(($netSales / $allClassNetSales) * 100, 2) : 0.0;
         $customerOptions = Customer::where('is_active', true)->orderBy('name')->take(200)->get(['id', 'name']);
         $doctorOptions = Doctor::where('is_active', true)->orderBy('name')->get(['id', 'name']);
 
@@ -556,6 +776,21 @@ class ReportingController extends Controller
             'selectedCustomer',
             'selectedDoctor',
             'selectedPaymentMethod',
+            'selectedProductClass',
+            'selectedProductClassLabel',
+            'productClassOptions',
+            'allClassNetSales',
+            'selectedCategoryPercentage',
+            'opClassIds',
+            'opGrossSales',
+            'opReturns',
+            'opNetSales',
+            'opHpp',
+            'opHppReturns',
+            'opMargin',
+            'opPercentage',
+            'filteredItemsBySale',
+            'filteredRowMetricsBySale',
             'customerOptions',
             'doctorOptions',
             'activeTab',
@@ -645,7 +880,7 @@ class ReportingController extends Controller
             ->when($selectedBranchId !== 'all', fn ($q) => $q->where('branch_id', (int) $selectedBranchId))
             ->where('status', 'completed')
             ->whereBetween('sale_date', ["{$startDate} 00:00:00", "{$endDate} 23:59:59"])
-            ->with(['cashier', 'cashierShift', 'branch', 'customer', 'items.product'])
+            ->with(['cashier', 'cashierShift', 'branch', 'customer', 'items.product.productClass'])
             ->latest('sale_date')
             ->get();
 
@@ -680,7 +915,24 @@ class ReportingController extends Controller
                 ->pluck('total_hpp', 'sale_id')
             : collect();
 
-        $netSalesList = $salesList->map(function ($s) use ($returnsBySale, $hppBySale) {
+        $opClassIds = $this->resolveOpClassIds($tenantId);
+        $returnItemsBySaleItem = $salesList->isNotEmpty()
+            ? SaleReturnItem::query()
+                ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
+                ->where('sale_returns.status', 'completed')
+                ->whereIn('sale_returns.sale_id', $salesList->pluck('id'))
+                ->whereNotNull('sale_return_items.sale_item_id')
+                ->groupBy('sale_return_items.sale_item_id')
+                ->select(
+                    'sale_return_items.sale_item_id',
+                    DB::raw('SUM(sale_return_items.quantity) as ret_qty'),
+                    DB::raw('SUM(sale_return_items.subtotal) as ret_amount')
+                )
+                ->get()
+                ->keyBy('sale_item_id')
+            : collect();
+
+        $netSalesList = $salesList->map(function ($s) use ($returnsBySale, $hppBySale, $returnItemsBySaleItem, $opClassIds) {
             $refunded = (float) ($returnsBySale[$s->id] ?? 0);
             $netTotal = max(0.0, (float) $s->grand_total - $refunded);
             $hppTotal = (float) ($hppBySale[$s->id] ?? 0);
@@ -692,6 +944,40 @@ class ReportingController extends Controller
             $s->margin_total = $netTotal - $hppTotal;
             $s->is_fully_refunded = $refunded >= (float) $s->grand_total && (float) $s->grand_total > 0;
 
+            $saleGross = (float) $s->grand_total;
+            $saleRawSubtotal = (float) $s->subtotal;
+            $saleScale = $saleRawSubtotal > 0 ? ($saleGross / $saleRawSubtotal) : 1.0;
+            $itemRetSum = (float) $s->items->sum(fn ($it): float => (float) ($returnItemsBySaleItem[$it->id]->ret_amount ?? 0));
+            $unmappedRet = max(0.0, $refunded - $itemRetSum);
+
+            $opOmzet = 0.0;
+            $opHpp = 0.0;
+            $opQty = 0.0;
+            $hasOp = false;
+
+            foreach ($s->items as $it) {
+                $pcId = $it->product?->product_class_id;
+                if ($pcId === null || ! in_array((int) $pcId, $opClassIds, true)) {
+                    continue;
+                }
+                $hasOp = true;
+                $itGross = round((float) $it->subtotal * $saleScale, 2);
+                $itRet = (float) ($returnItemsBySaleItem[$it->id]->ret_amount ?? 0);
+                if ($unmappedRet > 0 && $saleGross > 0) {
+                    $itRet += round($unmappedRet * ($itGross / $saleGross), 2);
+                }
+                $itRetQty = (float) ($returnItemsBySaleItem[$it->id]->ret_qty ?? 0);
+                $opOmzet += max(0.0, $itGross - $itRet);
+                $opHpp += round((float) $it->quantity * (float) $it->cost_price, 2);
+                $opQty += max(0.0, (float) $it->quantity - $itRetQty);
+            }
+
+            $s->op_omzet = round($opOmzet, 2);
+            $s->op_hpp = round($opHpp, 2);
+            $s->op_margin = round($opOmzet - $opHpp, 2);
+            $s->op_qty = round($opQty, 2);
+            $s->has_op = $hasOp;
+
             return $s;
         })->filter(fn ($s) => ! $s->is_fully_refunded)->values();
 
@@ -699,6 +985,11 @@ class ReportingController extends Controller
         $totalHpp = (float) $netSalesList->sum('hpp_total');
         $totalMargin = $totalOmzet - $totalHpp;
         $overallMarginPct = $totalOmzet > 0 ? round(($totalMargin / $totalOmzet) * 100, 1) : 0.0;
+        $totalOpOmzet = round((float) $netSalesList->sum('op_omzet'), 2);
+        $totalOpHpp = round((float) $netSalesList->sum('op_hpp'), 2);
+        $totalOpMargin = round($totalOpOmzet - $totalOpHpp, 2);
+        $overallOpPct = $totalOmzet > 0 ? round(($totalOpOmzet / $totalOmzet) * 100, 2) : 0.0;
+        $hasOpProducts = $opClassIds !== [];
         $totalTrx = $netSalesList->count();
         $overallUnitCost = $totalTrx > 0 ? ($totalOmzet / $totalTrx) : 0.0;
 
@@ -716,6 +1007,14 @@ class ReportingController extends Controller
                 $other = max(0, $omzet - $cash - $qris);
                 $unitCost = $trx > 0 ? ($omzet / $trx) : 0.0;
 
+                $opOmzet = round((float) $group->sum('op_omzet'), 2);
+                $opHpp = round((float) $group->sum('op_hpp'), 2);
+                $opMargin = round($opOmzet - $opHpp, 2);
+                $opMarginPct = $opOmzet > 0 ? round(($opMargin / $opOmzet) * 100, 1) : 0.0;
+                $opPct = $omzet > 0 ? round(($opOmzet / $omzet) * 100, 2) : 0.0;
+                $opQty = round((float) $group->sum('op_qty'), 2);
+                $opTrxCount = $group->where('has_op', true)->count();
+
                 return [
                     'cashier_name' => $first->staff_display_name,
                     'branch_name' => $first->branch->name ?? '-',
@@ -727,6 +1026,13 @@ class ReportingController extends Controller
                     'total_hpp' => $hpp,
                     'total_margin' => $margin,
                     'margin_pct' => $marginPct,
+                    'op_trx_count' => $opTrxCount,
+                    'op_qty' => $opQty,
+                    'op_omzet' => $opOmzet,
+                    'op_hpp' => $opHpp,
+                    'op_margin' => $opMargin,
+                    'op_margin_pct' => $opMarginPct,
+                    'op_pct' => $opPct,
                     'avg_basket' => $unitCost,
                     'unit_cost' => $unitCost,
                     'share_pct' => $totalOmzet > 0 ? round(($omzet / $totalOmzet) * 100, 1) : 0,
@@ -877,6 +1183,11 @@ class ReportingController extends Controller
             'totalHpp',
             'totalMargin',
             'overallMarginPct',
+            'totalOpOmzet',
+            'totalOpHpp',
+            'totalOpMargin',
+            'overallOpPct',
+            'hasOpProducts',
             'totalTrx',
             'overallUnitCost',
             'cashierSummary',

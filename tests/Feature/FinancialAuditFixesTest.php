@@ -19,6 +19,7 @@ use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockOpname;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductCategory;
+use App\Modules\Product\Models\ProductClass;
 use App\Modules\Product\Models\ProductUnit;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseInvoiceItem;
@@ -27,6 +28,7 @@ use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleItem;
 use App\Modules\Sales\Models\SaleReturn;
+use App\Modules\Sales\Models\SaleReturnItem;
 use App\Modules\Tenant\Models\Tenant;
 use App\Modules\User\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -1699,5 +1701,233 @@ class FinancialAuditFixesTest extends TestCase
 
         $this->assertDatabaseMissing('stock_opname_items', ['id' => $addedItem->id]);
         $this->assertDatabaseMissing('product_batches', ['id' => $addedBatch->id]);
+    }
+
+    public function test_sidebar_places_laporan_and_akuntansi_under_penjualan_and_marketing_at_bottom(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $res = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales'));
+
+        $res->assertOk();
+        $html = $res->getContent();
+
+        $posPenjualan = strpos($html, '<!-- 1. Dropdown Accordion: Penjualan -->');
+        $posLaporan = strpos($html, '<!-- 2. Dropdown Accordion: Laporan -->');
+        $posAkuntansi = strpos($html, '<!-- 3. Dropdown Accordion: Akuntansi & Keuangan -->');
+        $posMasterProduk = strpos($html, '<!-- 2. Dropdown Accordion: Master Produk -->');
+        $posMarketing = strpos($html, '<!-- Dropdown Accordion: Marketing (Dipindah ke Bawah) -->');
+        $posPengaturan = strpos($html, '<!-- 7. Dropdown Accordion: Pengaturan');
+
+        $this->assertNotFalse($posPenjualan);
+        $this->assertNotFalse($posLaporan);
+        $this->assertNotFalse($posAkuntansi);
+        $this->assertNotFalse($posMasterProduk);
+        $this->assertNotFalse($posMarketing);
+        $this->assertNotFalse($posPengaturan);
+
+        $this->assertTrue($posPenjualan < $posLaporan);
+        $this->assertTrue($posLaporan < $posAkuntansi);
+        $this->assertTrue($posAkuntansi < $posMasterProduk);
+        $this->assertTrue($posMasterProduk < $posMarketing);
+        $this->assertTrue($posMarketing < $posPengaturan);
+    }
+
+    public function test_sales_report_and_kpi_calculate_op_category_percentage_at_item_level(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $opClass = ProductClass::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'OP',
+            'name' => 'Obat Prioritas',
+            'is_active' => true,
+        ]);
+
+        $nonClass = ProductClass::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'NON',
+            'name' => 'Non Prioritas',
+            'is_active' => true,
+        ]);
+
+        $cat = ProductCategory::withoutGlobalScopes()->where('tenant_id', $env['tenant']->id)->firstOrFail();
+
+        $opProduct = Product::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'product_category_id' => $cat->id,
+            'product_class_id' => $opClass->id,
+            'base_unit_id' => $env['unit']->id,
+            'code' => 'OP-001',
+            'name' => 'Vitamin C Prioritas',
+            'buy_price' => 4000,
+            'sell_price' => 10000,
+            'min_stock' => 5,
+            'is_active' => true,
+        ]);
+
+        $nonProduct = Product::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'product_category_id' => $cat->id,
+            'product_class_id' => $nonClass->id,
+            'base_unit_id' => $env['unit']->id,
+            'code' => 'NON-001',
+            'name' => 'Obat Biasa NON',
+            'buy_price' => 6000,
+            'sell_price' => 10000,
+            'min_stock' => 5,
+            'is_active' => true,
+        ]);
+
+        $uncatProduct = $env['productA']; // product_class_id = null
+
+        $batchOp = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $opProduct->id,
+            'batch_number' => 'B-OP-1',
+            'expired_date' => now()->addYear()->toDateString(),
+            'initial_stock' => 50,
+            'current_stock' => 50,
+            'buy_price' => 4000,
+        ]);
+
+        // Nota campuran: OP (2 * 10000 = 20000, retur 1 = 10000 => net 10000)
+        // + NON (1 * 10000 = 10000)
+        // + Tidak Berkategori (2 * 5000 = 10000)
+        // Total net sales = 30000, OP net sales = 10000 => OP % = 33.33%
+        $sale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'staff_name' => 'ANGGI',
+            'invoice_number' => 'INV-MIX-OP-1',
+            'sale_date' => now(),
+            'subtotal' => 40000,
+            'grand_total' => 40000,
+            'amount_paid' => 40000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+        ]);
+
+        $itemOp = SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $opProduct->id,
+            'product_batch_id' => $batchOp->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 2,
+            'unit_price' => 10000,
+            'cost_price' => 4000,
+            'subtotal' => 20000,
+        ]);
+
+        SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $nonProduct->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 1,
+            'unit_price' => 10000,
+            'cost_price' => 6000,
+            'subtotal' => 10000,
+        ]);
+
+        SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $uncatProduct->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 2,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'subtotal' => 10000,
+        ]);
+
+        $saleReturn = SaleReturn::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'sale_id' => $sale->id,
+            'return_number' => 'RET-OP-1',
+            'return_date' => now(),
+            'total_amount' => 10000,
+            'compensation_type' => 'money',
+            'refund_method' => 'cash',
+            'user_id' => $env['kasir']->id,
+            'reason' => 'Kurangi jumlah',
+            'status' => 'completed',
+        ]);
+
+        SaleReturnItem::create([
+            'sale_return_id' => $saleReturn->id,
+            'sale_item_id' => $itemOp->id,
+            'product_id' => $opProduct->id,
+            'product_batch_id' => $batchOp->id,
+            'quantity' => 1,
+            'refund_price' => 10000,
+            'subtotal' => 10000,
+        ]);
+
+        // 1. All categories: total net 30000, OP net 10000 (33.33%)
+        $resAll = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales', ['staff' => 'ANGGI']));
+
+        $resAll->assertOk()
+            ->assertSee('Obat Prioritas (OP)')
+            ->assertSee('33,33%');
+
+        $this->assertEquals(30000.0, $resAll->viewData('allClassNetSales'));
+        $this->assertEquals(10000.0, $resAll->viewData('opNetSales'));
+        $this->assertEquals(33.33, $resAll->viewData('opPercentage'));
+
+        // 2. Filter by OP only: excludes NON & uncategorized items from totals and Detail Transaksi
+        $resOp = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales', ['staff' => 'ANGGI', 'product_class' => $opClass->id]));
+
+        $resOp->assertOk()
+            ->assertSee('Vitamin C Prioritas')
+            ->assertDontSee('Obat Biasa NON')
+            ->assertDontSee('Paracetamol 500mg');
+
+        $this->assertEquals(10000.0, $resOp->viewData('netSales'));
+        $this->assertEquals(8000.0, $resOp->viewData('totalHpp'));
+        $this->assertEquals(2000.0, $resOp->viewData('totalMargin'));
+        $this->assertEquals(33.33, $resOp->viewData('selectedCategoryPercentage'));
+
+        // 3. Filter by uncategorized only
+        $resUncat = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales', ['staff' => 'ANGGI', 'product_class' => 'uncategorized']));
+
+        $resUncat->assertOk()
+            ->assertSee('Paracetamol 500mg')
+            ->assertDontSee('Vitamin C Prioritas')
+            ->assertDontSee('Obat Biasa NON');
+        $this->assertEquals(10000.0, $resUncat->viewData('netSales'));
+
+        // 4. KPI Report & Excel export compute per-staff OP omzet & OP %
+        $resKpi = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.kpi', ['branch_id' => $env['branch']->id]));
+
+        $resKpi->assertOk()
+            ->assertSee('Obat Prioritas (OP)')
+            ->assertSee('33,33%');
+
+        $anggiKpi = collect($resKpi->viewData('cashierSummary'))->firstWhere('cashier_name', 'ANGGI');
+        $this->assertNotNull($anggiKpi);
+        $this->assertEquals(30000.0, $anggiKpi['total_omzet']);
+        $this->assertEquals(10000.0, $anggiKpi['op_omzet']);
+        $this->assertEquals(33.33, $anggiKpi['op_pct']);
+        $this->assertEquals(2000.0, $anggiKpi['op_margin']);
+
+        $resKpiExcel = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.kpi.export', ['branch_id' => $env['branch']->id]));
+
+        $resKpiExcel->assertOk()
+            ->assertSee('Omzet OP (Rp)', false)
+            ->assertSee('33,33%', false);
     }
 }

@@ -18,6 +18,7 @@
         'end_date' => $endDate,
         'staff' => $selectedStaff,
         'shift' => $selectedShift ?? 'all',
+        'product_class' => $selectedProductClass ?? 'all',
     ]);
     $hideCost = (bool) ($isCostLocked ?? false);
 @endphp
@@ -35,6 +36,9 @@
                 @endif
                 @if(($selectedShift ?? 'all') !== 'all')
                     &bull; Shift: <span class="font-semibold text-emerald-700">{{ $selectedShift }}</span>
+                @endif
+                @if(($selectedProductClass ?? 'all') !== 'all')
+                    &bull; Kategori Obat: <span class="font-semibold text-amber-700">{{ $selectedProductClassLabel ?? $selectedProductClass }}</span>
                 @endif
             </p>
         </div>
@@ -134,17 +138,32 @@
                     </div>
                 </div>
 
-                @if(($shiftOptions ?? collect())->isNotEmpty())
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">Kategori Obat</label>
+                        <select name="product_class" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700">
+                            <option value="all" {{ ($selectedProductClass ?? 'all') === 'all' ? 'selected' : '' }}>Semua Kategori</option>
+                            @foreach($productClassOptions ?? [] as $pcOpt)
+                                @php
+                                    $pcLabel = trim(($pcOpt->code ? "{$pcOpt->code} — " : '') . $pcOpt->name);
+                                    $isSelectedPc = (string) ($selectedProductClass ?? 'all') === (string) $pcOpt->id
+                                        || ($pcOpt->code && strcasecmp((string) ($selectedProductClass ?? ''), (string) $pcOpt->code) === 0);
+                                @endphp
+                                <option value="{{ $pcOpt->id }}" {{ $isSelectedPc ? 'selected' : '' }}>{{ $pcLabel }}</option>
+                            @endforeach
+                            <option value="uncategorized" {{ ($selectedProductClass ?? 'all') === 'uncategorized' ? 'selected' : '' }}>Tidak Berkategori</option>
+                        </select>
+                    </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">Shift</label>
                         <select name="shift" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700">
                             <option value="all" {{ ($selectedShift ?? 'all') === 'all' ? 'selected' : '' }}>Semua Shift</option>
-                            @foreach($shiftOptions as $shiftOpt)
+                            @foreach($shiftOptions ?? [] as $shiftOpt)
                                 <option value="{{ $shiftOpt }}" {{ ($selectedShift ?? 'all') === $shiftOpt ? 'selected' : '' }}>{{ $shiftOpt }}</option>
                             @endforeach
                         </select>
                     </div>
-                @endif
+                </div>
 
                 <div class="flex items-center justify-end gap-2 pt-1">
                     <a href="{{ route('reports.sales', ['start_date' => $startDate, 'end_date' => $endDate, 'tab' => $activeTab]) }}"
@@ -194,6 +213,36 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Strip Kontribusi Obat Prioritas (OP) / Kategori Terpilih -->
+            @if(($selectedProductClass ?? 'all') !== 'all')
+                <div class="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                        <span class="font-bold text-amber-900">Filter Kategori: {{ $selectedProductClassLabel ?? $selectedProductClass }}</span>
+                        <span class="text-[11px] text-amber-800 ml-1">
+                            (dari Total Omzet Semua Kategori: <span class="font-mono font-semibold">Rp {{ number_format($allClassNetSales ?? 0, 0, ',', '.') }}</span>)
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] text-amber-800">Persentase Kontribusi:</span>
+                        <span class="px-2 py-0.5 rounded bg-amber-600 text-white font-mono font-bold">{{ number_format($selectedCategoryPercentage ?? 0, 2, ',', '.') }}%</span>
+                    </div>
+                </div>
+            @elseif(! empty($opClassIds))
+                <div class="px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span class="font-bold text-emerald-900">Obat Prioritas (OP)</span>
+                        <span class="text-slate-600">Pendapatan OP: <span class="font-mono font-bold text-emerald-700">Rp {{ number_format($opNetSales ?? 0, 0, ',', '.') }}</span></span>
+                        @if(! $hideCost)
+                            <span class="text-slate-600">Margin OP: <span class="font-mono font-bold text-blue-700">Rp {{ number_format($opMargin ?? 0, 0, ',', '.') }}</span></span>
+                        @endif
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[11px] text-emerald-800 font-medium">Persentase OP:</span>
+                        <span class="px-2 py-0.5 rounded bg-emerald-600 text-white font-mono font-bold">{{ number_format($opPercentage ?? 0, 2, ',', '.') }}%</span>
+                    </div>
+                </div>
+            @endif
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
                 <!-- Sub-kolom Kiri -->
@@ -332,10 +381,22 @@
                     @forelse($salesList as $sRow)
                         @php
                             $rowStaff = $sRow->staff_name ?: ($sRow->cashierShift?->staff_name ?: ($sRow->cashier?->name ?? '-'));
-                            $rowReturn = (float) ($returnsBySale[$sRow->id] ?? 0);
-                            $rowNet = max(0.0, (float) $sRow->grand_total - $rowReturn);
-                            $rowHpp = (float) ($hppBySale[$sRow->id] ?? 0);
-                            $rowMargin = $rowNet - $rowHpp;
+                            $isCatFiltered = ($selectedProductClass ?? 'all') !== 'all';
+                            $rowItems = $isCatFiltered
+                                ? ($filteredItemsBySale[$sRow->id] ?? collect())
+                                : $sRow->items;
+                            if ($isCatFiltered && isset($filteredRowMetricsBySale[$sRow->id])) {
+                                $rowMetric = $filteredRowMetricsBySale[$sRow->id];
+                                $rowReturn = (float) $rowMetric['return'];
+                                $rowNet = (float) $rowMetric['net'];
+                                $rowHpp = (float) $rowMetric['hpp'];
+                                $rowMargin = (float) $rowMetric['margin'];
+                            } else {
+                                $rowReturn = (float) ($returnsBySale[$sRow->id] ?? 0);
+                                $rowNet = max(0.0, (float) $sRow->grand_total - $rowReturn);
+                                $rowHpp = (float) ($hppBySale[$sRow->id] ?? 0);
+                                $rowMargin = $rowNet - $rowHpp;
+                            }
                         @endphp
                         <tr class="hover:bg-slate-50 align-top">
                             <td class="py-2 px-3 font-mono whitespace-nowrap">
@@ -357,9 +418,21 @@
                             <td class="py-2 px-3 text-slate-700">{{ $sRow->customer->name ?? 'Umum' }}</td>
                             <td class="py-2 px-3">
                                 <div class="space-y-0.5 text-[11px]">
-                                    @foreach($sRow->items as $it)
+                                    @foreach($rowItems as $it)
+                                        @php
+                                            $pcCodeRaw = trim((string) ($it->product?->productClass?->code ?? ''));
+                                            $pcNameRaw = trim((string) ($it->product?->productClass?->name ?? ''));
+                                            $pcBadgeCode = $pcCodeRaw !== '' ? $pcCodeRaw : $pcNameRaw;
+                                            $isOpItem = strtoupper($pcCodeRaw) === 'OP'
+                                                || ($pcCodeRaw === '' && strtolower($pcNameRaw) === 'obat prioritas');
+                                        @endphp
                                         <div class="flex items-center justify-between gap-3">
-                                            <span class="text-slate-800">{{ $it->product->name ?? '-' }}</span>
+                                            <span class="text-slate-800">
+                                                {{ $it->product->name ?? '-' }}
+                                                @if($pcBadgeCode !== '')
+                                                    <span class="ml-1 inline-block px-1.5 py-0.2 rounded text-[9px] font-bold {{ $isOpItem ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600' }}">{{ $pcBadgeCode }}</span>
+                                                @endif
+                                            </span>
                                             <span class="font-mono text-slate-500 whitespace-nowrap">{{ number_format((float) $it->quantity, 0, ',', '.') }} {{ $it->product->baseUnit->code ?? 'pcs' }} &times; Rp {{ number_format((float) $it->unit_price, 0, ',', '.') }}</span>
                                         </div>
                                     @endforeach
