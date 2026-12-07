@@ -2077,4 +2077,32 @@ class FinancialAuditFixesTest extends TestCase
             ->get(route('reports.kpi', ['branch_id' => $env['branch']->id]));
         $this->assertEquals(475000.0, $resReset->viewData('totalOpBonus'));
     }
+
+    public function test_realistic_complete_testing_seeder_populates_classes_op_sales_care_and_returns(): void
+    {
+        $env = $this->seedEnvironment();
+        $cat = ProductCategory::withoutGlobalScopes()->where('tenant_id', $env['tenant']->id)->firstOrFail();
+
+        foreach (range(1, 5) as $idx) {
+            Product::withoutGlobalScopes()->create([
+                'tenant_id' => $env['tenant']->id,
+                'product_category_id' => $cat->id,
+                'base_unit_id' => $env['unit']->id,
+                'code' => 'SEED-PRD-'.$idx,
+                'name' => 'Obat Seed '.$idx,
+                'buy_price' => 10000,
+                'sell_price' => 12000 + ($idx * 4000),
+                'min_stock' => 5,
+                'is_active' => true,
+            ]);
+        }
+
+        $this->seed(\Database\Seeders\RealisticCompleteTestingSeeder::class);
+
+        $this->assertTrue(ProductClass::withoutGlobalScopes()->where('code', 'OP')->exists());
+        $this->assertTrue(ProductClass::withoutGlobalScopes()->where('code', 'NON')->exists());
+        $this->assertGreaterThan(0, Sale::withoutGlobalScopes()->where('invoice_number', 'like', 'INV-OPK-%')->count());
+        $this->assertGreaterThan(0, SaleReturn::withoutGlobalScopes()->count());
+        $this->assertGreaterThan(0, \App\Modules\Sales\Models\PharmacyCareRecord::withoutGlobalScopes()->count());
+    }
 }
