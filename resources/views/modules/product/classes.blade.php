@@ -47,7 +47,7 @@
             </button>
         </form>
 
-        @if(auth()->user()?->hasPermission('products.manage'))
+        @if(\App\Modules\User\Services\AccessControlService::can(auth()->user(), 'products.manage'))
             <button type="button" @click="openCreate()"
                 class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition shadow-xs">
                 <span>+ Tambah Kelas</span>
@@ -90,7 +90,7 @@
                                 @endif
                             </td>
                             <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1">
-                                @if(auth()->user()?->hasPermission('products.manage'))
+                                @if(\App\Modules\User\Services\AccessControlService::can(auth()->user(), 'products.manage'))
                                     <button type="button"
                                         @click="openEdit({{ $pc->id }}, @js($pc->name), @js($pc->code), {{ $pc->is_active ? 'true' : 'false' }})"
                                         class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer">

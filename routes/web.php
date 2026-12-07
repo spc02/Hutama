@@ -61,6 +61,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/products/margin-categories/{marginCategory}', [ProductController::class, 'destroyMarginCategory'])->middleware('perm:products.manage')->name('products.margin_categories.destroy');
     Route::get('/products/categories', [ProductController::class, 'categories'])->middleware('perm:products.view')->name('products.categories');
     Route::post('/products/categories', [ProductController::class, 'storeCategory'])->middleware('perm:products.manage')->name('products.categories.store');
+    Route::put('/products/categories/{productCategory}', [ProductController::class, 'updateCategory'])->middleware('perm:products.manage')->name('products.categories.update');
+    Route::delete('/products/categories/{productCategory}', [ProductController::class, 'destroyCategory'])->middleware('perm:products.manage')->name('products.categories.destroy');
     Route::get('/products/classes', [ProductController::class, 'classes'])->middleware('perm:products.view')->name('products.classes');
     Route::post('/products/classes', [ProductController::class, 'storeClass'])->middleware('perm:products.manage')->name('products.classes.store');
     Route::put('/products/classes/{productClass}', [ProductController::class, 'updateClass'])->middleware('perm:products.manage')->name('products.classes.update');

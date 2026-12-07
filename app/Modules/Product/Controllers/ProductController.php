@@ -678,11 +678,20 @@ class ProductController extends Controller
     }
 
     // --- KATEGORI PRODUK ---
-    public function categories(): View
+    public function categories(Request $request): View
     {
-        $categories = ProductCategory::withCount('products')->orderBy('name')->get();
+        $search = trim((string) $request->input('q', ''));
 
-        return view('modules.product.categories', compact('categories'));
+        $categories = ProductCategory::withCount('products')
+            ->when($search !== '', fn ($q) => $q->where(function ($sub) use ($search) {
+                $sub->where('name', 'like', "%{$search}%")
+                    ->orWhere('code', 'like', "%{$search}%");
+            }))
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('modules.product.categories', compact('categories', 'search'));
     }
 
     public function storeCategory(Request $request): RedirectResponse
@@ -693,7 +702,9 @@ class ProductController extends Controller
         ]);
 
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
-        $code = ! empty($validated['code']) ? strtoupper(trim($validated['code'])) : 'KAT-'.str_pad((string) (ProductCategory::count() + 1), 2, '0', STR_PAD_LEFT);
+        $code = ! empty($validated['code'])
+            ? strtoupper(trim($validated['code']))
+            : 'KAT-'.str_pad((string) ((int) ProductCategory::max('id') + 1), 2, '0', STR_PAD_LEFT);
 
         ProductCategory::create([
             'tenant_id' => $tenantId,
@@ -702,6 +713,29 @@ class ProductController extends Controller
         ]);
 
         return back()->with('success', "Kategori '{$validated['name']}' berhasil ditambahkan.");
+    }
+
+    public function updateCategory(Request $request, ProductCategory $productCategory): RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => ['nullable', 'string', 'max:50'],
+            'name' => ['required', 'string', 'max:100'],
+        ]);
+
+        $productCategory->update([
+            'code' => ! empty($validated['code']) ? strtoupper(trim($validated['code'])) : $productCategory->code,
+            'name' => trim($validated['name']),
+        ]);
+
+        return back()->with('success', "Kategori '{$productCategory->name}' berhasil diperbarui.");
+    }
+
+    public function destroyCategory(ProductCategory $productCategory): RedirectResponse
+    {
+        $name = $productCategory->name;
+        $productCategory->delete();
+
+        return back()->with('success', "Kategori '{$name}' berhasil dihapus.");
     }
 
     // --- KELAS PRODUK ---

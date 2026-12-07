@@ -53,7 +53,7 @@
             </button>
         </form>
 
-        @if(auth()->user()?->hasPermission('products.manage'))
+        @if(\App\Modules\User\Services\AccessControlService::can(auth()->user(), 'products.manage'))
             <button type="button" @click="openCreate()"
                 class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition shadow-xs">
                 <span>+ Tambah Kategori</span>
@@ -100,7 +100,7 @@
                                 @endif
                             </td>
                             <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1">
-                                @if(auth()->user()?->hasPermission('products.manage'))
+                                @if(\App\Modules\User\Services\AccessControlService::can(auth()->user(), 'products.manage'))
                                     <button type="button"
                                         @click="openEdit({{ $mc->id }}, @js($mc->name), '{{ $mc->markup_main }}', '{{ $mc->markup_prescription }}', '{{ $mc->markup_wholesale }}', {{ $mc->is_active ? 'true' : 'false' }})"
                                         class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer">

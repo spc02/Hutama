@@ -2105,4 +2105,87 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertGreaterThan(0, SaleReturn::withoutGlobalScopes()->count());
         $this->assertGreaterThan(0, \App\Modules\Sales\Models\PharmacyCareRecord::withoutGlobalScopes()->count());
     }
+
+    public function test_owner_sees_and_can_crud_product_categories_margin_categories_and_classes(): void
+    {
+        $env = $this->seedEnvironment();
+
+        // Owner (non-superadmin) must see CRUD buttons on all 3 pages
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('products.categories'))
+            ->assertOk()
+            ->assertSee('+ Tambah Kategori');
+
+        $this->actingAs($env['owner'])
+            ->get(route('products.margin_categories'))
+            ->assertOk()
+            ->assertSee('+ Tambah Kategori');
+
+        $this->actingAs($env['owner'])
+            ->get(route('products.classes'))
+            ->assertOk()
+            ->assertSee('+ Tambah Kelas');
+
+        // 1. Kategori Produk CRUD
+        $this->actingAs($env['owner'])
+            ->post(route('products.categories.store'), ['code' => 'VIT', 'name' => 'Vitamin Anak'])
+            ->assertSessionHas('success');
+
+        $cat = ProductCategory::withoutGlobalScopes()->where('code', 'VIT')->firstOrFail();
+
+        $this->actingAs($env['owner'])
+            ->put(route('products.categories.update', $cat), ['code' => 'VIT-2', 'name' => 'Vitamin & Suplemen'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('product_categories', ['id' => $cat->id, 'code' => 'VIT-2', 'name' => 'Vitamin & Suplemen']);
+
+        $this->actingAs($env['owner'])
+            ->delete(route('products.categories.destroy', $cat))
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('product_categories', ['id' => $cat->id]);
+
+        // 2. Kategori Margin CRUD
+        $this->actingAs($env['owner'])
+            ->post(route('products.margin_categories.store'), [
+                'name' => 'Margin Test',
+                'markup_main' => 25,
+                'markup_prescription' => 30,
+                'markup_wholesale' => 15,
+                'is_active' => 1,
+            ])
+            ->assertSessionHas('success');
+        $mc = \App\Modules\Product\Models\MarginCategory::withoutGlobalScopes()->where('name', 'Margin Test')->firstOrFail();
+
+        $this->actingAs($env['owner'])
+            ->put(route('products.margin_categories.update', $mc), [
+                'name' => 'Margin Test Update',
+                'markup_main' => 35,
+                'markup_prescription' => 40,
+                'markup_wholesale' => 20,
+                'is_active' => 1,
+            ])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('margin_categories', ['id' => $mc->id, 'name' => 'Margin Test Update']);
+
+        $this->actingAs($env['owner'])
+            ->delete(route('products.margin_categories.destroy', $mc))
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('margin_categories', ['id' => $mc->id]);
+
+        // 3. Kelas Produk CRUD
+        $this->actingAs($env['owner'])
+            ->post(route('products.classes.store'), ['code' => 'OP2', 'name' => 'Prioritas 2', 'is_active' => 1])
+            ->assertSessionHas('success');
+        $pc = ProductClass::withoutGlobalScopes()->where('code', 'OP2')->firstOrFail();
+
+        $this->actingAs($env['owner'])
+            ->put(route('products.classes.update', $pc), ['code' => 'OP2U', 'name' => 'Prioritas 2 Updated', 'is_active' => 1])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('product_classes', ['id' => $pc->id, 'code' => 'OP2U', 'name' => 'Prioritas 2 Updated']);
+
+        $this->actingAs($env['owner'])
+            ->delete(route('products.classes.destroy', $pc))
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('product_classes', ['id' => $pc->id]);
+    }
 }
