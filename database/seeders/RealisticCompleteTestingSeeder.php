@@ -161,17 +161,18 @@ class RealisticCompleteTestingSeeder extends Seeder
             ->where('tenant_id', $tenantId)
             ->pluck('id', 'code');
 
-        // Target persentase OP agar semua tier bonus (0%, Tier 1, Tier 2, Tier 3, Tier 4) tampil riil
+        // Target persentase OP agar di SETIAP cabang ada karyawan yang dapat bonus (Tier 1-4) & yang belum capai (<27%)
         $branchProfiles = [
             0 => [
-                ['staff' => 'Alya', 'shift' => 'Shift Pagi (07:00 - 14:00)', 'op_qty' => 11, 'non_qty' => 14], // ~44% (Tier 4: Rp 175.000)
-                ['staff' => 'Titi', 'shift' => 'Shift Siang (14:00 - 21:00)', 'op_qty' => 9, 'non_qty' => 15],  // ~37.5% (Tier 3: Rp 150.000)
-                ['staff' => 'Dinda', 'shift' => 'Shift Siang (14:00 - 21:00)', 'op_qty' => 8, 'non_qty' => 17], // ~32% (Tier 2: Rp 100.000)
+                ['staff' => 'Alya', 'shift' => 'Shift Pagi (07:00 - 14:00)', 'op_qty' => 11, 'non_qty' => 14, 'target_pct' => 0.44],  // Tier 4: Rp 175.000
+                ['staff' => 'Titi', 'shift' => 'Shift Siang (14:00 - 21:00)', 'op_qty' => 9, 'non_qty' => 15, 'target_pct' => 0.375],  // Tier 3: Rp 150.000
+                ['staff' => 'Dinda', 'shift' => 'Shift Siang (14:00 - 21:00)', 'op_qty' => 8, 'non_qty' => 20, 'target_pct' => 0.285], // Tier 1: Rp 50.000
+                ['staff' => 'Rizky', 'shift' => 'Shift Pagi (07:00 - 14:00)', 'op_qty' => 4, 'non_qty' => 18, 'target_pct' => 0.18],   // Belum Capai: Rp 0
             ],
             1 => [
-                ['staff' => 'Nila', 'shift' => 'Shift Pagi (07:00 - 14:00)', 'op_qty' => 7, 'non_qty' => 18],  // ~28% (Tier 1: Rp 50.000)
-                ['staff' => 'Firda', 'shift' => 'Shift Siang (14:00 - 21:00)', 'op_qty' => 10, 'non_qty' => 13], // ~43% (Tier 4: Rp 175.000)
-                ['staff' => 'Afis', 'shift' => 'Shift Pagi (07:00 - 14:00)', 'op_qty' => 4, 'non_qty' => 16],   // ~20% (< 27%: Rp 0)
+                ['staff' => 'Firda', 'shift' => 'Shift Siang (14:00 - 21:00)', 'op_qty' => 10, 'non_qty' => 13, 'target_pct' => 0.43], // Tier 4: Rp 175.000
+                ['staff' => 'Nila', 'shift' => 'Shift Pagi (07:00 - 14:00)', 'op_qty' => 8, 'non_qty' => 17, 'target_pct' => 0.325],   // Tier 2: Rp 100.000
+                ['staff' => 'Afis', 'shift' => 'Shift Pagi (07:00 - 14:00)', 'op_qty' => 4, 'non_qty' => 17, 'target_pct' => 0.19],    // Belum Capai: Rp 0
             ],
         ];
 
@@ -324,6 +325,149 @@ class RealisticCompleteTestingSeeder extends Seeder
                             JournalEntryLine::create(['journal_entry_id' => $entry->id, 'chart_of_account_id' => $coaIds['4-1001'], 'debit' => 0, 'credit' => $grandTotal, 'memo' => "Pendapatan {$invNo}"]);
                             JournalEntryLine::create(['journal_entry_id' => $entry->id, 'chart_of_account_id' => $coaIds['5-1001'], 'debit' => $totalHpp, 'credit' => 0, 'memo' => "HPP {$invNo}"]);
                             JournalEntryLine::create(['journal_entry_id' => $entry->id, 'chart_of_account_id' => $coaIds['1-1004'], 'debit' => 0, 'credit' => $totalHpp, 'memo' => "Persediaan {$invNo}"]);
+                        }
+
+                        $createdCount++;
+                    });
+                }
+            }
+
+            // Penyeimbang otomatis agar persentase OP bulanan tiap karyawan tetap akurat meski sudah ada ribuan transaksi dari RealisticOneYearSeeder
+            $monthWindows = [
+                [now()->startOfMonth(), now()->endOfMonth(), now()->subHours(1)],
+                [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfMonth(), now()->subMonthNoOverflow()->endOfMonth()->setTime(15, 0)],
+            ];
+
+            foreach ($monthWindows as $mIdx => [$mStart, $mEnd, $balDate]) {
+                if ($balDate->gt(now())) {
+                    $balDate = now()->subMinutes(15);
+                }
+
+                foreach ($profiles as $pIdx => $prof) {
+                    $balInvNo = sprintf('INV-OPB-%s-%s-%02d', $branch->code, $mStart->format('ym'), $pIdx + 1);
+                    if (Sale::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('invoice_number', $balInvNo)->exists()) {
+                        continue;
+                    }
+
+                    $staffSales = Sale::withoutGlobalScopes()
+                        ->where('tenant_id', $tenantId)
+                        ->where('branch_id', $branch->id)
+                        ->where('status', 'completed')
+                        ->where('staff_name', $prof['staff'])
+                        ->whereBetween('sale_date', [$mStart->format('Y-m-d 00:00:00'), $mEnd->format('Y-m-d 23:59:59')])
+                        ->with('items.product')
+                        ->get();
+
+                    $curTotal = (float) $staffSales->sum('grand_total');
+                    $curOp = 0.0;
+                    foreach ($staffSales as $ss) {
+                        foreach ($ss->items as $it) {
+                            if ((int) ($it->product?->product_class_id ?? 0) === (int) $opClass->id) {
+                                $curOp += (float) $it->subtotal;
+                            }
+                        }
+                    }
+
+                    if ($curTotal <= 0) {
+                        continue;
+                    }
+
+                    $target = (float) $prof['target_pct'];
+                    $curPct = $curOp / $curTotal;
+                    if (abs($curPct - $target) <= 0.015) {
+                        continue;
+                    }
+
+                    $isNeedOp = $curPct < $target;
+                    $delta = $isNeedOp
+                        ? max(0.0, ($target * $curTotal - $curOp) / (1.0 - $target))
+                        : max(0.0, ($curOp / $target) - $curTotal);
+
+                    $prod = $isNeedOp ? $opProducts->first() : $nonProducts->first();
+                    $unitPrice = max(10000.0, round((float) $prod->sell_price, -2));
+                    $qty = max(1, (int) round($delta / $unitPrice));
+                    $lineTotal = round($qty * $unitPrice, 2);
+                    $costPrice = (float) $prod->buy_price > 0 && (float) $prod->buy_price < $unitPrice
+                        ? (float) $prod->buy_price
+                        : round($unitPrice * ($isNeedOp ? 0.58 : 0.78), 2);
+                    $hppTotal = round($qty * $costPrice, 2);
+
+                    DB::transaction(function () use (
+                        $tenantId,
+                        $branch,
+                        $defaultUser,
+                        $customer,
+                        $prof,
+                        $balInvNo,
+                        $balDate,
+                        $lineTotal,
+                        $prod,
+                        $qty,
+                        $unitPrice,
+                        $costPrice,
+                        $hppTotal,
+                        $coaIds,
+                        &$createdCount
+                    ): void {
+                        $sale = Sale::create([
+                            'tenant_id' => $tenantId,
+                            'branch_id' => $branch->id,
+                            'user_id' => $defaultUser->id,
+                            'customer_id' => $customer?->id,
+                            'invoice_number' => $balInvNo,
+                            'staff_name' => $prof['staff'],
+                            'work_shift_name' => $prof['shift'],
+                            'sale_date' => $balDate,
+                            'sale_type' => 'regular',
+                            'subtotal' => $lineTotal,
+                            'discount_amount' => 0,
+                            'tax_amount' => 0,
+                            'grand_total' => $lineTotal,
+                            'amount_paid' => $lineTotal,
+                            'change_due' => 0,
+                            'balance_due' => 0,
+                            'payment_method' => 'qris',
+                            'payment_status' => 'paid',
+                            'status' => 'completed',
+                            'notes' => 'Transaksi penyeimbang KPI Obat Prioritas (OP)',
+                        ]);
+
+                        $batch = ProductBatch::withoutGlobalScopes()
+                            ->where('branch_id', $branch->id)
+                            ->where('product_id', $prod->id)
+                            ->first();
+
+                        SaleItem::create([
+                            'sale_id' => $sale->id,
+                            'product_id' => $prod->id,
+                            'product_batch_id' => $batch?->id,
+                            'unit_id' => $prod->base_unit_id,
+                            'quantity' => $qty,
+                            'unit_price' => $unitPrice,
+                            'cost_price' => $costPrice,
+                            'discount_amount' => 0,
+                            'subtotal' => $lineTotal,
+                        ]);
+
+                        if (isset($coaIds['1-1002'], $coaIds['4-1001'], $coaIds['5-1001'], $coaIds['1-1004'])) {
+                            $entry = JournalEntry::create([
+                                'tenant_id' => $tenantId,
+                                'branch_id' => $branch->id,
+                                'entry_number' => 'JRN-'.$balInvNo,
+                                'entry_date' => $balDate->toDateString(),
+                                'description' => "Penjualan KPI OP {$balInvNo} ({$prof['staff']})",
+                                'reference_type' => 'Sale',
+                                'reference_id' => $sale->id,
+                                'total_debit' => $lineTotal + $hppTotal,
+                                'total_credit' => $lineTotal + $hppTotal,
+                                'status' => 'posted',
+                                'user_id' => $defaultUser->id,
+                            ]);
+
+                            JournalEntryLine::create(['journal_entry_id' => $entry->id, 'chart_of_account_id' => $coaIds['1-1002'], 'debit' => $lineTotal, 'credit' => 0, 'memo' => "Penerimaan {$balInvNo}"]);
+                            JournalEntryLine::create(['journal_entry_id' => $entry->id, 'chart_of_account_id' => $coaIds['4-1001'], 'debit' => 0, 'credit' => $lineTotal, 'memo' => "Pendapatan {$balInvNo}"]);
+                            JournalEntryLine::create(['journal_entry_id' => $entry->id, 'chart_of_account_id' => $coaIds['5-1001'], 'debit' => $hppTotal, 'credit' => 0, 'memo' => "HPP {$balInvNo}"]);
+                            JournalEntryLine::create(['journal_entry_id' => $entry->id, 'chart_of_account_id' => $coaIds['1-1004'], 'debit' => 0, 'credit' => $hppTotal, 'memo' => "Persediaan {$balInvNo}"]);
                         }
 
                         $createdCount++;
