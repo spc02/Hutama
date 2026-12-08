@@ -2188,4 +2188,19 @@ class FinancialAuditFixesTest extends TestCase
             ->assertSessionHas('success');
         $this->assertDatabaseMissing('product_classes', ['id' => $pc->id]);
     }
+
+    public function test_realistic_today_230_sales_seeder_creates_230_transactions(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $this->seed(\Database\Seeders\RealisticToday230SalesSeeder::class);
+
+        $todayStr = now()->toDateString();
+        $count = Sale::withoutGlobalScopes()
+            ->where('tenant_id', $env['tenant']->id)
+            ->whereBetween('sale_date', ["{$todayStr} 00:00:00", "{$todayStr} 23:59:59"])
+            ->count();
+
+        $this->assertSame(230, $count);
+    }
 }
