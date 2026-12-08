@@ -332,7 +332,7 @@ class PharmacyCompleteWorkflowsTest extends TestCase
                 ],
             ],
         ]);
-        $response->assertRedirect(route('prescriptions.index'));
+        $response->assertRedirect(route('prescriptions.create'));
 
         $prescription = Prescription::withoutGlobalScopes()->where('patient_name', 'Ny. Maria Kristina')->first();
         $this->assertNotNull($prescription);

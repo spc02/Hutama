@@ -193,7 +193,7 @@ class MarginClassAndPrescriptionSaleTest extends TestCase
             'amount_paid' => 15000,
         ]);
 
-        $res->assertRedirect(route('prescriptions.index'));
+        $res->assertRedirect(route('sales.index'));
 
         $rx = Prescription::withoutGlobalScopes()->first();
         $this->assertNotNull($rx);

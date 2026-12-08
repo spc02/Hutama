@@ -20,7 +20,7 @@
         <!-- Top Bar -->
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
-                <a href="{{ route('prescriptions.index') }}"
+                <a href="{{ route('sales.index') }}"
                     class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 transition">
                     <span>&larr; Daftar Penjualan</span>
                 </a>

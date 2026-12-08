@@ -226,7 +226,7 @@
             { title: 'Piutang Pelanggan & Pelunasan', url: '{{ route('sales.receivables') }}', group: 'Penjualan', hotkey: '' },
             { title: 'Catatan Obat Kosong (Pasien)', url: '{{ route('sales.missed') }}', group: 'Penjualan', hotkey: '' },
             { title: 'Promo Voucher & WA Blast', url: '{{ route('marketing.vouchers') }}', group: 'Penjualan', hotkey: '' },
-            { title: 'Penjualan Resep Dokter', url: '{{ route('prescriptions.index') }}', group: 'Penjualan', hotkey: '' },
+            { title: 'Penjualan Resep Dokter', url: '{{ route('prescriptions.create') }}', group: 'Penjualan', hotkey: '' },
             { title: 'Shift Kasir & Rekonsiliasi', url: '{{ route('shifts.index') }}', group: 'Penjualan', hotkey: '' },
             { title: 'Retur Penjualan Pasien', url: '{{ route('sales.returns') }}', group: 'Penjualan', hotkey: '' },
             { title: 'Cek Harga & Stok Lintas Cabang', url: '{{ route('inventory.price_check') }}', group: 'Stok & Obat', hotkey: '' },
@@ -403,7 +403,7 @@
                             <a href="{{ route('sales.pos') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.pos*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 POS Kasir
                             </a>
-                            <a href="{{ route('prescriptions.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('prescriptions.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                            <a href="{{ route('prescriptions.create') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('prescriptions.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Penjualan Resep
                             </a>
                             <a href="{{ route('sales.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('sales.index') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
@@ -867,7 +867,7 @@
                     <a href="{{ route('dashboard') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Dashboard Utama</a>
                     <a href="{{ route('sales.pos') }}" class="block py-2 px-2.5 rounded-lg font-bold text-emerald-400 bg-slate-900">Kasir POS (F2)</a>
                     <a href="{{ route('sales.index') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Daftar Transaksi</a>
-                    <a href="{{ route('prescriptions.index') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Resep Dokter</a>
+                    <a href="{{ route('prescriptions.create') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Penjualan Resep</a>
                     <a href="{{ route('products.index') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Katalog Obat</a>
                     <a href="{{ route('inventory.batches') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Batch & Expired</a>
                     <a href="{{ route('purchasing.orders') }}" class="block py-2 px-2.5 rounded-lg hover:bg-slate-900">Surat Pesanan (PO)</a>

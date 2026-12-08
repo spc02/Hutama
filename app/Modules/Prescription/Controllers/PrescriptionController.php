@@ -28,15 +28,9 @@ class PrescriptionController extends Controller
         protected SalesService $salesService
     ) {}
 
-    public function index(): View
+    public function index(): RedirectResponse
     {
-        $branchId = TenantContext::getBranchId() ?? auth()->user()->current_branch_id ?? Branch::where('is_active', true)->value('id');
-        $prescriptions = Prescription::with(['doctor', 'pharmacist', 'items.product.baseUnit', 'sale:id,prescription_id,invoice_number'])
-            ->where('branch_id', $branchId)
-            ->latest()
-            ->paginate(15);
-
-        return view('modules.prescription.index', compact('prescriptions'));
+        return redirect()->route('prescriptions.create');
     }
 
     public function create(): View
@@ -235,15 +229,15 @@ class PrescriptionController extends Controller
         }
 
         if ($result['sale']) {
-            return redirect()->route('prescriptions.index')->with(
+            return redirect()->route('sales.index')->with(
                 'success',
                 "Penjualan Resep {$result['prescription']->prescription_number} berhasil ditebus & disimpan (Faktur {$result['sale']->invoice_number})."
             );
         }
 
-        return redirect()->route('prescriptions.index')->with(
+        return redirect()->route('prescriptions.create')->with(
             'success',
-            'Resep dokter baru berhasil didaftarkan dan menunggu skrining farmasi Apoteker.'
+            'Resep dokter baru berhasil disimpan dan siap diproses di kasir POS.'
         );
     }
 

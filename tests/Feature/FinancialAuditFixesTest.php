@@ -2420,7 +2420,7 @@ class FinancialAuditFixesTest extends TestCase
                 'amount_paid' => 15000,
             ]);
 
-        $res->assertRedirect(route('prescriptions.index'));
+        $res->assertRedirect(route('sales.index'));
         $res->assertSessionHas('success');
 
         $rx = \App\Modules\Prescription\Models\Prescription::withoutGlobalScopes()->latest('id')->first();
@@ -2434,12 +2434,17 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertEquals(15000.0, (float) $sale->grand_total);
         $this->assertEquals(0.0, (float) $sale->change_due);
 
-        $indexRes = $this->actingAs($env['kasir'])
+        $salesIndexRes = $this->actingAs($env['kasir'])
             ->withSession(['active_branch_id' => $env['branch']->id])
-            ->get(route('prescriptions.index'));
-        $indexRes->assertOk();
-        $indexRes->assertSee('Sudah Ditebus');
-        $indexRes->assertSee($sale->invoice_number);
+            ->get(route('sales.index'));
+        $salesIndexRes->assertOk();
+        $salesIndexRes->assertSee('Resep Dokter');
+        $salesIndexRes->assertSee($sale->invoice_number);
+
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('prescriptions.index'))
+            ->assertRedirect(route('prescriptions.create'));
     }
 
     public function test_pos_checkout_with_validated_prescription_marks_prescription_completed(): void
