@@ -465,11 +465,24 @@
                                         class="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-md font-mono text-xs text-right">
                                 </td>
 
-                                <td class="py-2 px-2 text-right font-mono pt-2 whitespace-nowrap">
-                                    <div class="font-semibold text-emerald-600">Rp <span x-text="formatRupiah(lineHppAcquisition(item))"></span></div>
-                                    <div class="text-[10px] text-slate-400" x-text="'/ ' + getBaseUnitName(item.product_id)"></div>
+                                <td class="py-2 px-2 text-right font-mono pt-2 whitespace-nowrap transition-colors"
+                                    :style="hppTrendStyle(item)">
+                                    <div class="font-bold text-emerald-800 underline decoration-dotted underline-offset-4">Rp <span x-text="formatRupiah(lineHppAcquisition(item))"></span></div>
+                                    <template x-if="hppTrend(item) === 'down'">
+                                        <div class="text-[10px] font-sans text-slate-800 mt-0.5">
+                                            &#9660; turun Rp <span x-text="formatRupiah(Math.abs(lineHppAcquisition(item) - getPrevBuyPrice(item.product_id)))"></span>
+                                            &middot; beli sblm Rp <span x-text="formatRupiah(getPrevBuyPrice(item.product_id))"></span>
+                                        </div>
+                                    </template>
+                                    <template x-if="hppTrend(item) === 'up'">
+                                        <div class="text-[10px] font-sans text-slate-800 mt-0.5">
+                                            &#9650; naik Rp <span x-text="formatRupiah(Math.abs(lineHppAcquisition(item) - getPrevBuyPrice(item.product_id)))"></span>
+                                            &middot; beli sblm Rp <span x-text="formatRupiah(getPrevBuyPrice(item.product_id))"></span>
+                                        </div>
+                                    </template>
+                                    <div class="text-[10px] text-slate-500" x-text="'/ ' + getBaseUnitName(item.product_id)"></div>
                                     <div x-show="item.product_id" class="text-[10px] mt-0.5"
-                                        :class="lineHppAcquisition(item) >= getSellPrice(item.product_id) ? 'font-bold text-rose-600' : 'text-slate-500'">
+                                        :class="lineHppAcquisition(item) >= getSellPrice(item.product_id) ? 'font-bold text-rose-600' : 'text-slate-600'">
                                         Jual: Rp <span x-text="formatRupiah(getSellPrice(item.product_id))"></span><span x-show="lineHppAcquisition(item) >= getSellPrice(item.product_id)"> (Cek!)</span>
                                     </div>
                                 </td>
@@ -867,6 +880,26 @@ function invoiceForm(config) {
         getSellPrice(productId) {
             const p = this.products.find(x => x.id === String(productId));
             return p ? Number(p.sell_price || 0) : 0;
+        },
+        getPrevBuyPrice(productId) {
+            const p = this.products.find(x => x.id === String(productId));
+            return p ? Number(p.buy_price || 0) : 0;
+        },
+        hppTrend(item) {
+            if (!item.product_id) return 'none';
+            const prev = this.getPrevBuyPrice(item.product_id);
+            const curr = this.lineHppAcquisition(item);
+            if (prev <= 0 || curr <= 0) return 'none';
+            const diff = curr - prev;
+            if (diff < -0.5) return 'down';
+            if (diff > 0.5) return 'up';
+            return 'same';
+        },
+        hppTrendStyle(item) {
+            const t = this.hppTrend(item);
+            if (t === 'down') return 'background-color: #c8f3dc;';
+            if (t === 'up') return 'background-color: #fceeb5;';
+            return '';
         },
         needsConversionCheck(item) {
             if (!item.product_id || !item.unit_id) return false;

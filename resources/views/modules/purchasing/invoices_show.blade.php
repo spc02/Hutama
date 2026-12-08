@@ -184,13 +184,13 @@
                                     @endif
                                 </td>
                                 @php
-                                    $hppCellClass = match ($cmp['trend']) {
-                                        'down' => 'bg-emerald-100/80 text-emerald-950',
-                                        'up' => 'bg-amber-100/80 text-amber-950',
-                                        default => 'bg-white text-slate-900',
+                                    $hppCellStyle = match ($cmp['trend']) {
+                                        'down' => 'background-color: #c8f3dc;',
+                                        'up' => 'background-color: #fceeb5;',
+                                        default => 'background-color: #ffffff;',
                                     };
                                 @endphp
-                                <td class="py-2.5 px-3 font-mono whitespace-nowrap {{ $hppCellClass }}">
+                                <td class="py-2.5 px-3 font-mono whitespace-nowrap" style="{{ $hppCellStyle }}">
                                     <button type="button" onclick="openPurchaseHistoryModal({{ $item->product_id }})"
                                         class="font-extrabold text-sm text-emerald-800 underline decoration-dotted decoration-emerald-700/70 underline-offset-4 hover:text-emerald-950 cursor-pointer">
                                         Rp {{ number_format($cmp['current_hpp'], 0, ',', '.') }}
@@ -335,10 +335,10 @@
                                         'wholesale_markup' => 0,
                                         'recommended_wholesale' => (float) $prod->sell_price,
                                     ];
-                                    $hppBg = match ($cmp['trend']) {
-                                        'down' => 'bg-emerald-100/80 text-emerald-950',
-                                        'up' => 'bg-amber-100/80 text-amber-950',
-                                        default => 'bg-white text-slate-900',
+                                    $hppCellStyle = match ($cmp['trend']) {
+                                        'down' => 'background-color: #c8f3dc;',
+                                        'up' => 'background-color: #fceeb5;',
+                                        default => 'background-color: #ffffff;',
                                     };
                                     $oldSell = (float) $prod->sell_price;
                                     $oldRx = (float) ($cmp['rx_price'] ?? $oldSell);
@@ -371,7 +371,7 @@
                                             </a>
                                         </div>
                                     </td>
-                                    <td class="py-3 px-3 font-mono text-right {{ $hppBg }}">
+                                    <td class="py-3 px-3 font-mono text-right" style="{{ $hppCellStyle }}">
                                         <div class="font-extrabold text-sm text-slate-900">Rp {{ number_format($cmp['current_hpp'], 0, ',', '.') }}</div>
                                         @if($cmp['trend'] === 'down')
                                             <div class="text-[10px] font-sans text-slate-800 mt-0.5">

@@ -64,24 +64,26 @@ class InvoiceController extends Controller
         ]);
 
         $hppComparisonByItem = [];
+        $invDateStr = $invoice->invoice_date?->toDateString() ?? now()->toDateString();
         foreach ($invoice->items as $item) {
             $currentHpp = (float) ($item->hpp_per_base_unit ?: $item->hpp_acquisition ?: $item->buy_price);
-            $prevItem = PurchaseInvoiceItem::query()
+            $prevQuery = PurchaseInvoiceItem::query()
                 ->join('purchase_invoices', 'purchase_invoices.id', '=', 'purchase_invoice_items.purchase_invoice_id')
-                ->where('purchase_invoices.branch_id', $branchId)
                 ->where('purchase_invoice_items.product_id', $item->product_id)
                 ->where('purchase_invoice_items.purchase_invoice_id', '!=', $invoice->id)
-                ->where(function ($q) use ($invoice): void {
-                    $q->where('purchase_invoices.invoice_date', '<', $invoice->invoice_date)
-                        ->orWhere(function ($q2) use ($invoice): void {
-                            $q2->where('purchase_invoices.invoice_date', '=', $invoice->invoice_date)
+                ->where(function ($q) use ($invDateStr, $invoice): void {
+                    $q->where('purchase_invoices.invoice_date', '<', $invDateStr)
+                        ->orWhere(function ($q2) use ($invDateStr, $invoice): void {
+                            $q2->where('purchase_invoices.invoice_date', '=', $invDateStr)
                                 ->where('purchase_invoice_items.purchase_invoice_id', '<', $invoice->id);
                         });
                 })
                 ->orderByDesc('purchase_invoices.invoice_date')
                 ->orderByDesc('purchase_invoice_items.id')
-                ->select('purchase_invoice_items.hpp_per_base_unit', 'purchase_invoice_items.hpp_acquisition', 'purchase_invoice_items.buy_price')
-                ->first();
+                ->select('purchase_invoice_items.hpp_per_base_unit', 'purchase_invoice_items.hpp_acquisition', 'purchase_invoice_items.buy_price');
+
+            $prevItem = (clone $prevQuery)->where('purchase_invoices.branch_id', $branchId)->first()
+                ?? (clone $prevQuery)->where('purchase_invoices.tenant_id', $invoice->tenant_id)->first();
 
             $prevHpp = $prevItem
                 ? (float) ($prevItem->hpp_per_base_unit ?: $prevItem->hpp_acquisition ?: $prevItem->buy_price)

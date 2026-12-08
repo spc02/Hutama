@@ -2554,6 +2554,20 @@ class FinancialAuditFixesTest extends TestCase
             'subtotal' => 30000,
         ]);
 
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $prevInv->id,
+            'product_id' => $env['productB']->id,
+            'unit_id' => $env['unit']->id,
+            'conversion_factor' => 1,
+            'batch_number' => 'B-PREV-2',
+            'expired_date' => now()->addYear()->toDateString(),
+            'quantity' => 10,
+            'base_quantity' => 10,
+            'buy_price' => 6000,
+            'hpp_per_base_unit' => 6000,
+            'subtotal' => 60000,
+        ]);
+
         $currInv = PurchaseInvoice::withoutGlobalScopes()->create([
             'tenant_id' => $env['tenant']->id,
             'branch_id' => $env['branch']->id,
@@ -2584,6 +2598,20 @@ class FinancialAuditFixesTest extends TestCase
             'subtotal' => 35000,
         ]);
 
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $currInv->id,
+            'product_id' => $env['productB']->id,
+            'unit_id' => $env['unit']->id,
+            'conversion_factor' => 1,
+            'batch_number' => 'B-CURR-2',
+            'expired_date' => now()->addYear()->toDateString(),
+            'quantity' => 10,
+            'base_quantity' => 10,
+            'buy_price' => 5200,
+            'hpp_per_base_unit' => 5200,
+            'subtotal' => 52000,
+        ]);
+
         $showRes = $this->actingAs($env['owner'])
             ->withSession(['active_branch_id' => $env['branch']->id])
             ->get(route('purchasing.invoices.show', $currInv));
@@ -2591,6 +2619,10 @@ class FinancialAuditFixesTest extends TestCase
         $showRes->assertOk();
         $showRes->assertSee('naik Rp 500');
         $showRes->assertSee('beli sebelumnya Rp 3.000');
+        $showRes->assertSee('turun Rp 800');
+        $showRes->assertSee('beli sebelumnya Rp 6.000');
+        $showRes->assertSee('background-color: #fceeb5;', false);
+        $showRes->assertSee('background-color: #c8f3dc;', false);
         $showRes->assertSee('Sesuaikan Harga Jual');
         $showRes->assertSee('harga paket');
         $showRes->assertSee('Resep');
