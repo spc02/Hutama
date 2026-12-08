@@ -775,6 +775,11 @@
                                 Pengaturan AI
                             </a>
                             @endif
+                            @if($aclSvc::can($aclCurUser, 'settings.integrations') || $aclCurUser?->is_super_admin || $aclCurUser?->hasPermissionToAccessAllBranches())
+                            <a href="{{ route('settings.customization', ['tab' => 'backup']) }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('settings.customization*') && request()->query('tab') === 'backup' ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Backup Otomatis
+                            </a>
+                            @endif
                             @if($aclSvc::can($aclCurUser, 'users.manage'))
                             <a href="{{ route('users.index') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('users.*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Pengguna &amp; Role
