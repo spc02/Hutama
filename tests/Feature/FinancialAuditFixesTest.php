@@ -2808,4 +2808,122 @@ class FinancialAuditFixesTest extends TestCase
             ->get(route('settings.customization', ['tab' => 'backup']))
             ->assertOk();
     }
+
+    public function test_sales_index_supports_search_status_sale_type_date_and_only_returns_filters(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $customer = Customer::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'CUST-FLT-1',
+            'name' => 'Pasien Filter Resep',
+            'is_active' => true,
+        ]);
+
+        $rxSale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'customer_id' => $customer->id,
+            'invoice_number' => 'INV-RX-FLT',
+            'sale_date' => now()->subDays(1),
+            'sale_type' => 'prescription',
+            'subtotal' => 10000,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'grand_total' => 10000,
+            'amount_paid' => 10000,
+            'change_due' => 0,
+            'payment_method' => 'cash',
+            'payment_status' => 'paid',
+            'status' => 'completed',
+        ]);
+
+        SaleItem::create([
+            'sale_id' => $rxSale->id,
+            'product_id' => $env['productA']->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 2,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'discount_amount' => 0,
+            'subtotal' => 10000,
+        ]);
+
+        $regSaleWithReturn = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'invoice_number' => 'INV-REG-RET',
+            'sale_date' => now(),
+            'sale_type' => 'regular',
+            'subtotal' => 10000,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'grand_total' => 10000,
+            'amount_paid' => 0,
+            'change_due' => 0,
+            'balance_due' => 10000,
+            'payment_method' => 'credit',
+            'payment_status' => 'unpaid',
+            'status' => 'completed',
+        ]);
+
+        $retItem = SaleItem::create([
+            'sale_id' => $regSaleWithReturn->id,
+            'product_id' => $env['productB']->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 1,
+            'unit_price' => 10000,
+            'cost_price' => 6000,
+            'discount_amount' => 0,
+            'subtotal' => 10000,
+        ]);
+
+        $ret = SaleReturn::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'sale_id' => $regSaleWithReturn->id,
+            'return_number' => 'RET-FLT-1',
+            'return_date' => now(),
+            'total_amount' => 10000,
+            'compensation_type' => 'money',
+            'refund_method' => 'cash',
+            'user_id' => $env['kasir']->id,
+            'reason' => 'Retur uji filter',
+            'status' => 'approved',
+        ]);
+
+        SaleReturnItem::create([
+            'sale_return_id' => $ret->id,
+            'sale_item_id' => $retItem->id,
+            'product_id' => $env['productB']->id,
+            'quantity' => 1,
+            'refund_price' => 10000,
+            'subtotal' => 10000,
+        ]);
+
+        // Filter by sale_type = prescription
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('sales.index', ['sale_type' => 'prescription']))
+            ->assertOk()
+            ->assertSee('INV-RX-FLT')
+            ->assertDontSee('INV-REG-RET');
+
+        // Filter by payment_status = unpaid & only_returns = 1 & product search
+        $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('sales.index', [
+                'search' => 'Amoxicillin',
+                'payment_status' => 'unpaid',
+                'only_returns' => '1',
+                'start_date' => now()->toDateString(),
+                'end_date' => now()->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertSee('INV-REG-RET')
+            ->assertSee('Ada Retur')
+            ->assertDontSee('INV-RX-FLT');
+    }
 }

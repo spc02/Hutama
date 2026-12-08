@@ -121,4 +121,12 @@ class Sale extends Model
     {
         return $this->belongsTo(Prescription::class);
     }
+
+    /**
+     * @return HasMany<SaleReturn, $this>
+     */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(SaleReturn::class);
+    }
 }

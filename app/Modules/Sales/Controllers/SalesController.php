@@ -267,18 +267,50 @@ class SalesController extends Controller
 
     public function index(Request $request): View
     {
-        $branchId = TenantContext::getBranchId();
+        $branchId = TenantContext::getBranchId() ?? auth()->user()->current_branch_id;
 
-        $query = Sale::with(['cashier', 'customer', 'items.product'])
-            ->where('branch_id', $branchId);
+        $query = Sale::with(['cashier', 'customer', 'prescription:id,prescription_number,patient_name', 'items.product:id,name,code'])
+            ->withCount(['returns' => fn ($rq) => $rq->whereIn('status', ['approved', 'completed'])])
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
 
-        if ($search = $request->input('search')) {
-            $query->where('invoice_number', 'like', "%{$search}%");
+        $search = trim((string) ($request->input('search', $request->input('q', ''))));
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function (Builder $q) use ($like): void {
+                $q->where('invoice_number', 'like', $like)
+                    ->orWhereHas('customer', fn ($cq) => $cq->where('name', 'like', $like))
+                    ->orWhereHas('prescription', fn ($pq) => $pq->where('patient_name', 'like', $like)->orWhere('prescription_number', 'like', $like))
+                    ->orWhereHas('items.product', fn ($iq) => $iq->where('name', 'like', $like)->orWhere('code', 'like', $like));
+            });
         }
 
-        $sales = $query->latest('sale_date')->paginate(15);
+        $paymentStatus = (string) $request->input('payment_status', '');
+        if (in_array($paymentStatus, ['paid', 'partial', 'unpaid'], true)) {
+            $query->where('payment_status', $paymentStatus);
+        }
 
-        return view('modules.sales.index', compact('sales'));
+        $saleType = (string) $request->input('sale_type', '');
+        if (in_array($saleType, ['prescription', 'regular'], true)) {
+            $query->where('sale_type', $saleType);
+        }
+
+        $startDate = (string) $request->input('start_date', '');
+        if ($startDate !== '') {
+            $query->where('sale_date', '>=', $startDate . ' 00:00:00');
+        }
+
+        $endDate = (string) $request->input('end_date', '');
+        if ($endDate !== '') {
+            $query->where('sale_date', '<=', $endDate . ' 23:59:59');
+        }
+
+        if ($request->boolean('only_returns')) {
+            $query->whereHas('returns', fn ($rq) => $rq->whereIn('status', ['approved', 'completed']));
+        }
+
+        $sales = $query->latest('sale_date')->paginate(15)->withQueryString();
+
+        return view('modules.sales.index', compact('sales', 'search', 'paymentStatus', 'saleType', 'startDate', 'endDate'));
     }
 
     public function receipt(Sale $sale): View
