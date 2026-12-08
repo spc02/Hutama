@@ -143,14 +143,14 @@
             <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
                 <h2 class="text-sm font-bold text-slate-900">Detail Resep</h2>
                 <span class="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
-                    Dokter, apoteker, dan nomor R wajib
+                    Langsung simpan &amp; tebus tanpa validasi terpisah
                 </span>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <div class="flex items-center justify-between mb-1">
-                        <label class="font-semibold text-slate-700">Apoteker <span class="text-rose-500">*</span></label>
+                        <label class="font-semibold text-slate-700">Apoteker <span class="font-normal text-slate-400">(opsional)</span></label>
                         <a href="{{ route('pharmacists.index') }}" target="_blank" class="text-[11px] text-emerald-700 font-bold hover:underline">+ Baru</a>
                     </div>
                     <select name="pharmacist_id" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-1 focus:ring-slate-900 focus:outline-none">

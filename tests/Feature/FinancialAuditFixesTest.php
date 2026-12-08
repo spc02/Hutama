@@ -2504,4 +2504,202 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertSame('completed', $rx->fresh()->status);
         $this->assertEquals(3.0, (float) $rxItem->fresh()->quantity_dispensed);
     }
+
+    public function test_purchase_invoice_show_displays_hpp_trend_and_updates_product_and_unit_prices(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $boxUnit = ProductUnit::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'BOX',
+            'name' => 'Box',
+        ]);
+
+        $conversion = \App\Modules\Product\Models\ProductUnitConversion::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'product_id' => $env['productA']->id,
+            'from_unit_id' => $boxUnit->id,
+            'to_unit_id' => $env['unit']->id,
+            'conversion_factor' => 10,
+            'sell_price' => 50000,
+        ]);
+
+        $prevInv = PurchaseInvoice::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'supplier_id' => $env['supplier']->id,
+            'user_id' => $env['owner']->id,
+            'invoice_number' => 'FAK-PREV-1',
+            'invoice_date' => now()->subDays(5)->toDateString(),
+            'due_date' => now()->addDays(25)->toDateString(),
+            'subtotal' => 30000,
+            'grand_total' => 30000,
+            'amount_paid' => 0,
+            'balance_due' => 30000,
+            'payment_status' => 'unpaid',
+            'status' => 'received',
+        ]);
+
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $prevInv->id,
+            'product_id' => $env['productA']->id,
+            'unit_id' => $env['unit']->id,
+            'conversion_factor' => 1,
+            'batch_number' => 'B-PREV',
+            'expired_date' => now()->addYear()->toDateString(),
+            'quantity' => 10,
+            'base_quantity' => 10,
+            'buy_price' => 3000,
+            'hpp_per_base_unit' => 3000,
+            'subtotal' => 30000,
+        ]);
+
+        $currInv = PurchaseInvoice::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'supplier_id' => $env['supplier']->id,
+            'user_id' => $env['owner']->id,
+            'invoice_number' => 'FAK-CURR-1',
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'subtotal' => 35000,
+            'grand_total' => 35000,
+            'amount_paid' => 0,
+            'balance_due' => 35000,
+            'payment_status' => 'unpaid',
+            'status' => 'received',
+        ]);
+
+        $currItem = PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $currInv->id,
+            'product_id' => $env['productA']->id,
+            'unit_id' => $env['unit']->id,
+            'conversion_factor' => 1,
+            'batch_number' => 'B-CURR',
+            'expired_date' => now()->addYear()->toDateString(),
+            'quantity' => 10,
+            'base_quantity' => 10,
+            'buy_price' => 3500,
+            'hpp_per_base_unit' => 3500,
+            'subtotal' => 35000,
+        ]);
+
+        $showRes = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('purchasing.invoices.show', $currInv));
+
+        $showRes->assertOk();
+        $showRes->assertSee('naik Rp 500');
+        $showRes->assertSee('beli sebelumnya Rp 3.000');
+        $showRes->assertSee('Sesuaikan Harga Jual');
+
+        $updateRes = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->put(route('purchasing.invoices.update', $currInv), [
+                'invoice_date' => $currInv->invoice_date->toDateString(),
+                'due_date' => $currInv->due_date->toDateString(),
+                'items' => [
+                    [
+                        'id' => $currItem->id,
+                        'batch_number' => 'B-CURR',
+                        'expired_date' => $currItem->expired_date->toDateString(),
+                        'product_buy_price' => 3500,
+                        'product_sell_price' => 6000,
+                        'unit_conversions' => [
+                            ['id' => $conversion->id, 'sell_price' => 58000],
+                        ],
+                    ],
+                ],
+            ]);
+
+        $updateRes->assertRedirect(route('purchasing.invoices.show', $currInv));
+        $this->assertEquals(3500.0, (float) $env['productA']->fresh()->buy_price);
+        $this->assertEquals(6000.0, (float) $env['productA']->fresh()->sell_price);
+        $this->assertEquals(58000.0, (float) $conversion->fresh()->sell_price);
+    }
+
+    public function test_product_sales_report_matches_farmalite_columns_with_returns_and_stock(): void
+    {
+        $env = $this->seedEnvironment();
+
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'PS-B1',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 20,
+            'current_stock' => 12,
+            'status' => 'active',
+        ]);
+
+        $sale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['owner']->id,
+            'invoice_number' => 'INV-PS-1',
+            'sale_date' => now(),
+            'sale_type' => 'regular',
+            'subtotal' => 20000,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'grand_total' => 20000,
+            'amount_paid' => 20000,
+            'change_due' => 0,
+            'payment_method' => 'cash',
+            'payment_status' => 'paid',
+            'status' => 'completed',
+        ]);
+
+        $saleItem = SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $env['productA']->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 4,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'discount_amount' => 0,
+            'subtotal' => 20000,
+        ]);
+
+        $ret = SaleReturn::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'sale_id' => $sale->id,
+            'return_number' => 'RET-PS-1',
+            'return_date' => now(),
+            'total_amount' => 5000,
+            'compensation_type' => 'money',
+            'refund_method' => 'cash',
+            'user_id' => $env['owner']->id,
+            'reason' => 'Retur uji',
+            'status' => 'approved',
+        ]);
+
+        SaleReturnItem::create([
+            'sale_return_id' => $ret->id,
+            'sale_item_id' => $saleItem->id,
+            'product_id' => $env['productA']->id,
+            'quantity' => 1,
+            'refund_price' => 5000,
+            'subtotal' => 5000,
+        ]);
+
+        $res = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.product_sales', [
+                'start_date' => now()->toDateString(),
+                'end_date' => now()->toDateString(),
+            ]));
+
+        $res->assertOk();
+        $res->assertSee('Laporan Penjualan per Produk');
+        $res->assertSee('Paracetamol 500mg');
+        $res->assertSee('1x');
+        $res->assertSee('20.000');
+        $res->assertSee('15.000');
+        $res->assertSee('9.000');
+        $res->assertSee('6.000');
+    }
 }

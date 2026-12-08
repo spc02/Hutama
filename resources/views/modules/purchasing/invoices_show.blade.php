@@ -139,6 +139,7 @@
                             <th class="py-2.5 px-3 w-32">Expired Date</th>
                             <th class="py-2.5 px-3 text-center">Qty</th>
                             <th class="py-2.5 px-3 text-right w-32">Harga Beli Faktur</th>
+                            <th class="py-2.5 px-3 text-left min-w-[190px]">HPP Perolehan</th>
                             <th class="py-2.5 px-3 text-right">Subtotal</th>
                             <th class="py-2.5 px-3 text-right w-32 print:hidden">Harga Beli Master</th>
                             <th class="py-2.5 px-3 text-right w-32 print:hidden">Harga Jual Master</th>
@@ -148,7 +149,15 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-700">
                         @foreach($invoice->items as $idx => $item)
-                            <tr class="hover:bg-slate-50/70">
+                            @php
+                                $cmp = $hppComparisonByItem[$item->id] ?? ['current_hpp' => (float) ($item->hpp_per_base_unit ?: $item->buy_price), 'prev_hpp' => null, 'diff' => null, 'trend' => 'new', 'current_markup' => 0, 'recommended_sell' => (float) ($item->product?->sell_price ?? 0)];
+                                $hppCellClass = match ($cmp['trend']) {
+                                    'down' => 'bg-emerald-50 text-emerald-900',
+                                    'up' => 'bg-amber-50 text-amber-900',
+                                    default => '',
+                                };
+                            @endphp
+                            <tr class="hover:bg-slate-50/70" data-item-idx="{{ $idx }}">
                                 <td class="py-2.5 px-3">
                                     <input type="hidden" name="items[{{ $idx }}][id]" value="{{ $item->id }}">
                                     <div class="font-bold text-slate-900">{{ $item->product->name ?? '-' }}</div>
@@ -172,7 +181,28 @@
                                             class="w-28 px-2 py-1 rounded border border-slate-300 font-mono text-right text-xs bg-white">
                                     @else
                                         <div>Rp {{ number_format((float) $item->buy_price, 0, ',', '.') }}</div>
-                                        <div class="text-[10px] text-slate-400">HPP: Rp {{ number_format((float) $item->hpp_per_base_unit, 0, ',', '.') }}</div>
+                                    @endif
+                                </td>
+                                <td class="py-2.5 px-3 font-mono whitespace-nowrap {{ $hppCellClass }}">
+                                    <div class="font-bold text-slate-900 underline decoration-dotted underline-offset-4">
+                                        Rp {{ number_format($cmp['current_hpp'], 0, ',', '.') }}
+                                    </div>
+                                    @if($cmp['trend'] === 'down')
+                                        <div class="text-[10px] font-sans text-emerald-800 mt-0.5">
+                                            &#9660; turun Rp {{ number_format(abs($cmp['diff']), 0, ',', '.') }} &middot; beli sebelumnya Rp {{ number_format($cmp['prev_hpp'], 0, ',', '.') }}
+                                        </div>
+                                    @elseif($cmp['trend'] === 'up')
+                                        <div class="text-[10px] font-sans text-amber-800 mt-0.5">
+                                            &#9650; naik Rp {{ number_format(abs($cmp['diff']), 0, ',', '.') }} &middot; beli sebelumnya Rp {{ number_format($cmp['prev_hpp'], 0, ',', '.') }}
+                                        </div>
+                                    @elseif($cmp['trend'] === 'same')
+                                        <div class="text-[10px] font-sans text-slate-500 mt-0.5">
+                                            = sama dengan beli sebelumnya
+                                        </div>
+                                    @else
+                                        <div class="text-[10px] font-sans text-slate-400 mt-0.5">
+                                            Pembelian pertama
+                                        </div>
                                     @endif
                                 </td>
                                 <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
@@ -232,6 +262,150 @@
                 <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer transition">
                     Simpan Perubahan Faktur &amp; Harga
                 </button>
+            </div>
+        </div>
+
+        <!-- Sesuaikan Harga Jual (berdasarkan HPP baru dari faktur ini) -->
+        <div x-data="{ openAdjust: true }" class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden print:hidden">
+            <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">
+                        Sesuaikan Harga Jual
+                        <span class="text-xs font-normal text-slate-500">(berdasarkan HPP baru dari faktur ini)</span>
+                    </h2>
+                    <p class="text-[11px] text-slate-500 mt-0.5">
+                        Harga lama tidak berubah sendiri &mdash; centang sesuaikan atau klik harga untuk mengubah.
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btnApplyRecommendedPrices" onclick="applySelectedRecommendations()"
+                        class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition">
+                        &#10003; Terapkan rekomendasi (<span id="adjSelectedCount">0</span>)
+                    </button>
+                    <button type="button" @click="openAdjust = !openAdjust"
+                        class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer">
+                        <span x-text="openAdjust ? '▲ Tutup' : '▼ Buka'"></span>
+                    </button>
+                </div>
+            </div>
+
+            <div x-show="openAdjust" class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
+                        <tr>
+                            <th class="py-2.5 px-3 w-10 text-center">
+                                <input type="checkbox" id="chkAllAdjust" onchange="toggleAllAdjustCheckboxes(this)" class="rounded border-slate-300">
+                            </th>
+                            <th class="py-2.5 px-3 min-w-[200px]">Produk</th>
+                            <th class="py-2.5 px-3 min-w-[200px]">Harga Beli / HPP</th>
+                            <th class="py-2.5 px-3 w-28">Markup</th>
+                            <th class="py-2.5 px-3 min-w-[180px]">Harga Utama</th>
+                            <th class="py-2.5 px-3 min-w-[210px]">Harga Per Kemasan</th>
+                            <th class="py-2.5 px-3 min-w-[170px]">Harga Alternatif</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-slate-700">
+                        @foreach($invoice->items as $idx => $item)
+                            @if($item->product)
+                                @php
+                                    $prod = $item->product;
+                                    $cmp = $hppComparisonByItem[$item->id] ?? ['current_hpp' => (float) $prod->buy_price, 'prev_hpp' => null, 'diff' => null, 'trend' => 'new', 'current_markup' => 0, 'recommended_sell' => (float) $prod->sell_price];
+                                    $hppBg = match ($cmp['trend']) {
+                                        'down' => 'bg-emerald-50 text-emerald-900',
+                                        'up' => 'bg-amber-50 text-amber-900',
+                                        default => '',
+                                    };
+                                    $oldSell = (float) $prod->sell_price;
+                                    $rxMarkup = (float) ($prod->marginCategory?->markup_prescription ?? 0);
+                                    $rxEst = $rxMarkup > 0 && $cmp['current_hpp'] > 0
+                                        ? round($cmp['current_hpp'] * (1 + ($rxMarkup / 100)))
+                                        : $oldSell;
+                                @endphp
+                                <tr class="adj-row hover:bg-slate-50/70"
+                                    data-idx="{{ $idx }}"
+                                    data-new-hpp="{{ $cmp['current_hpp'] }}"
+                                    data-rec-sell="{{ $cmp['recommended_sell'] }}"
+                                    data-old-sell="{{ $oldSell }}">
+                                    <td class="py-2.5 px-3 text-center">
+                                        <input type="checkbox" class="adj-check rounded border-slate-300" onchange="updateAdjustCount()"
+                                            @checked(in_array($cmp['trend'], ['up', 'down'], true))>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <div class="font-bold text-slate-900">{{ $prod->name }}</div>
+                                        <div class="text-[11px] font-mono text-slate-400">
+                                            {{ $prod->code }} &middot; /{{ $prod->baseUnit->name ?? ($prod->baseUnit->code ?? 'PCS') }}
+                                        </div>
+                                        <div class="mt-1.5 flex items-center gap-1.5">
+                                            <button type="button" onclick="openPurchaseHistoryModal({{ $prod->id }})"
+                                                class="px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[10px] font-semibold text-slate-700 cursor-pointer">
+                                                riwayat beli
+                                            </button>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3 font-mono {{ $hppBg }}">
+                                        <div class="font-bold text-slate-900">Rp {{ number_format($cmp['current_hpp'], 0, ',', '.') }}</div>
+                                        @if($cmp['trend'] === 'down')
+                                            <div class="text-[10px] font-sans text-emerald-800 mt-0.5">
+                                                &#9660; turun Rp {{ number_format(abs($cmp['diff']), 0, ',', '.') }} &middot; beli sebelumnya Rp {{ number_format($cmp['prev_hpp'], 0, ',', '.') }}
+                                            </div>
+                                        @elseif($cmp['trend'] === 'up')
+                                            <div class="text-[10px] font-sans text-amber-800 mt-0.5">
+                                                &#9650; naik Rp {{ number_format(abs($cmp['diff']), 0, ',', '.') }} &middot; beli sebelumnya Rp {{ number_format($cmp['prev_hpp'], 0, ',', '.') }}
+                                            </div>
+                                        @elseif($cmp['trend'] === 'same')
+                                            <div class="text-[10px] font-sans text-slate-500 mt-0.5">= sama dengan beli sebelumnya</div>
+                                        @else
+                                            <div class="text-[10px] font-sans text-slate-400 mt-0.5">Pembelian pertama</div>
+                                        @endif
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <div class="inline-flex items-center gap-1">
+                                            <input type="number" step="0.1" value="{{ $cmp['current_markup'] }}"
+                                                oninput="syncMainFromAdjMarkup(this)"
+                                                class="adj-markup-input w-16 px-2 py-1 rounded border border-slate-300 font-mono font-bold text-emerald-700 text-right bg-white">
+                                            <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">Mk%</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <div class="flex items-center gap-1.5">
+                                            <input type="number" step="1" min="0" value="{{ $oldSell }}"
+                                                oninput="syncMainFromAdjSell(this)"
+                                                class="adj-sell-input w-28 px-2.5 py-1 rounded border border-emerald-400 font-mono font-bold text-emerald-800 text-right bg-emerald-50/40">
+                                            <span class="text-[11px] text-slate-400 whitespace-nowrap">lama {{ number_format($oldSell, 0, ',', '.') }}</span>
+                                        </div>
+                                        @if(abs($cmp['recommended_sell'] - $oldSell) >= 1)
+                                            <div class="text-[10px] text-indigo-600 font-semibold mt-0.5">
+                                                Rekomendasi: Rp {{ number_format($cmp['recommended_sell'], 0, ',', '.') }}
+                                            </div>
+                                        @endif
+                                    </td>
+                                    <td class="py-2.5 px-3 space-y-1.5">
+                                        @forelse($prod->unitConversions as $ucIdx => $uc)
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="text-[11px] text-slate-500 whitespace-nowrap">
+                                                    {{ $uc->fromUnit?->name ?? 'Kemasan' }} (isi {{ (float) $uc->conversion_factor }}):
+                                                </span>
+                                                <input type="hidden" name="items[{{ $idx }}][unit_conversions][{{ $ucIdx }}][id]" value="{{ $uc->id }}">
+                                                <input type="number" step="1" min="0"
+                                                    name="items[{{ $idx }}][unit_conversions][{{ $ucIdx }}][sell_price]"
+                                                    value="{{ old("items.{$idx}.unit_conversions.{$ucIdx}.sell_price", (float) $uc->sell_price) }}"
+                                                    class="w-24 px-2 py-1 rounded border border-slate-300 font-mono text-right bg-white">
+                                            </div>
+                                        @empty
+                                            <span class="text-slate-400">&mdash;</span>
+                                        @endforelse
+                                    </td>
+                                    <td class="py-2.5 px-3 space-y-1 text-[11px]">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-slate-500">Resep ({{ number_format($rxMarkup, 1) }}%):</span>
+                                            <span class="font-mono font-bold text-emerald-700">Rp {{ number_format($rxEst, 0, ',', '.') }}</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endif
+                        @endforeach
+                    </tbody>
+                </table>
             </div>
         </div>
     </form>
@@ -361,5 +535,76 @@
             tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-rose-500">Gagal memuat riwayat harga beli.</td></tr>';
         }
     }
+
+    function updateAdjustCount() {
+        const count = document.querySelectorAll('.adj-check:checked').length;
+        const badge = document.getElementById('adjSelectedCount');
+        if (badge) badge.innerText = count;
+    }
+
+    function toggleAllAdjustCheckboxes(master) {
+        document.querySelectorAll('.adj-check').forEach(cb => { cb.checked = master.checked; });
+        updateAdjustCount();
+    }
+
+    function syncMainFromAdjSell(adjSellInp) {
+        const adjRow = adjSellInp.closest('.adj-row');
+        const idx = adjRow.dataset.idx;
+        const hpp = parseFloat(adjRow.dataset.newHpp) || 0;
+        const sell = parseFloat(adjSellInp.value) || 0;
+        const markupInp = adjRow.querySelector('.adj-markup-input');
+        if (markupInp && hpp > 0) {
+            markupInp.value = Math.round(((sell - hpp) / hpp) * 1000) / 10;
+        }
+        const mainRow = document.querySelector(`tr[data-item-idx="${idx}"]`);
+        if (mainRow) {
+            const mainSell = mainRow.querySelector('.inv-sell-input');
+            if (mainSell) {
+                mainSell.value = sell;
+                recalcRowMargin(mainSell);
+            }
+        }
+    }
+
+    function syncMainFromAdjMarkup(adjMarkupInp) {
+        const adjRow = adjMarkupInp.closest('.adj-row');
+        const hpp = parseFloat(adjRow.dataset.newHpp) || 0;
+        const mk = parseFloat(adjMarkupInp.value) || 0;
+        const adjSellInp = adjRow.querySelector('.adj-sell-input');
+        if (adjSellInp && hpp > 0) {
+            adjSellInp.value = Math.round(hpp * (1 + (mk / 100)));
+            syncMainFromAdjSell(adjSellInp);
+        }
+    }
+
+    function applySelectedRecommendations() {
+        document.querySelectorAll('.adj-row').forEach(adjRow => {
+            const cb = adjRow.querySelector('.adj-check');
+            if (!cb || !cb.checked) return;
+
+            const idx = adjRow.dataset.idx;
+            const newHpp = Math.round(parseFloat(adjRow.dataset.newHpp) || 0);
+            const recSell = Math.round(parseFloat(adjRow.dataset.recSell) || 0);
+
+            const adjSellInp = adjRow.querySelector('.adj-sell-input');
+            if (adjSellInp && recSell > 0) {
+                adjSellInp.value = recSell;
+            }
+
+            const mainRow = document.querySelector(`tr[data-item-idx="${idx}"]`);
+            if (mainRow) {
+                const mainBuy = mainRow.querySelector('.inv-buy-input');
+                const mainSell = mainRow.querySelector('.inv-sell-input');
+                if (mainBuy && newHpp > 0) mainBuy.value = newHpp;
+                if (mainSell && recSell > 0) mainSell.value = recSell;
+                if (mainSell) recalcRowMargin(mainSell);
+            }
+        });
+
+        const form = document.querySelector('form[action*="purchasing/invoices"]');
+        if (form) form.requestSubmit();
+    }
+
+    document.addEventListener('DOMContentLoaded', updateAdjustCount);
 </script>
 @endsection

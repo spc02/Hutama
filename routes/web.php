@@ -292,6 +292,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/cash-flow/export', [ReportingController::class, 'exportCashFlowExcel'])->middleware('perm:reports.sales')->name('reports.cash_flow.export');
     Route::get('/reports/sales', [ReportingController::class, 'sales'])->middleware('perm:reports.sales')->name('reports.sales');
     Route::get('/reports/sales/export', [ReportingController::class, 'exportSalesExcel'])->middleware('perm:reports.sales')->name('reports.sales.export');
+    Route::get('/reports/product-sales', [ReportingController::class, 'productSales'])->middleware('perm:reports.sales')->name('reports.product_sales');
+    Route::get('/reports/product-sales/export', [ReportingController::class, 'exportProductSalesExcel'])->middleware('perm:reports.sales')->name('reports.product_sales.export');
     Route::get('/reports/kpi', [ReportingController::class, 'kpi'])->middleware('perm:reports.kpi')->name('reports.kpi');
     Route::get('/reports/kpi/export', [ReportingController::class, 'exportKpiExcel'])->middleware('perm:reports.kpi')->name('reports.kpi.export');
     Route::post('/reports/kpi/bonus-tiers', [ReportingController::class, 'updateKpiBonusTiers'])->middleware('perm:reports.kpi')->name('reports.kpi.bonus_tiers');

@@ -252,6 +252,7 @@
             { title: 'Aktiva Tetap & Penyusutan', url: '{{ route('accounting.fixed_assets') }}', group: 'Keuangan', hotkey: '' },
             { title: 'Laporan Harian & Bulanan', url: '{{ route('reports.daily') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Penjualan', url: '{{ route('reports.sales') }}', group: 'Laporan', hotkey: '' },
+            { title: 'Laporan Penjualan per Produk', url: '{{ route('reports.product_sales') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Jatuh Tempo 30/60/90 Hari', url: '{{ route('reports.ageing') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Nilai Stok Persediaan', url: '{{ route('reports.inventory') }}', group: 'Laporan', hotkey: '' },
             { title: 'Laporan Laba Rugi & Neraca', url: '{{ route('reports.financial') }}', group: 'Laporan', hotkey: '' },
@@ -448,6 +449,9 @@
                             </a>
                             <a href="{{ route('reports.sales') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.sales*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
                                 Laporan Penjualan
+                            </a>
+                            <a href="{{ route('reports.product_sales') }}" class="flex items-center px-2.5 py-1.5 rounded-md transition-colors {{ request()->routeIs('reports.product_sales*') ? 'bg-emerald-500/15 text-emerald-400 font-semibold' : 'text-slate-400 hover:text-white hover:bg-slate-900/50' }}">
+                                Penjualan per Produk
                             </a>
                             @endif
                             @if($aclSvc::can($aclCurUser, 'reports.regulatory'))

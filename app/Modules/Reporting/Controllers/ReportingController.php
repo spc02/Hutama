@@ -843,6 +843,157 @@ class ReportingController extends Controller
             ->header('Cache-Control', 'max-age=0');
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildProductSalesData(Request $request, bool $paginate = true): array
+    {
+        $branchId = TenantContext::getBranchId();
+        $branch = TenantContext::getBranch();
+        $isCostLocked = AccessControlService::isCostLocked(auth()->user());
+
+        $startDate = (string) $request->input('start_date', now()->startOfMonth()->toDateString());
+        $endDate = (string) $request->input('end_date', now()->toDateString());
+        $search = trim((string) $request->input('q', ''));
+        $perPage = (int) $request->input('per_page', 25);
+        if (! in_array($perPage, [25, 50, 100], true)) {
+            $perPage = 25;
+        }
+
+        $saleRows = SaleItem::query()
+            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->where('sales.branch_id', $branchId)
+            ->where('sales.status', 'completed')
+            ->whereBetween('sales.sale_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
+            ->groupBy('sale_items.product_id')
+            ->selectRaw('sale_items.product_id, COUNT(DISTINCT sale_items.sale_id) as freq_sales, SUM(sale_items.quantity) as qty_sold, SUM(sale_items.subtotal) as gross_sales, SUM(sale_items.quantity * sale_items.cost_price) as gross_cost')
+            ->get()
+            ->keyBy('product_id');
+
+        $returnRows = SaleReturnItem::query()
+            ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
+            ->leftJoin('sale_items', 'sale_items.id', '=', 'sale_return_items.sale_item_id')
+            ->where('sale_returns.branch_id', $branchId)
+            ->whereIn('sale_returns.status', ['approved', 'completed'])
+            ->whereBetween('sale_returns.return_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
+            ->groupBy('sale_return_items.product_id')
+            ->selectRaw('sale_return_items.product_id, SUM(sale_return_items.quantity) as qty_return, SUM(sale_return_items.subtotal) as return_amount, SUM(sale_return_items.quantity * COALESCE(sale_items.cost_price, 0)) as return_cost')
+            ->get()
+            ->keyBy('product_id');
+
+        $productIds = $saleRows->keys()->merge($returnRows->keys())->unique()->values();
+
+        $stockByProduct = ProductBatch::where('branch_id', $branchId)
+            ->where('status', 'active')
+            ->where('current_stock', '>', 0)
+            ->whereIn('product_id', $productIds->all())
+            ->selectRaw('product_id, SUM(current_stock) as total_stock')
+            ->groupBy('product_id')
+            ->pluck('total_stock', 'product_id');
+
+        $productsQuery = Product::with('baseUnit:id,code,name')
+            ->whereIn('id', $productIds->all());
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $productsQuery->where(function ($q) use ($like): void {
+                $q->where('name', 'like', $like)
+                    ->orWhere('code', 'like', $like)
+                    ->orWhere('barcode', 'like', $like);
+            });
+        }
+
+        $products = $productsQuery->get()->keyBy('id');
+
+        $allRows = $products->map(function (Product $prod) use ($saleRows, $returnRows, $stockByProduct) {
+            $s = $saleRows->get($prod->id);
+            $r = $returnRows->get($prod->id);
+
+            $freqSales = (int) ($s->freq_sales ?? 0);
+            $qtySold = (float) ($s->qty_sold ?? 0);
+            $grossSales = (float) ($s->gross_sales ?? 0);
+            $grossCost = (float) ($s->gross_cost ?? 0);
+
+            $qtyReturn = (float) ($r->qty_return ?? 0);
+            $returnAmount = (float) ($r->return_amount ?? 0);
+            $returnCost = (float) ($r->return_cost ?? 0);
+
+            $netSales = $grossSales - $returnAmount;
+            $netCost = max(0.0, $grossCost - $returnCost);
+            $profit = $netSales - $netCost;
+            $remainingStock = (float) ($stockByProduct[$prod->id] ?? 0);
+
+            return (object) [
+                'product_id' => $prod->id,
+                'name' => $prod->name,
+                'code' => $prod->code,
+                'unit_name' => $prod->baseUnit->name ?? ($prod->baseUnit->code ?? 'PCS'),
+                'freq_sales' => $freqSales,
+                'qty_sold' => $qtySold,
+                'gross_sales' => $grossSales,
+                'qty_return' => $qtyReturn,
+                'return_amount' => $returnAmount,
+                'net_sales' => $netSales,
+                'net_cost' => $netCost,
+                'profit' => $profit,
+                'remaining_stock' => $remainingStock,
+            ];
+        })->sortByDesc('gross_sales')->values();
+
+        $summary = [
+            'total_products' => $allRows->count(),
+            'total_gross_sales' => (float) $allRows->sum('gross_sales'),
+            'total_return_amount' => (float) $allRows->sum('return_amount'),
+            'total_net_sales' => (float) $allRows->sum('net_sales'),
+            'total_net_cost' => (float) $allRows->sum('net_cost'),
+            'total_profit' => (float) $allRows->sum('profit'),
+        ];
+
+        $rows = $allRows;
+        if ($paginate) {
+            $page = max(1, (int) $request->input('page', 1));
+            $rows = new \Illuminate\Pagination\LengthAwarePaginator(
+                $allRows->forPage($page, $perPage)->values(),
+                $allRows->count(),
+                $perPage,
+                $page,
+                [
+                    'path' => $request->url(),
+                    'query' => $request->query(),
+                ]
+            );
+        }
+
+        return compact(
+            'branch',
+            'startDate',
+            'endDate',
+            'search',
+            'perPage',
+            'rows',
+            'summary',
+            'isCostLocked'
+        );
+    }
+
+    public function productSales(Request $request): View
+    {
+        return view('modules.reporting.product_sales', $this->buildProductSalesData($request, true));
+    }
+
+    public function exportProductSalesExcel(Request $request): Response
+    {
+        $data = $this->buildProductSalesData($request, false);
+        $branchSlug = Str::slug($data['branch']->name ?? 'apotek');
+        $filename = "Laporan-Penjualan-Per-Produk-{$branchSlug}-{$data['startDate']}-sd-{$data['endDate']}.xls";
+
+        return response()
+            ->view('modules.reporting.product_sales_excel', $data)
+            ->header('Content-Type', 'application/vnd.ms-excel; charset=utf-8')
+            ->header('Content-Disposition', "attachment; filename=\"{$filename}\"")
+            ->header('Cache-Control', 'max-age=0');
+    }
+
     private function buildKpiData(Request $request): array
     {
         $user = auth()->user();

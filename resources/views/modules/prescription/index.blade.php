@@ -1,16 +1,16 @@
 @extends('layouts.app')
 
-@section('title', 'Penjualan Resep & Validasi Kefarmasian')
+@section('title', 'Penjualan Resep Dokter')
 
 @section('content')
 <div class="space-y-4">
     <div class="flex items-center justify-between">
         <div>
-            <h1 class="text-lg font-bold text-slate-900">Validasi Skrining Resep Dokter (Apoteker)</h1>
-            <p class="text-xs text-slate-500">Skrining persyaratan administratif, farmasetis, dan klinis oleh Apoteker sesuai Permenkes 73/2016.</p>
+            <h1 class="text-lg font-bold text-slate-900">Daftar Penjualan Resep</h1>
+            <p class="text-xs text-slate-500">Riwayat transaksi penjualan resep dokter, jasa farmasi, cetak etiket, dan struk kasir.</p>
         </div>
-        <a href="{{ route('prescriptions.create') }}" class="inline-block px-3 py-1.5 bg-slate-900 text-white rounded text-xs font-semibold hover:bg-slate-800 transition">
-            + Input Resep Dokter Baru
+        <a href="{{ route('prescriptions.create') }}" class="inline-block px-3.5 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition shadow-xs">
+            + Penjualan Resep Baru
         </a>
     </div>
 
@@ -24,8 +24,8 @@
                         <th class="py-2.5 px-3">Pasien</th>
                         <th class="py-2.5 px-3">Dokter Penulis</th>
                         <th class="py-2.5 px-3">Rincian Obat & Aturan Pakai</th>
-                        <th class="py-2.5 px-3 text-center">Status Skrining</th>
-                        <th class="py-2.5 px-3 text-right">Tindakan</th>
+                        <th class="py-2.5 px-3 text-center">Status</th>
+                        <th class="py-2.5 px-3 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -49,49 +49,32 @@
                             </td>
                             <td class="py-2.5 px-3 text-center">
                                 @if($rx->status === 'completed')
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">Sudah Ditebus</span>
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Sudah Ditebus</span>
                                     @if($rx->sale)
                                         <div class="text-[10px] text-slate-500 font-mono mt-0.5">{{ $rx->sale->invoice_number }}</div>
                                     @endif
-                                @elseif($rx->status === 'validated')
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Tervalidasi Apoteker</span>
-                                    <div class="text-[10px] text-slate-400 font-mono mt-0.5">{{ $rx->pharmacist?->name }}</div>
                                 @else
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">Menunggu Validasi</span>
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">Draft Resep</span>
                                 @endif
                             </td>
                             <td class="py-2.5 px-3 text-right space-y-1">
-                                @if($rx->status === 'completed')
-                                    <div class="flex items-center justify-end space-x-1.5">
-                                        <a href="{{ route('prescriptions.etiket', $rx->id) }}" target="_blank"
-                                            class="inline-block px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs">
-                                            Cetak Etiket
+                                <div class="flex items-center justify-end space-x-1.5">
+                                    <a href="{{ route('prescriptions.etiket', $rx->id) }}" target="_blank"
+                                        class="inline-block px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs">
+                                        Cetak Etiket
+                                    </a>
+                                    @if($rx->status === 'completed' && $rx->sale)
+                                        <a href="{{ route('sales.receipt', $rx->sale->id) }}" target="_blank"
+                                            class="inline-block px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs">
+                                            Cetak Struk
                                         </a>
-                                        @if($rx->sale)
-                                            <a href="{{ route('sales.receipt', $rx->sale->id) }}" target="_blank"
-                                                class="inline-block px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs">
-                                                Cetak Struk
-                                            </a>
-                                        @endif
-                                    </div>
-                                @elseif($rx->status === 'validated')
-                                    <div class="flex items-center justify-end space-x-1.5">
-                                        <a href="{{ route('prescriptions.etiket', $rx->id) }}" target="_blank"
-                                            class="inline-block px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs">
-                                            Cetak Etiket
+                                    @else
+                                        <a href="{{ route('sales.pos') }}?prescription_id={{ $rx->id }}"
+                                            class="inline-block px-3 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs">
+                                            Tebus di POS &rarr;
                                         </a>
-                                        <a href="{{ route('sales.pos') }}?prescription_id={{ $rx->id }}" class="inline-block px-3 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs">
-                                            Bawa ke POS &rarr;
-                                        </a>
-                                    </div>
-                                @else
-                                    <form action="{{ route('prescriptions.validate', $rx->id) }}" method="POST">
-                                        @csrf
-                                        <button type="submit" class="px-3 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer">
-                                            Validasi Resep
-                                        </button>
-                                    </form>
-                                @endif
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @empty

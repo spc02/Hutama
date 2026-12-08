@@ -50,9 +50,65 @@ class InvoiceController extends Controller
         $branchId = TenantContext::getBranchId();
         abort_unless((int) $invoice->branch_id === (int) $branchId, 403);
 
-        $invoice->load(['supplier', 'purchaseOrder', 'user', 'items.product.baseUnit', 'items.unit', 'payments']);
+        $invoice->load([
+            'supplier',
+            'purchaseOrder',
+            'user',
+            'items.product.baseUnit',
+            'items.product.marginCategory',
+            'items.product.unitConversions.fromUnit',
+            'items.product.unitConversions.toUnit',
+            'items.unit',
+            'payments',
+        ]);
 
-        return view('modules.purchasing.invoices_show', compact('invoice'));
+        $hppComparisonByItem = [];
+        foreach ($invoice->items as $item) {
+            $currentHpp = (float) ($item->hpp_per_base_unit ?: $item->hpp_acquisition ?: $item->buy_price);
+            $prevItem = PurchaseInvoiceItem::query()
+                ->join('purchase_invoices', 'purchase_invoices.id', '=', 'purchase_invoice_items.purchase_invoice_id')
+                ->where('purchase_invoices.branch_id', $branchId)
+                ->where('purchase_invoice_items.product_id', $item->product_id)
+                ->where('purchase_invoice_items.purchase_invoice_id', '!=', $invoice->id)
+                ->where(function ($q) use ($invoice): void {
+                    $q->where('purchase_invoices.invoice_date', '<', $invoice->invoice_date)
+                        ->orWhere(function ($q2) use ($invoice): void {
+                            $q2->where('purchase_invoices.invoice_date', '=', $invoice->invoice_date)
+                                ->where('purchase_invoice_items.purchase_invoice_id', '<', $invoice->id);
+                        });
+                })
+                ->orderByDesc('purchase_invoices.invoice_date')
+                ->orderByDesc('purchase_invoice_items.id')
+                ->select('purchase_invoice_items.hpp_per_base_unit', 'purchase_invoice_items.hpp_acquisition', 'purchase_invoice_items.buy_price')
+                ->first();
+
+            $prevHpp = $prevItem
+                ? (float) ($prevItem->hpp_per_base_unit ?: $prevItem->hpp_acquisition ?: $prevItem->buy_price)
+                : null;
+            $diff = $prevHpp !== null ? round($currentHpp - $prevHpp, 2) : null;
+            $trend = $prevHpp === null ? 'new' : ($diff < -0.5 ? 'down' : ($diff > 0.5 ? 'up' : 'same'));
+
+            $prod = $item->product;
+            $currentBuy = (float) ($prod?->buy_price ?? 0);
+            $currentSell = (float) ($prod?->sell_price ?? 0);
+            $currentMarkup = $currentBuy > 0
+                ? round((($currentSell - $currentBuy) / $currentBuy) * 100, 1)
+                : (float) ($prod?->marginCategory?->markup_regular ?? $prod?->margin_percentage ?? 0);
+            $recommendedSell = $currentHpp > 0 && $currentMarkup > 0
+                ? round($currentHpp * (1 + ($currentMarkup / 100)))
+                : $currentSell;
+
+            $hppComparisonByItem[$item->id] = [
+                'current_hpp' => $currentHpp,
+                'prev_hpp' => $prevHpp,
+                'diff' => $diff,
+                'trend' => $trend,
+                'current_markup' => $currentMarkup,
+                'recommended_sell' => $recommendedSell,
+            ];
+        }
+
+        return view('modules.purchasing.invoices_show', compact('invoice', 'hppComparisonByItem'));
     }
 
     public function update(Request $request, PurchaseInvoice $invoice): RedirectResponse
@@ -73,6 +129,9 @@ class InvoiceController extends Controller
             'items.*.buy_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.product_buy_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.product_sell_price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.unit_conversions' => ['nullable', 'array'],
+            'items.*.unit_conversions.*.id' => ['required', 'integer'],
+            'items.*.unit_conversions.*.sell_price' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         DB::transaction(function () use ($validated, $invoice, $branchId): void {
@@ -148,6 +207,15 @@ class InvoiceController extends Controller
                             'sell_price' => $prodSell,
                             'margin_percentage' => $margin,
                         ]);
+                    }
+
+                    foreach ($row['unit_conversions'] ?? [] as $ucRow) {
+                        if (! isset($ucRow['sell_price']) || $ucRow['sell_price'] === '' || $ucRow['sell_price'] === null) {
+                            continue;
+                        }
+                        \App\Modules\Product\Models\ProductUnitConversion::where('product_id', $product->id)
+                            ->where('id', (int) $ucRow['id'])
+                            ->update(['sell_price' => (float) $ucRow['sell_price']]);
                     }
                 }
             }

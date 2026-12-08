@@ -81,7 +81,7 @@ class SalesController extends Controller
         }
 
         $prescriptions = Prescription::where('branch_id', $branchId)
-            ->where('status', 'validated')
+            ->whereIn('status', ['pending', 'validated'])
             ->latest()
             ->limit(30)
             ->get(['id', 'prescription_number', 'patient_name']);
