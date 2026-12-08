@@ -14,21 +14,21 @@ use Throwable;
 
 class DatabaseBackupService
 {
-    public const DESTINATIONS = ['local', 'email', 'google_drive', 'custom_path'];
+    public const DESTINATIONS = ['google_drive', 'email'];
 
     /**
      * @return array<string, mixed>
      */
     public function getConfig(int $tenantId): array
     {
-        $rawDestinations = PharmacySetting::getValue($tenantId, 'backup_destinations', null, '["local"]');
+        $rawDestinations = PharmacySetting::getValue($tenantId, 'backup_destinations', null, '["google_drive"]');
         $destinations = json_decode((string) $rawDestinations, true);
-        if (! is_array($destinations) || $destinations === []) {
-            $destinations = ['local'];
+        if (! is_array($destinations)) {
+            $destinations = ['google_drive'];
         }
         $destinations = array_values(array_intersect($destinations, self::DESTINATIONS));
         if ($destinations === []) {
-            $destinations = ['local'];
+            $destinations = ['google_drive'];
         }
 
         $serviceAccountRaw = PharmacySetting::getDecryptedValue($tenantId, 'backup_gdrive_service_account_json', null, '');
@@ -38,14 +38,12 @@ class DatabaseBackupService
             'backup_frequency' => PharmacySetting::getValue($tenantId, 'backup_frequency', null, 'daily') ?: 'daily',
             'backup_day_of_week' => (int) PharmacySetting::getValue($tenantId, 'backup_day_of_week', null, '0'),
             'backup_time' => PharmacySetting::getValue($tenantId, 'backup_time', null, '02:00') ?: '02:00',
-            'backup_retention' => max(1, (int) PharmacySetting::getValue($tenantId, 'backup_retention', null, '7')),
             'backup_destinations' => $destinations,
             'backup_email' => (string) PharmacySetting::getValue($tenantId, 'backup_email', null, ''),
             'backup_gdrive_mode' => PharmacySetting::getValue($tenantId, 'backup_gdrive_mode', null, 'webhook') ?: 'webhook',
             'backup_gdrive_webhook_url' => (string) PharmacySetting::getValue($tenantId, 'backup_gdrive_webhook_url', null, ''),
             'backup_gdrive_folder_id' => (string) PharmacySetting::getValue($tenantId, 'backup_gdrive_folder_id', null, ''),
             'backup_gdrive_service_account_configured' => trim((string) $serviceAccountRaw) !== '',
-            'backup_custom_path' => (string) PharmacySetting::getValue($tenantId, 'backup_custom_path', null, ''),
             'backup_last_run_at' => PharmacySetting::getValue($tenantId, 'backup_last_run_at', null, ''),
             'backup_last_status' => PharmacySetting::getValue($tenantId, 'backup_last_status', null, ''),
             'backup_last_message' => PharmacySetting::getValue($tenantId, 'backup_last_message', null, ''),
@@ -92,58 +90,25 @@ class DatabaseBackupService
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * Generates a temporary dump file meant to be streamed directly to the user's device
+     * and deleted immediately after download (nothing is persisted on the server).
+     *
+     * @return array{path: string, filename: string, mime_type: string}
      */
-    public function listLocalBackups(int $tenantId): array
+    public function generateDownloadableBackup(int $tenantId): array
     {
-        $dir = $this->getLocalBackupDirectory($tenantId);
-        if (! is_dir($dir)) {
-            return [];
-        }
+        [$tempPath, $filename, $mimeType] = $this->generateDumpFile($tenantId);
 
-        $files = glob($dir . DIRECTORY_SEPARATOR . 'backup-*') ?: [];
-        $items = [];
+        PharmacySetting::setValue($tenantId, 'backup_last_run_at', now()->toDateTimeString());
+        PharmacySetting::setValue($tenantId, 'backup_last_status', 'success');
+        PharmacySetting::setValue($tenantId, 'backup_last_message', 'Diunduh ke penyimpanan lokal perangkat (' . $filename . ')');
+        PharmacySetting::setValue($tenantId, 'backup_last_file', $filename);
 
-        foreach ($files as $file) {
-            if (! is_file($file)) {
-                continue;
-            }
-            $size = (int) filesize($file);
-            $mtime = (int) filemtime($file);
-            $items[] = [
-                'name' => basename($file),
-                'size' => $size,
-                'size_human' => $this->formatBytes($size),
-                'modified_at' => Carbon::createFromTimestamp($mtime)->format('Y-m-d H:i:s'),
-                'timestamp' => $mtime,
-            ];
-        }
-
-        usort($items, static fn (array $a, array $b) => $b['timestamp'] <=> $a['timestamp']);
-
-        return $items;
-    }
-
-    public function getLocalBackupPath(int $tenantId, string $filename): ?string
-    {
-        $safeName = basename($filename);
-        if ($safeName === '' || $safeName !== $filename || str_contains($safeName, '..')) {
-            return null;
-        }
-
-        $path = $this->getLocalBackupDirectory($tenantId) . DIRECTORY_SEPARATOR . $safeName;
-
-        return is_file($path) ? $path : null;
-    }
-
-    public function deleteLocalBackup(int $tenantId, string $filename): bool
-    {
-        $path = $this->getLocalBackupPath($tenantId, $filename);
-        if (! $path) {
-            return false;
-        }
-
-        return @unlink($path);
+        return [
+            'path' => $tempPath,
+            'filename' => $filename,
+            'mime_type' => $mimeType,
+        ];
     }
 
     /**
@@ -153,7 +118,6 @@ class DatabaseBackupService
     {
         $config = $this->getConfig($tenantId);
         $destinations = $config['backup_destinations'];
-        $retention = $config['backup_retention'];
         $tempPath = null;
         $results = [];
         $filename = '';
@@ -163,28 +127,7 @@ class DatabaseBackupService
 
             foreach ($destinations as $dest) {
                 try {
-                    if ($dest === 'local') {
-                        $localDir = $this->getLocalBackupDirectory($tenantId);
-                        $this->ensureDirectory($localDir);
-                        $targetPath = $localDir . DIRECTORY_SEPARATOR . $filename;
-                        if (! @copy($tempPath, $targetPath)) {
-                            throw new RuntimeException('Gagal menyalin file backup ke folder lokal server.');
-                        }
-                        $this->pruneOldFiles($localDir, $retention);
-                        $results['local'] = ['ok' => true, 'message' => 'Tersimpan di server lokal (' . $filename . ')'];
-                    } elseif ($dest === 'custom_path') {
-                        $customDir = rtrim(trim((string) $config['backup_custom_path']), "/\\");
-                        if ($customDir === '') {
-                            throw new RuntimeException('Path folder custom belum diisi.');
-                        }
-                        $this->ensureDirectory($customDir);
-                        $targetPath = $customDir . DIRECTORY_SEPARATOR . $filename;
-                        if (! @copy($tempPath, $targetPath)) {
-                            throw new RuntimeException('Gagal menyalin file backup ke folder custom: ' . $customDir);
-                        }
-                        $this->pruneOldFiles($customDir, $retention);
-                        $results['custom_path'] = ['ok' => true, 'message' => 'Tersimpan di ' . $customDir];
-                    } elseif ($dest === 'email') {
+                    if ($dest === 'email') {
                         $this->sendToEmail($config['backup_email'], $tempPath, $filename, $isScheduled);
                         $results['email'] = ['ok' => true, 'message' => 'Terkirim ke email: ' . $config['backup_email']];
                     } elseif ($dest === 'google_drive') {
@@ -222,10 +165,8 @@ class DatabaseBackupService
         $summaryParts = [];
         foreach ($results as $dest => $res) {
             $label = match ($dest) {
-                'local' => 'Lokal',
                 'email' => 'Email',
                 'google_drive' => 'Google Drive',
-                'custom_path' => 'Folder Custom',
                 default => 'Database',
             };
             $summaryParts[] = $label . ': ' . ($res['ok'] ? 'OK' : 'Gagal (' . $res['message'] . ')');
@@ -252,8 +193,7 @@ class DatabaseBackupService
      */
     protected function generateDumpFile(int $tenantId): array
     {
-        $tempDir = storage_path('app/backups/tmp');
-        $this->ensureDirectory($tempDir);
+        $tempDir = sys_get_temp_dir();
 
         $connectionName = config('database.default');
         $connConfig = config("database.connections.{$connectionName}", []);
@@ -265,17 +205,17 @@ class DatabaseBackupService
             $dbPath = (string) ($connConfig['database'] ?? '');
             if ($dbPath !== '' && $dbPath !== ':memory:' && is_file($dbPath)) {
                 $rawContent = (string) file_get_contents($dbPath);
-                $baseName = "backup-tenant{$tenantId}-{$timestamp}.sqlite";
+                $baseName = "backup-apotek-hutama-{$timestamp}.sqlite";
                 $mimeType = 'application/x-sqlite3';
             } else {
                 $rawContent = $this->buildSqliteSqlDump($connectionName);
-                $baseName = "backup-tenant{$tenantId}-{$timestamp}.sql";
+                $baseName = "backup-apotek-hutama-{$timestamp}.sql";
                 $mimeType = 'application/sql';
             }
         } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
             $sqlDump = $this->tryMysqldumpCli($connConfig) ?? $this->buildMysqlPdoDump($connectionName, (string) ($connConfig['database'] ?? 'database'));
             $rawContent = $sqlDump;
-            $baseName = "backup-tenant{$tenantId}-{$timestamp}.sql";
+            $baseName = "backup-apotek-hutama-{$timestamp}.sql";
             $mimeType = 'application/sql';
         } else {
             throw new RuntimeException("Driver database '{$driver}' belum didukung untuk backup otomatis.");
@@ -290,7 +230,7 @@ class DatabaseBackupService
             $filename = $baseName;
         }
 
-        $tempPath = $tempDir . DIRECTORY_SEPARATOR . uniqid('tmp_', true) . '_' . $filename;
+        $tempPath = $tempDir . DIRECTORY_SEPARATOR . uniqid("apotek_t{$tenantId}_", true) . '_' . $filename;
         if (file_put_contents($tempPath, $content) === false) {
             throw new RuntimeException('Gagal menulis file backup sementara.');
         }
@@ -378,7 +318,7 @@ class DatabaseBackupService
 
             $createRow = $pdo->query("SHOW CREATE TABLE {$escapedTable}")->fetch(\PDO::FETCH_NUM);
             if (! empty($createRow[1])) {
-                $lines[] = "-- --------------------------------------------------------";
+                $lines[] = '-- --------------------------------------------------------';
                 $lines[] = "-- Structure for table {$escapedTable}";
                 $lines[] = "DROP TABLE IF EXISTS {$escapedTable};";
                 $lines[] = $createRow[1] . ';';
@@ -580,44 +520,5 @@ class DatabaseBackupService
     protected function base64UrlEncode(string $data): string
     {
         return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
-    }
-
-    protected function getLocalBackupDirectory(int $tenantId): string
-    {
-        return storage_path('app/backups/tenant-' . $tenantId);
-    }
-
-    protected function ensureDirectory(string $dir): void
-    {
-        if (! is_dir($dir) && ! @mkdir($dir, 0755, true) && ! is_dir($dir)) {
-            throw new RuntimeException('Tidak dapat membuat direktori backup: ' . $dir);
-        }
-    }
-
-    protected function pruneOldFiles(string $dir, int $retention): void
-    {
-        $files = glob($dir . DIRECTORY_SEPARATOR . 'backup-*') ?: [];
-        if (count($files) <= $retention) {
-            return;
-        }
-
-        usort($files, static fn (string $a, string $b) => filemtime($b) <=> filemtime($a));
-        foreach (array_slice($files, $retention) as $oldFile) {
-            if (is_file($oldFile)) {
-                @unlink($oldFile);
-            }
-        }
-    }
-
-    protected function formatBytes(int $bytes): string
-    {
-        if ($bytes < 1024) {
-            return $bytes . ' B';
-        }
-        if ($bytes < 1048576) {
-            return number_format($bytes / 1024, 1) . ' KB';
-        }
-
-        return number_format($bytes / 1048576, 2) . ' MB';
     }
 }

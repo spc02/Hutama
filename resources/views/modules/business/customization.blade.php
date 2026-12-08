@@ -288,9 +288,9 @@
 
     @if($canBackup)
     @php
-        $backupDest = old('backup_destinations', $backupConfig['backup_destinations'] ?? ['local']);
+        $backupDest = old('backup_destinations', $backupConfig['backup_destinations'] ?? ['google_drive']);
         if (! is_array($backupDest)) {
-            $backupDest = ['local'];
+            $backupDest = ['google_drive'];
         }
         $backupFreq = old('backup_frequency', $backupConfig['backup_frequency'] ?? 'daily');
         $gdriveMode = old('backup_gdrive_mode', $backupConfig['backup_gdrive_mode'] ?? 'webhook');
@@ -299,17 +299,82 @@
          x-data="{
             freq: @js($backupFreq),
             gdriveMode: @js($gdriveMode),
-            destLocal: @js(in_array('local', $backupDest, true)),
-            destEmail: @js(in_array('email', $backupDest, true)),
             destGdrive: @js(in_array('google_drive', $backupDest, true)),
-            destCustom: @js(in_array('custom_path', $backupDest, true)),
+            destEmail: @js(in_array('email', $backupDest, true)),
+            savingToFolder: false,
+            localSaveMsg: '',
+            async saveToLocalFolder() {
+                this.localSaveMsg = '';
+                if (!window.showDirectoryPicker) {
+                    this.$refs.directDownloadForm.submit();
+                    return;
+                }
+                try {
+                    const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+                    this.savingToFolder = true;
+                    const response = await fetch(@js(route('settings.backup.download_now')), {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': @js(csrf_token()),
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+                    if (!response.ok) {
+                        throw new Error('Gagal membuat file backup dari server.');
+                    }
+                    const disp = response.headers.get('Content-Disposition') || '';
+                    const match = disp.match(/filename=&quot;?([^&quot;;]+)&quot;?/i);
+                    const filename = match ? match[1] : ('backup-apotek-hutama-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.sql.gz');
+                    const blob = await response.blob();
+                    const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                    this.localSaveMsg = 'Berhasil disimpan ke folder komputer Anda: ' + filename;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') {
+                        return;
+                    }
+                    this.localSaveMsg = 'Gagal menyimpan ke folder: ' + (err?.message || 'Terjadi kesalahan');
+                } finally {
+                    this.savingToFolder = false;
+                }
+            }
          }">
 
-        <!-- Status & Manual Backup -->
+        <!-- Info Kebijakan Penyimpanan -->
+        <div class="px-4 py-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex items-start gap-2.5">
+            <span class="font-bold shrink-0">Kebijakan Backup:</span>
+            <span>File backup <strong>tidak disimpan di server</strong>. Backup hanya dikirim ke <strong>Google Drive</strong> (dan/atau Email) atau diunduh langsung ke <strong>penyimpanan lokal perangkat masing-masing</strong>.</span>
+        </div>
+
+        <!-- 1. Simpan ke Penyimpanan Lokal Perangkat Masing-Masing -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="space-y-1 text-xs">
+                <h2 class="text-sm font-bold text-slate-800">Simpan ke Penyimpanan Lokal Perangkat (Komputer / HP Masing-Masing)</h2>
+                <p class="text-slate-600">Unduh file backup database terkompresi langsung ke perangkat Anda. File sementara di server langsung dihapus otomatis setelah selesai diunduh.</p>
+                <p x-show="localSaveMsg" x-text="localSaveMsg" class="text-[11px] font-semibold text-emerald-700 pt-1"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <form x-ref="directDownloadForm" action="{{ route('settings.backup.download_now') }}" method="POST">
+                    @csrf
+                    <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm cursor-pointer">
+                        Unduh Backup (.sql.gz)
+                    </button>
+                </form>
+                <button type="button" @click="saveToLocalFolder()" :disabled="savingToFolder"
+                        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm cursor-pointer">
+                    <span x-show="!savingToFolder">Pilih Folder Komputer &amp; Simpan</span>
+                    <span x-show="savingToFolder" x-cloak>Menyimpan...</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. Status & Trigger Manual ke Google Drive / Email -->
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div class="space-y-1 text-xs">
                 <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-bold text-slate-800">Status Backup Database</h2>
+                    <h2 class="text-sm font-bold text-slate-800">Status Backup Cloud (Google Drive / Email)</h2>
                     @php $lastStatus = $backupConfig['backup_last_status'] ?? ''; @endphp
                     @if($lastStatus === 'success')
                         <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold text-[11px]">Berhasil</span>
@@ -331,13 +396,13 @@
             </div>
             <form action="{{ route('settings.backup.run') }}" method="POST" class="shrink-0">
                 @csrf
-                <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer">
-                    Backup Sekarang
+                <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+                    Backup ke Drive / Email Sekarang
                 </button>
             </form>
         </div>
 
-        <!-- Pengaturan Jadwal & Tujuan Penyimpanan -->
+        <!-- 3. Pengaturan Jadwal & Tujuan Cloud -->
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
             <form action="{{ route('settings.customization.save') }}" method="POST" class="space-y-5 text-xs">
                 @csrf
@@ -345,8 +410,8 @@
 
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-800">Jadwal &amp; Lokasi Penyimpanan Backup</h2>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Pilih ke mana hasil backup database disimpan dan atur jadwal backup otomatis.</p>
+                        <h2 class="text-sm font-bold text-slate-800">Jadwal Backup Otomatis ke Google Drive</h2>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Atur jadwal otomatis pengiriman backup ke luar server (Google Drive / Email) tanpa menyimpan file di server.</p>
                     </div>
                     <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
                         <input type="checkbox" name="backup_enabled" value="1"
@@ -357,7 +422,7 @@
                 </div>
 
                 <!-- Jadwal -->
-                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Frekuensi</label>
                         <select name="backup_frequency" x-model="freq" class="w-full px-3 py-1.5 rounded border border-slate-300 bg-white">
@@ -379,49 +444,18 @@
                         <input type="time" name="backup_time" value="{{ old('backup_time', $backupConfig['backup_time'] ?? '02:00') }}"
                                class="w-full px-3 py-1.5 rounded border border-slate-300 bg-white">
                     </div>
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">Simpan Maksimal (Lokal)</label>
-                        <input type="number" min="1" max="365" name="backup_retention" value="{{ old('backup_retention', $backupConfig['backup_retention'] ?? 7) }}"
-                               class="w-full px-3 py-1.5 rounded border border-slate-300 bg-white">
-                    </div>
                 </div>
 
-                <!-- Pilihan Lokasi Penyimpanan -->
+                <!-- Pilihan Lokasi Penyimpanan Luar Server -->
                 <div class="space-y-3">
-                    <label class="block font-bold text-slate-800">Mau Disimpan Ke Mana? (Bisa pilih lebih dari satu)</label>
+                    <label class="block font-bold text-slate-800">Tujuan Backup Otomatis (Luar Server)</label>
 
-                    <!-- 1. Lokal Server -->
-                    <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5">
-                        <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
-                            <input type="checkbox" name="backup_destinations[]" value="local" x-model="destLocal"
-                                   class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
-                            <span>1. Server Lokal (<code class="font-mono text-[11px] bg-white px-1.5 py-0.5 rounded border border-slate-200">storage/app/backups</code>)</span>
-                        </label>
-                        <p class="text-[11px] text-slate-500 pl-6">File backup terkompresi (.sql.gz) disimpan di server dan dapat diunduh langsung dari tabel di bawah.</p>
-                    </div>
-
-                    <!-- 2. Email -->
-                    <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
-                        <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
-                            <input type="checkbox" name="backup_destinations[]" value="email" x-model="destEmail"
-                                   class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
-                            <span>2. Kirim ke Email (Luar Server)</span>
-                        </label>
-                        <div x-show="destEmail" x-cloak class="pl-6 space-y-1.5">
-                            <label class="block font-semibold text-slate-700">Alamat Email Tujuan</label>
-                            <input type="text" name="backup_email" value="{{ old('backup_email', $backupConfig['backup_email'] ?? '') }}"
-                                   placeholder="owner@apotekhutama.test, backup@gmail.com"
-                                   class="w-full px-3 py-1.5 rounded border border-slate-300 bg-white">
-                            <p class="text-[11px] text-slate-500">Bisa lebih dari satu email, pisahkan dengan tanda koma. Pastikan konfigurasi SMTP/MAIL di <code class="font-mono">.env</code> sudah aktif.</p>
-                        </div>
-                    </div>
-
-                    <!-- 3. Google Drive -->
+                    <!-- 1. Google Drive -->
                     <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-2.5">
                         <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
                             <input type="checkbox" name="backup_destinations[]" value="google_drive" x-model="destGdrive"
                                    class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
-                            <span>3. Google Drive (Luar Server)</span>
+                            <span>1. Google Drive</span>
                         </label>
                         <div x-show="destGdrive" x-cloak class="pl-6 space-y-3">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -445,7 +479,7 @@
                                 <input type="url" name="backup_gdrive_webhook_url" value="{{ old('backup_gdrive_webhook_url', $backupConfig['backup_gdrive_webhook_url'] ?? '') }}"
                                        placeholder="https://script.google.com/macros/s/.../exec"
                                        class="w-full px-3 py-1.5 rounded border border-slate-300 font-mono text-[11px] bg-white">
-                                <p class="text-[11px] text-slate-500 mt-1">Aplikasi akan mengirim JSON POST berisi <code class="font-mono">filename</code>, <code class="font-mono">mime_type</code>, <code class="font-mono">folder_id</code>, dan <code class="font-mono">content_base64</code>.</p>
+                                <p class="text-[11px] text-slate-500 mt-1">Aplikasi mengirim JSON POST berisi <code class="font-mono">filename</code>, <code class="font-mono">mime_type</code>, <code class="font-mono">folder_id</code>, dan <code class="font-mono">content_base64</code> lalu menghapus file sementara di server.</p>
                             </div>
 
                             <div x-show="gdriveMode === 'service_account'" x-cloak class="space-y-1.5">
@@ -462,19 +496,19 @@
                         </div>
                     </div>
 
-                    <!-- 4. Folder Custom -->
+                    <!-- 2. Email -->
                     <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
                         <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
-                            <input type="checkbox" name="backup_destinations[]" value="custom_path" x-model="destCustom"
+                            <input type="checkbox" name="backup_destinations[]" value="email" x-model="destEmail"
                                    class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
-                            <span>4. Folder / Mount Path Custom di Server</span>
+                            <span>2. Kirim ke Email (Opsional)</span>
                         </label>
-                        <div x-show="destCustom" x-cloak class="pl-6 space-y-1">
-                            <label class="block font-semibold text-slate-700">Path Direktori Tujuan</label>
-                            <input type="text" name="backup_custom_path" value="{{ old('backup_custom_path', $backupConfig['backup_custom_path'] ?? '') }}"
-                                   placeholder="/home/trisnait/backups-apotek"
-                                   class="w-full px-3 py-1.5 rounded border border-slate-300 font-mono text-[11px] bg-white">
-                            <p class="text-[11px] text-slate-500">Cocok untuk menyimpan di luar direktori <code class="font-mono">public_html</code> atau folder sinkronisasi cloud/NAS.</p>
+                        <div x-show="destEmail" x-cloak class="pl-6 space-y-1.5">
+                            <label class="block font-semibold text-slate-700">Alamat Email Tujuan</label>
+                            <input type="text" name="backup_email" value="{{ old('backup_email', $backupConfig['backup_email'] ?? '') }}"
+                                   placeholder="owner@apotekhutama.test, backup@gmail.com"
+                                   class="w-full px-3 py-1.5 rounded border border-slate-300 bg-white">
+                            <p class="text-[11px] text-slate-500">Bisa lebih dari satu email, pisahkan dengan tanda koma. Pastikan konfigurasi SMTP/MAIL di <code class="font-mono">.env</code> sudah aktif.</p>
                         </div>
                     </div>
                 </div>
@@ -487,61 +521,10 @@
             </form>
         </div>
 
-        <!-- Daftar File Backup Lokal -->
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                <h3 class="text-sm font-bold text-slate-800">Daftar File Backup Lokal ({{ count($localBackups) }})</h3>
-                <span class="text-[11px] text-slate-500">Maksimal {{ $backupConfig['backup_retention'] ?? 7 }} file terbaru disimpan otomatis</span>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-100">
-                        <tr>
-                            <th class="px-4 py-2.5">Nama File</th>
-                            <th class="px-4 py-2.5">Ukuran</th>
-                            <th class="px-4 py-2.5">Waktu Dibuat</th>
-                            <th class="px-4 py-2.5 text-right">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse($localBackups as $file)
-                            <tr class="hover:bg-slate-50">
-                                <td class="px-4 py-2.5 font-mono text-[11px] text-slate-800">{{ $file['name'] }}</td>
-                                <td class="px-4 py-2.5 text-slate-600">{{ $file['size_human'] }}</td>
-                                <td class="px-4 py-2.5 text-slate-600">{{ $file['modified_at'] }}</td>
-                                <td class="px-4 py-2.5 text-right">
-                                    <div class="inline-flex items-center gap-2">
-                                        <a href="{{ route('settings.backup.download', $file['name']) }}"
-                                           class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">
-                                            Unduh
-                                        </a>
-                                        <form action="{{ route('settings.backup.delete', $file['name']) }}" method="POST"
-                                              data-confirm="Hapus file backup {{ $file['name'] }}?">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold cursor-pointer">
-                                                Hapus
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="px-4 py-6 text-center text-slate-400">
-                                    Belum ada file backup lokal. Klik <strong>Backup Sekarang</strong> untuk membuat backup pertama.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
         <!-- Panduan Cron Job cPanel -->
         <div class="p-4 rounded-xl bg-slate-900 text-slate-200 text-xs space-y-1.5">
             <div class="font-bold text-white">Aktivasi Jadwal Otomatis di cPanel (Cron Job)</div>
-            <p class="text-slate-300 text-[11px]">Agar backup berjalan otomatis sesuai jam yang diatur, tambahkan Cron Job per menit (<code class="font-mono text-emerald-300">* * * * *</code>) di cPanel:</p>
+            <p class="text-slate-300 text-[11px]">Agar backup ke Google Drive berjalan otomatis sesuai jadwal, tambahkan Cron Job per menit (<code class="font-mono text-emerald-300">* * * * *</code>) di cPanel:</p>
             <pre class="p-2.5 rounded bg-slate-950 text-emerald-300 font-mono text-[11px] overflow-x-auto">* * * * * cd {{ base_path() }} && php artisan schedule:run >> /dev/null 2>&1</pre>
         </div>
     </div>

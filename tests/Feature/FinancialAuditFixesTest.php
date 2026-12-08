@@ -2273,64 +2273,58 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertEquals(15000.0, $resKpi->viewData('totalOmzet'));
     }
 
-    public function test_backup_settings_can_be_saved_and_run_across_local_email_and_google_drive_webhook(): void
+    public function test_backup_settings_can_be_saved_and_run_to_google_drive_and_email_without_storing_on_server(): void
     {
         $env = $this->seedEnvironment();
         $tenantId = $env['tenant']->id;
         $backupDir = storage_path('app/backups/tenant-' . $tenantId);
         \Illuminate\Support\Facades\File::deleteDirectory($backupDir);
 
-        try {
-            \Illuminate\Support\Facades\Mail::fake();
-            \Illuminate\Support\Facades\Http::fake([
-                'https://script.google.com/*' => \Illuminate\Support\Facades\Http::response(['ok' => true], 200),
+        \Illuminate\Support\Facades\Mail::fake();
+        \Illuminate\Support\Facades\Http::fake([
+            'https://script.google.com/*' => \Illuminate\Support\Facades\Http::response(['ok' => true], 200),
+        ]);
+
+        $saveRes = $this->actingAs($env['owner'])
+            ->post(route('settings.customization.save'), [
+                'active_tab' => 'backup',
+                'backup_enabled' => '1',
+                'backup_frequency' => 'daily',
+                'backup_time' => '02:30',
+                'backup_destinations' => ['google_drive', 'email'],
+                'backup_email' => 'owner@apotekhutama.test',
+                'backup_gdrive_mode' => 'webhook',
+                'backup_gdrive_webhook_url' => 'https://script.google.com/macros/s/test-webhook/exec',
+                'backup_gdrive_folder_id' => 'folder-123',
             ]);
 
-            $saveRes = $this->actingAs($env['owner'])
-                ->post(route('settings.customization.save'), [
-                    'active_tab' => 'backup',
-                    'backup_enabled' => '1',
-                    'backup_frequency' => 'daily',
-                    'backup_time' => '02:30',
-                    'backup_retention' => 5,
-                    'backup_destinations' => ['local', 'email', 'google_drive'],
-                    'backup_email' => 'owner@apotekhutama.test',
-                    'backup_gdrive_mode' => 'webhook',
-                    'backup_gdrive_webhook_url' => 'https://script.google.com/macros/s/test-webhook/exec',
-                    'backup_gdrive_folder_id' => 'folder-123',
-                ]);
+        $saveRes->assertRedirect(route('settings.customization', ['tab' => 'backup']));
 
-            $saveRes->assertRedirect(route('settings.customization', ['tab' => 'backup']));
+        $pageRes = $this->actingAs($env['owner'])->get(route('settings.customization', ['tab' => 'backup']));
+        $pageRes->assertOk();
+        $pageRes->assertSee('Backup Otomatis');
+        $pageRes->assertSee('tidak disimpan di server');
 
-            $pageRes = $this->actingAs($env['owner'])->get(route('settings.customization', ['tab' => 'backup']));
-            $pageRes->assertOk();
-            $pageRes->assertSee('Backup Otomatis');
+        $runRes = $this->actingAs($env['owner'])->post(route('settings.backup.run'));
+        $runRes->assertRedirect(route('settings.customization', ['tab' => 'backup']));
+        $runRes->assertSessionHas('success');
 
-            $runRes = $this->actingAs($env['owner'])->post(route('settings.backup.run'));
-            $runRes->assertRedirect(route('settings.customization', ['tab' => 'backup']));
-            $runRes->assertSessionHas('success');
+        $this->assertSame('success', PharmacySetting::getValue($tenantId, 'backup_last_status'));
+        $filename = PharmacySetting::getValue($tenantId, 'backup_last_file');
+        $this->assertNotEmpty($filename);
+        $this->assertDirectoryDoesNotExist($backupDir);
 
-            $this->assertSame('success', PharmacySetting::getValue($tenantId, 'backup_last_status'));
-            $filename = PharmacySetting::getValue($tenantId, 'backup_last_file');
-            $this->assertNotEmpty($filename);
-            $this->assertFileExists($backupDir . DIRECTORY_SEPARATOR . $filename);
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($filename) {
+            return str_contains($request->url(), 'script.google.com')
+                && $request['filename'] === $filename
+                && $request['folder_id'] === 'folder-123'
+                && ! empty($request['content_base64']);
+        });
 
-            \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($filename) {
-                return str_contains($request->url(), 'script.google.com')
-                    && $request['filename'] === $filename
-                    && $request['folder_id'] === 'folder-123'
-                    && ! empty($request['content_base64']);
-            });
-
-            $dlRes = $this->actingAs($env['owner'])->get(route('settings.backup.download', $filename));
-            $dlRes->assertOk();
-
-            $delRes = $this->actingAs($env['owner'])->delete(route('settings.backup.delete', $filename));
-            $delRes->assertRedirect(route('settings.customization', ['tab' => 'backup']));
-            $this->assertFileDoesNotExist($backupDir . DIRECTORY_SEPARATOR . $filename);
-        } finally {
-            \Illuminate\Support\Facades\File::deleteDirectory($backupDir);
-        }
+        $dlRes = $this->actingAs($env['owner'])->post(route('settings.backup.download_now'));
+        $dlRes->assertOk();
+        $this->assertStringContainsString('attachment;', (string) $dlRes->headers->get('Content-Disposition'));
+        $this->assertDirectoryDoesNotExist($backupDir);
     }
 
     public function test_scheduled_backup_command_runs_only_when_enabled_and_due(): void
@@ -2340,20 +2334,19 @@ class FinancialAuditFixesTest extends TestCase
         $backupDir = storage_path('app/backups/tenant-' . $tenantId);
         \Illuminate\Support\Facades\File::deleteDirectory($backupDir);
 
-        try {
-            PharmacySetting::setValue($tenantId, 'backup_enabled', '1');
-            PharmacySetting::setValue($tenantId, 'backup_frequency', 'hourly');
-            PharmacySetting::setValue($tenantId, 'backup_destinations', json_encode(['local']));
-            PharmacySetting::setValue($tenantId, 'backup_retention', '3');
+        \Illuminate\Support\Facades\Http::fake([
+            'https://script.google.com/*' => \Illuminate\Support\Facades\Http::response(['ok' => true], 200),
+        ]);
 
-            $exitCode = \Illuminate\Support\Facades\Artisan::call('db:backup', ['--scheduled' => true]);
-            $this->assertSame(0, $exitCode);
-            $this->assertSame('success', PharmacySetting::getValue($tenantId, 'backup_last_status'));
+        PharmacySetting::setValue($tenantId, 'backup_enabled', '1');
+        PharmacySetting::setValue($tenantId, 'backup_frequency', 'hourly');
+        PharmacySetting::setValue($tenantId, 'backup_destinations', json_encode(['google_drive']));
+        PharmacySetting::setValue($tenantId, 'backup_gdrive_mode', 'webhook');
+        PharmacySetting::setValue($tenantId, 'backup_gdrive_webhook_url', 'https://script.google.com/macros/s/test-cron/exec');
 
-            $files = glob($backupDir . DIRECTORY_SEPARATOR . 'backup-*') ?: [];
-            $this->assertCount(1, $files);
-        } finally {
-            \Illuminate\Support\Facades\File::deleteDirectory($backupDir);
-        }
+        $exitCode = \Illuminate\Support\Facades\Artisan::call('db:backup', ['--scheduled' => true]);
+        $this->assertSame(0, $exitCode);
+        $this->assertSame('success', PharmacySetting::getValue($tenantId, 'backup_last_status'));
+        $this->assertDirectoryDoesNotExist($backupDir);
     }
 }

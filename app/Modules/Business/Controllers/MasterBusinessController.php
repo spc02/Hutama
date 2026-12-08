@@ -333,9 +333,8 @@ class MasterBusinessController extends Controller
         }
 
         $backupConfig = $canBackup ? $backupService->getConfig($tenantId) : [];
-        $localBackups = $canBackup ? $backupService->listLocalBackups($tenantId) : [];
 
-        return view('modules.business.customization', compact('settings', 'canPayment', 'canIntegrations', 'canBackup', 'backupConfig', 'localBackups', 'tab', 'branches', 'selectedBranchId'));
+        return view('modules.business.customization', compact('settings', 'canPayment', 'canIntegrations', 'canBackup', 'backupConfig', 'tab', 'branches', 'selectedBranchId'));
     }
 
     public function saveCustomization(SaveCustomizationRequest $request): RedirectResponse
@@ -398,22 +397,20 @@ class MasterBusinessController extends Controller
 
         $canBackup = $canIntegrations || $user->is_super_admin || $user->hasPermissionToAccessAllBranches();
         if ($canBackup && ($validated['active_tab'] ?? '') === 'backup') {
-            $destinations = $validated['backup_destinations'] ?? ['local'];
+            $destinations = $validated['backup_destinations'] ?? ['google_drive'];
             if (! is_array($destinations) || $destinations === []) {
-                $destinations = ['local'];
+                $destinations = ['google_drive'];
             }
 
             PharmacySetting::setValue($tenantId, 'backup_enabled', ! empty($validated['backup_enabled']) ? '1' : '0');
             PharmacySetting::setValue($tenantId, 'backup_frequency', (string) ($validated['backup_frequency'] ?? 'daily'));
             PharmacySetting::setValue($tenantId, 'backup_day_of_week', (string) ($validated['backup_day_of_week'] ?? 0));
             PharmacySetting::setValue($tenantId, 'backup_time', (string) ($validated['backup_time'] ?? '02:00'));
-            PharmacySetting::setValue($tenantId, 'backup_retention', (string) max(1, (int) ($validated['backup_retention'] ?? 7)));
             PharmacySetting::setValue($tenantId, 'backup_destinations', json_encode(array_values($destinations)));
             PharmacySetting::setValue($tenantId, 'backup_email', trim((string) ($validated['backup_email'] ?? '')));
             PharmacySetting::setValue($tenantId, 'backup_gdrive_mode', (string) ($validated['backup_gdrive_mode'] ?? 'webhook'));
             PharmacySetting::setValue($tenantId, 'backup_gdrive_webhook_url', trim((string) ($validated['backup_gdrive_webhook_url'] ?? '')));
             PharmacySetting::setValue($tenantId, 'backup_gdrive_folder_id', trim((string) ($validated['backup_gdrive_folder_id'] ?? '')));
-            PharmacySetting::setValue($tenantId, 'backup_custom_path', trim((string) ($validated['backup_custom_path'] ?? '')));
 
             $serviceAccountJson = trim((string) ($validated['backup_gdrive_service_account_json'] ?? ''));
             if ($serviceAccountJson !== '') {
@@ -449,37 +446,19 @@ class MasterBusinessController extends Controller
             ->with($flashType, 'Backup selesai (' . strtoupper($result['status']) . '): ' . $result['message']);
     }
 
-    public function downloadBackup(string $filename, DatabaseBackupService $backupService): BinaryFileResponse|RedirectResponse
+    public function downloadBackupNow(DatabaseBackupService $backupService): BinaryFileResponse
     {
         $user = auth()->user();
         if (! AccessControlService::can($user, 'settings.integrations') && ! $user->is_super_admin && ! $user->hasPermissionToAccessAllBranches()) {
-            abort(403, 'Anda tidak memiliki izin untuk mengunduh file backup.');
+            abort(403, 'Anda tidak memiliki izin untuk mengunduh backup database.');
         }
 
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
-        $path = $backupService->getLocalBackupPath($tenantId, $filename);
-        if (! $path) {
-            return redirect()
-                ->route('settings.customization', ['tab' => 'backup'])
-                ->with('error', 'File backup tidak ditemukan.');
-        }
+        $info = $backupService->generateDownloadableBackup($tenantId);
 
-        return response()->download($path, basename($path));
-    }
-
-    public function deleteBackup(string $filename, DatabaseBackupService $backupService): RedirectResponse
-    {
-        $user = auth()->user();
-        if (! AccessControlService::can($user, 'settings.integrations') && ! $user->is_super_admin && ! $user->hasPermissionToAccessAllBranches()) {
-            abort(403, 'Anda tidak memiliki izin untuk menghapus file backup.');
-        }
-
-        $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
-        $deleted = $backupService->deleteLocalBackup($tenantId, $filename);
-
-        return redirect()
-            ->route('settings.customization', ['tab' => 'backup'])
-            ->with($deleted ? 'success' : 'error', $deleted ? 'File backup berhasil dihapus.' : 'File backup tidak ditemukan.');
+        return response()
+            ->download($info['path'], $info['filename'], ['Content-Type' => $info['mime_type']])
+            ->deleteFileAfterSend(true);
     }
 
     // --- MASTER SHIFT KERJA (MAKSIMAL 3 SHIFT) ---

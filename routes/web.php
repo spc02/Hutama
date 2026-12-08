@@ -249,8 +249,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/settings/customization', [MasterBusinessController::class, 'customization'])->name('settings.customization');
         Route::post('/settings/customization', [MasterBusinessController::class, 'saveCustomization'])->name('settings.customization.save');
         Route::post('/settings/backup/run', [MasterBusinessController::class, 'runBackupNow'])->name('settings.backup.run');
-        Route::get('/settings/backup/download/{filename}', [MasterBusinessController::class, 'downloadBackup'])->where('filename', '[A-Za-z0-9._-]+')->name('settings.backup.download');
-        Route::delete('/settings/backup/{filename}', [MasterBusinessController::class, 'deleteBackup'])->where('filename', '[A-Za-z0-9._-]+')->name('settings.backup.delete');
+        Route::post('/settings/backup/download-now', [MasterBusinessController::class, 'downloadBackupNow'])->name('settings.backup.download_now');
     });
     Route::middleware('perm:settings.access_control')->group(function () {
         Route::get('/settings/access-control', [UserController::class, 'accessControl'])->name('settings.access_control');
