@@ -69,9 +69,12 @@ class PrescriptionController extends Controller
             ->orderBy('name')
             ->get()
             ->map(function (Product $p) use ($stockByProduct) {
-                $rxPrice = (float) $p->sell_price;
-                if ($p->marginCategory && (float) $p->buy_price > 0 && (float) $p->marginCategory->markup_prescription > 0) {
-                    $rxPrice = round((float) $p->buy_price * (1 + ((float) $p->marginCategory->markup_prescription / 100)));
+                $rxPrice = (float) ($p->prescription_price ?? 0);
+                if ($rxPrice <= 0) {
+                    $rxPrice = (float) $p->sell_price;
+                    if ($p->marginCategory && (float) $p->buy_price > 0 && (float) $p->marginCategory->markup_prescription > 0) {
+                        $rxPrice = round((float) $p->buy_price * (1 + ((float) $p->marginCategory->markup_prescription / 100)));
+                    }
                 }
                 $p->rx_sell_price = $rxPrice;
                 $p->available_stock = (float) ($stockByProduct[$p->id] ?? 0);
@@ -159,9 +162,12 @@ class PrescriptionController extends Controller
 
                     if ($actionMode === 'dispense') {
                         $prod = Product::with('marginCategory')->find($item['product_id']);
-                        $defaultRxPrice = (float) ($prod?->sell_price ?? 0);
-                        if ($prod?->marginCategory && (float) $prod->buy_price > 0 && (float) $prod->marginCategory->markup_prescription > 0) {
-                            $defaultRxPrice = round((float) $prod->buy_price * (1 + ((float) $prod->marginCategory->markup_prescription / 100)));
+                        $defaultRxPrice = (float) ($prod?->prescription_price ?? 0);
+                        if ($defaultRxPrice <= 0) {
+                            $defaultRxPrice = (float) ($prod?->sell_price ?? 0);
+                            if ($prod?->marginCategory && (float) $prod->buy_price > 0 && (float) $prod->marginCategory->markup_prescription > 0) {
+                                $defaultRxPrice = round((float) $prod->buy_price * (1 + ((float) $prod->marginCategory->markup_prescription / 100)));
+                            }
                         }
                         $unitPrice = array_key_exists('unit_price', $item) && $item['unit_price'] !== null && $item['unit_price'] !== ''
                             ? (float) $item['unit_price']

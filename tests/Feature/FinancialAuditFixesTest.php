@@ -2592,6 +2592,9 @@ class FinancialAuditFixesTest extends TestCase
         $showRes->assertSee('naik Rp 500');
         $showRes->assertSee('beli sebelumnya Rp 3.000');
         $showRes->assertSee('Sesuaikan Harga Jual');
+        $showRes->assertSee('harga paket');
+        $showRes->assertSee('Resep');
+        $showRes->assertSee('Grosir');
 
         $updateRes = $this->actingAs($env['owner'])
             ->withSession(['active_branch_id' => $env['branch']->id])
@@ -2605,6 +2608,8 @@ class FinancialAuditFixesTest extends TestCase
                         'expired_date' => $currItem->expired_date->toDateString(),
                         'product_buy_price' => 3500,
                         'product_sell_price' => 6000,
+                        'product_prescription_price' => 6500,
+                        'product_wholesale_price' => 5500,
                         'unit_conversions' => [
                             ['id' => $conversion->id, 'sell_price' => 58000],
                         ],
@@ -2615,6 +2620,8 @@ class FinancialAuditFixesTest extends TestCase
         $updateRes->assertRedirect(route('purchasing.invoices.show', $currInv));
         $this->assertEquals(3500.0, (float) $env['productA']->fresh()->buy_price);
         $this->assertEquals(6000.0, (float) $env['productA']->fresh()->sell_price);
+        $this->assertEquals(6500.0, (float) $env['productA']->fresh()->prescription_price);
+        $this->assertEquals(5500.0, (float) $env['productA']->fresh()->wholesale_price);
         $this->assertEquals(58000.0, (float) $conversion->fresh()->sell_price);
     }
 

@@ -24,6 +24,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Throwable;
 
@@ -98,6 +99,30 @@ class InvoiceController extends Controller
                 ? round($currentHpp * (1 + ($currentMarkup / 100)))
                 : $currentSell;
 
+            $rxMarkupCat = (float) ($prod?->marginCategory?->markup_prescription ?? 0);
+            $storedRx = (float) ($prod?->prescription_price ?? 0);
+            $rxPrice = $storedRx > 0
+                ? $storedRx
+                : ($rxMarkupCat > 0 && $currentBuy > 0 ? round($currentBuy * (1 + ($rxMarkupCat / 100))) : $currentSell);
+            $rxMarkup = $currentHpp > 0 && $rxPrice > 0
+                ? round((($rxPrice - $currentHpp) / $currentHpp) * 100, 1)
+                : $rxMarkupCat;
+            $recommendedRx = $currentHpp > 0 && ($rxMarkupCat > 0 || $rxMarkup > 0)
+                ? round($currentHpp * (1 + (($rxMarkupCat > 0 ? $rxMarkupCat : $rxMarkup) / 100)))
+                : $rxPrice;
+
+            $wholesaleMarkupCat = (float) ($prod?->marginCategory?->markup_wholesale ?? 0);
+            $storedWholesale = (float) ($prod?->wholesale_price ?? 0);
+            $wholesalePrice = $storedWholesale > 0
+                ? $storedWholesale
+                : ($wholesaleMarkupCat > 0 && $currentBuy > 0 ? round($currentBuy * (1 + ($wholesaleMarkupCat / 100))) : $currentSell);
+            $wholesaleMarkup = $currentHpp > 0 && $wholesalePrice > 0
+                ? round((($wholesalePrice - $currentHpp) / $currentHpp) * 100, 1)
+                : $wholesaleMarkupCat;
+            $recommendedWholesale = $currentHpp > 0 && ($wholesaleMarkupCat > 0 || $wholesaleMarkup > 0)
+                ? round($currentHpp * (1 + (($wholesaleMarkupCat > 0 ? $wholesaleMarkupCat : $wholesaleMarkup) / 100)))
+                : $wholesalePrice;
+
             $hppComparisonByItem[$item->id] = [
                 'current_hpp' => $currentHpp,
                 'prev_hpp' => $prevHpp,
@@ -105,6 +130,12 @@ class InvoiceController extends Controller
                 'trend' => $trend,
                 'current_markup' => $currentMarkup,
                 'recommended_sell' => $recommendedSell,
+                'rx_price' => $rxPrice,
+                'rx_markup' => $rxMarkup,
+                'recommended_rx' => $recommendedRx,
+                'wholesale_price' => $wholesalePrice,
+                'wholesale_markup' => $wholesaleMarkup,
+                'recommended_wholesale' => $recommendedWholesale,
             ];
         }
 
@@ -129,6 +160,8 @@ class InvoiceController extends Controller
             'items.*.buy_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.product_buy_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.product_sell_price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.product_prescription_price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.product_wholesale_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.unit_conversions' => ['nullable', 'array'],
             'items.*.unit_conversions.*.id' => ['required', 'integer'],
             'items.*.unit_conversions.*.sell_price' => ['nullable', 'numeric', 'min:0'],
@@ -200,13 +233,31 @@ class InvoiceController extends Controller
                         ? (float) $row['product_sell_price']
                         : (float) $product->sell_price;
 
+                    $prodUpdates = [];
                     if (abs($prodBuy - (float) $product->buy_price) > 0.001 || abs($prodSell - (float) $product->sell_price) > 0.001) {
                         $margin = $prodBuy > 0 ? round((($prodSell - $prodBuy) / $prodBuy) * 100, 2) : 0.0;
-                        $product->update([
-                            'buy_price' => $prodBuy,
-                            'sell_price' => $prodSell,
-                            'margin_percentage' => $margin,
-                        ]);
+                        $prodUpdates['buy_price'] = $prodBuy;
+                        $prodUpdates['sell_price'] = $prodSell;
+                        $prodUpdates['margin_percentage'] = $margin;
+                    }
+
+                    if (Schema::hasColumn('products', 'prescription_price')) {
+                        if (array_key_exists('product_prescription_price', $row) && $row['product_prescription_price'] !== null && $row['product_prescription_price'] !== '') {
+                            $prodRx = (float) $row['product_prescription_price'];
+                            if ($prodRx > 0 && abs($prodRx - (float) ($product->prescription_price ?? 0)) > 0.001) {
+                                $prodUpdates['prescription_price'] = $prodRx;
+                            }
+                        }
+                        if (array_key_exists('product_wholesale_price', $row) && $row['product_wholesale_price'] !== null && $row['product_wholesale_price'] !== '') {
+                            $prodWs = (float) $row['product_wholesale_price'];
+                            if ($prodWs > 0 && abs($prodWs - (float) ($product->wholesale_price ?? 0)) > 0.001) {
+                                $prodUpdates['wholesale_price'] = $prodWs;
+                            }
+                        }
+                    }
+
+                    if ($prodUpdates !== []) {
+                        $product->update($prodUpdates);
                     }
 
                     foreach ($row['unit_conversions'] ?? [] as $ucRow) {

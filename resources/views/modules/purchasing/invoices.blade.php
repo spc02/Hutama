@@ -73,7 +73,7 @@
                             <td class="py-2.5 px-3 text-right whitespace-nowrap">
                                 <a href="{{ route('purchasing.invoices.show', $inv) }}"
                                     class="inline-flex items-center px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition">
-                                    Detail
+                                    Detail &amp; Harga
                                 </a>
                             </td>
                         </tr>
