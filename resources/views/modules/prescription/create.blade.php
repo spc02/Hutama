@@ -343,16 +343,22 @@
     </form>
 </div>
 
-<script>
-    const rxProducts = @json($products->map(fn($p) => [
-        'id' => $p->id,
-        'name' => $p->name,
-        'unit' => $p->baseUnit->code ?? 'PCS',
-        'price' => (float) ($p->rx_sell_price ?? $p->sell_price),
-        'stock' => (float) ($p->available_stock ?? 0),
-    ])->values());
+@php
+    $rxProductsPayload = $products->map(function ($p) {
+        return [
+            'id' => $p->id,
+            'name' => $p->name,
+            'unit' => $p->baseUnit->code ?? 'PCS',
+            'price' => (float) ($p->rx_sell_price ?? $p->sell_price),
+            'stock' => (float) ($p->available_stock ?? 0),
+        ];
+    })->values();
+    $rxCustomersPayload = $customers->pluck('id', 'name');
+@endphp
 
-    const rxCustomersMap = @json($customers->pluck('id', 'name'));
+<script>
+    const rxProducts = @json($rxProductsPayload);
+    const rxCustomersMap = @json($rxCustomersPayload);
     const oldRGroups = @json(old('r_groups', []));
     const oldRxItems = @json(old('items', []));
     let rGroupIdx = 0;

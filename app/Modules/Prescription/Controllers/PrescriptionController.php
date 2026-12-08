@@ -30,7 +30,7 @@ class PrescriptionController extends Controller
 
     public function index(): View
     {
-        $branchId = TenantContext::getBranchId();
+        $branchId = TenantContext::getBranchId() ?? auth()->user()->current_branch_id ?? Branch::where('is_active', true)->value('id');
         $prescriptions = Prescription::with(['doctor', 'pharmacist', 'items.product.baseUnit', 'sale:id,prescription_id,invoice_number'])
             ->where('branch_id', $branchId)
             ->latest()
@@ -42,7 +42,7 @@ class PrescriptionController extends Controller
     public function create(): View
     {
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
-        $branchId = TenantContext::getBranchId();
+        $branchId = TenantContext::getBranchId() ?? auth()->user()->current_branch_id ?? Branch::where('is_active', true)->value('id');
 
         $branches = Branch::where('is_active', true)->orderBy('name')->get();
         $activeBranch = TenantContext::getBranch() ?? $branches->first();

@@ -951,7 +951,12 @@
     let searchFilterMode = 'all'; // 'all' | 'barcode'
     let searchAbortController = null;
     let searchDebounceTimer = null;
-    const knownProductsStock = @json($products->mapWithKeys(fn ($p) => [$p->id => (float) ($p->getAttribute('branch_stock') ?? 0)]));
+    @php
+        $knownStockMap = $products->mapWithKeys(function ($p) {
+            return [$p->id => (float) ($p->getAttribute('branch_stock') ?? 0)];
+        });
+    @endphp
+    const knownProductsStock = @json($knownStockMap);
 
     let splitRows = [
         { method: 'cash', amount: 0 },

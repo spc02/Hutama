@@ -2702,4 +2702,66 @@ class FinancialAuditFixesTest extends TestCase
         $res->assertSee('9.000');
         $res->assertSee('6.000');
     }
+
+    public function test_all_parameterless_get_routes_render_without_server_errors(): void
+    {
+        $env = $this->seedEnvironment();
+
+        // Also seed a super_admin user so superadmin-only routes can be tested cleanly without 500s
+        $superAdmin = User::create([
+            'tenant_id' => $env['tenant']->id,
+            'name' => 'Super Admin Test',
+            'email' => 'sa-smoke@apotek.test',
+            'password' => bcrypt('password'),
+            'is_super_admin' => true,
+            'is_active' => true,
+            'current_branch_id' => $env['branch']->id,
+        ]);
+
+        $failures = [];
+        foreach (\Illuminate\Support\Facades\Route::getRoutes() as $route) {
+            if (! in_array('GET', $route->methods(), true)) {
+                continue;
+            }
+            $uri = $route->uri();
+            if (
+                str_contains($uri, '{')
+                || str_starts_with($uri, 'sanctum/')
+                || str_starts_with($uri, '_')
+                || $uri === 'up'
+                || str_contains($uri, 'export')
+                || str_contains($uri, 'download')
+                || str_contains($uri, 'logout')
+            ) {
+                continue;
+            }
+
+            $res = $this->actingAs($superAdmin)
+                ->withSession(['active_branch_id' => $env['branch']->id])
+                ->get('/' . ltrim($uri, '/'));
+
+            if ($res->getStatusCode() >= 500) {
+                $failures[] = $uri . ' -> HTTP ' . $res->getStatusCode() . ': ' . ($res->exception?->getMessage() ?? 'Server Error');
+            }
+        }
+
+        $this->assertSame([], $failures, "Route(s) returned 500:\n" . implode("\n", $failures));
+
+        // Explicitly assert critical interactive pages return 200 OK
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('prescriptions.create'))
+            ->assertOk()
+            ->assertSee('rxProducts');
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.product_sales'))
+            ->assertOk();
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('settings.customization', ['tab' => 'backup']))
+            ->assertOk();
+    }
 }

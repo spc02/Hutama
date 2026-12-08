@@ -94,11 +94,21 @@
         </div>
 
         <!-- Total & Pembayaran -->
+        @php
+            $itemsSum = (float) $sale->items->sum('subtotal');
+            $extraFeeOnReceipt = max(0.0, round((float) $sale->subtotal - $itemsSum, 2));
+        @endphp
         <div class="text-xs space-y-1">
             <div class="flex justify-between text-slate-600">
-                <span>Subtotal:</span>
-                <span>Rp {{ number_format($sale->subtotal, 0, ',', '.') }}</span>
+                <span>Subtotal Obat:</span>
+                <span>Rp {{ number_format($itemsSum, 0, ',', '.') }}</span>
             </div>
+            @if($extraFeeOnReceipt > 0)
+                <div class="flex justify-between text-slate-600">
+                    <span>Jasa Farmasi / Tambahan:</span>
+                    <span>Rp {{ number_format($extraFeeOnReceipt, 0, ',', '.') }}</span>
+                </div>
+            @endif
             @if($sale->discount_amount > 0)
                 <div class="flex justify-between text-slate-600">
                     <span>Diskon:</span>

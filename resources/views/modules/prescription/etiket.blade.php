@@ -104,7 +104,7 @@
                 </div>
 
                 <div style="font-size: 11px; font-weight: 600; color: #0f172a; margin-bottom: 2px;">
-                    {{ $item->product->name }} ({{ $item->quantity_prescribed }} {{ $item->product->baseUnit->code }})
+                    {{ $item->product?->name ?? '-' }} ({{ $item->quantity_prescribed }} {{ $item->product?->baseUnit?->code ?? 'PCS' }})
                 </div>
 
                 <div class="instruction-box">

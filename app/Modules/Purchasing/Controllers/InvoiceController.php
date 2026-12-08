@@ -93,7 +93,7 @@ class InvoiceController extends Controller
             $currentSell = (float) ($prod?->sell_price ?? 0);
             $currentMarkup = $currentBuy > 0
                 ? round((($currentSell - $currentBuy) / $currentBuy) * 100, 1)
-                : (float) ($prod?->marginCategory?->markup_regular ?? $prod?->margin_percentage ?? 0);
+                : (float) ($prod?->marginCategory?->markup_main ?? $prod?->margin_percentage ?? 0);
             $recommendedSell = $currentHpp > 0 && $currentMarkup > 0
                 ? round($currentHpp * (1 + ($currentMarkup / 100)))
                 : $currentSell;
