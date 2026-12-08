@@ -2203,4 +2203,73 @@ class FinancialAuditFixesTest extends TestCase
 
         $this->assertSame(230, $count);
     }
+
+    public function test_reports_include_approved_sale_returns_from_pos_ui(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $sale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'staff_name' => 'Alya',
+            'invoice_number' => 'INV-APR-RET-1',
+            'sale_date' => now(),
+            'subtotal' => 20000,
+            'grand_total' => 20000,
+            'amount_paid' => 20000,
+            'payment_method' => 'cash',
+            'status' => 'completed',
+        ]);
+
+        $saleItem = SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $env['productA']->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 4,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'subtotal' => 20000,
+        ]);
+
+        // Status 'approved' (as created by SalesService::processReturn)
+        $ret = SaleReturn::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'sale_id' => $sale->id,
+            'return_number' => 'RET-APR-1',
+            'return_date' => now(),
+            'total_amount' => 5000,
+            'compensation_type' => 'money',
+            'refund_method' => 'cash',
+            'user_id' => $env['kasir']->id,
+            'reason' => 'Retur via POS',
+            'status' => 'approved',
+        ]);
+
+        SaleReturnItem::create([
+            'sale_return_id' => $ret->id,
+            'sale_item_id' => $saleItem->id,
+            'product_id' => $env['productA']->id,
+            'quantity' => 1,
+            'refund_price' => 5000,
+            'subtotal' => 5000,
+        ]);
+
+        $resSales = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.sales'));
+
+        $resSales->assertOk();
+        $this->assertEquals(5000.0, $resSales->viewData('totalReturns'));
+        $this->assertEquals(15000.0, $resSales->viewData('netSales'));
+        $this->assertEquals(3000.0, $resSales->viewData('hppReturns'));
+
+        $resKpi = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.kpi', ['branch_id' => $env['branch']->id]));
+
+        $resKpi->assertOk();
+        $this->assertEquals(15000.0, $resKpi->viewData('totalOmzet'));
+    }
 }

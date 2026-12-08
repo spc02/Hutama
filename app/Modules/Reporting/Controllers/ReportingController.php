@@ -330,7 +330,7 @@ class ReportingController extends Controller
             : collect();
 
         $returnsBySale = $shiftScopedSales->isNotEmpty()
-            ? SaleReturn::where('status', 'completed')
+            ? SaleReturn::whereIn('status', ['approved', 'completed'])
                 ->whereIn('sale_id', $shiftScopedSales->pluck('id'))
                 ->select('sale_id', DB::raw('SUM(total_amount) as refunded_total'))
                 ->groupBy('sale_id')
@@ -500,7 +500,7 @@ class ReportingController extends Controller
         $returnItemsBySaleItem = $salesList->isNotEmpty()
             ? SaleReturnItem::query()
                 ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
-                ->where('sale_returns.status', 'completed')
+                ->whereIn('sale_returns.status', ['approved', 'completed'])
                 ->whereIn('sale_returns.sale_id', $salesList->pluck('id'))
                 ->whereNotNull('sale_return_items.sale_item_id')
                 ->groupBy('sale_return_items.sale_item_id')
@@ -638,7 +638,7 @@ class ReportingController extends Controller
             ? (float) SaleReturnItem::query()
                 ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
                 ->leftJoin('sale_items', 'sale_items.id', '=', 'sale_return_items.sale_item_id')
-                ->where('sale_returns.status', 'completed')
+                ->whereIn('sale_returns.status', ['approved', 'completed'])
                 ->whereIn('sale_returns.sale_id', $salesList->pluck('id'))
                 ->selectRaw('COALESCE(SUM(sale_return_items.quantity * COALESCE(sale_items.cost_price, 0)), 0) as total_hpp_ret')
                 ->value('total_hpp_ret')
@@ -904,7 +904,7 @@ class ReportingController extends Controller
         }
 
         $returnsBySale = SaleReturn::withoutGlobalScopes()
-            ->where('status', 'completed')
+            ->whereIn('status', ['approved', 'completed'])
             ->whereIn('sale_id', $salesList->pluck('id'))
             ->select('sale_id', DB::raw('SUM(total_amount) as refunded_total'))
             ->groupBy('sale_id')
@@ -922,7 +922,7 @@ class ReportingController extends Controller
         $returnItemsBySaleItem = $salesList->isNotEmpty()
             ? SaleReturnItem::query()
                 ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
-                ->where('sale_returns.status', 'completed')
+                ->whereIn('sale_returns.status', ['approved', 'completed'])
                 ->whereIn('sale_returns.sale_id', $salesList->pluck('id'))
                 ->whereNotNull('sale_return_items.sale_item_id')
                 ->groupBy('sale_return_items.sale_item_id')
@@ -1449,9 +1449,9 @@ class ReportingController extends Controller
 
         $rawSales = $query->get();
 
-        // Deduct completed refunds/returns once per sale_id and exclude full refunds
+        // Deduct completed/approved refunds/returns once per sale_id and exclude full refunds
         $returnsBySale = SaleReturn::withoutGlobalScopes()
-            ->where('status', 'completed')
+            ->whereIn('status', ['approved', 'completed'])
             ->whereIn('sale_id', $rawSales->pluck('id'))
             ->select('sale_id', DB::raw('SUM(total_amount) as refunded_total'))
             ->groupBy('sale_id')
@@ -1733,6 +1733,7 @@ class ReportingController extends Controller
             ->where('payment_date', '<', $startDate)
             ->sum('amount');
         $priorCashReturns = (float) SaleReturn::where('branch_id', $branchId)
+            ->whereIn('status', ['approved', 'completed'])
             ->where('refund_method', 'cash')
             ->where('return_date', '<', $startDate)
             ->sum('total_amount');
@@ -1794,6 +1795,7 @@ class ReportingController extends Controller
 
         // 5. Uang Keluar: Retur Penjualan Tunai
         $cashReturnQuery = SaleReturn::where('branch_id', $branchId)
+            ->whereIn('status', ['approved', 'completed'])
             ->where('refund_method', 'cash')
             ->whereBetween('return_date', [$startDate, $endDate]);
         $cashReturnTotal = (float) (clone $cashReturnQuery)->sum('total_amount');
