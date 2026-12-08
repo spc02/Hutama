@@ -397,9 +397,9 @@ class MasterBusinessController extends Controller
 
         $canBackup = $canIntegrations || $user->is_super_admin || $user->hasPermissionToAccessAllBranches();
         if ($canBackup && ($validated['active_tab'] ?? '') === 'backup') {
-            $destinations = $validated['backup_destinations'] ?? ['google_drive'];
-            if (! is_array($destinations) || $destinations === []) {
-                $destinations = ['google_drive'];
+            $destinations = $validated['backup_destinations'] ?? [];
+            if (! is_array($destinations)) {
+                $destinations = [];
             }
 
             PharmacySetting::setValue($tenantId, 'backup_enabled', ! empty($validated['backup_enabled']) ? '1' : '0');
@@ -438,6 +438,12 @@ class MasterBusinessController extends Controller
 
         $tenantId = TenantContext::getTenantId() ?? $user->tenant_id;
         $result = $backupService->createBackup($tenantId, false);
+
+        if ($result['status'] === 'skipped') {
+            return redirect()
+                ->route('settings.customization', ['tab' => 'backup'])
+                ->with('success', $result['message']);
+        }
 
         $flashType = $result['status'] === 'failed' ? 'error' : 'success';
 

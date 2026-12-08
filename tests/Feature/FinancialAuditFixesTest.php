@@ -2325,6 +2325,17 @@ class FinancialAuditFixesTest extends TestCase
         $dlRes->assertOk();
         $this->assertStringContainsString('attachment;', (string) $dlRes->headers->get('Content-Disposition'));
         $this->assertDirectoryDoesNotExist($backupDir);
+
+        // User can also disable automatic backup and uncheck all cloud destinations
+        $disableRes = $this->actingAs($env['owner'])
+            ->post(route('settings.customization.save'), [
+                'active_tab' => 'backup',
+                'backup_enabled' => '0',
+                'backup_destinations' => [],
+            ]);
+        $disableRes->assertRedirect(route('settings.customization', ['tab' => 'backup']));
+        $this->assertSame('0', PharmacySetting::getValue($tenantId, 'backup_enabled'));
+        $this->assertSame('[]', PharmacySetting::getValue($tenantId, 'backup_destinations'));
     }
 
     public function test_scheduled_backup_command_runs_only_when_enabled_and_due(): void

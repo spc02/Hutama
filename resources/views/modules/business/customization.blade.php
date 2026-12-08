@@ -288,9 +288,9 @@
 
     @if($canBackup)
     @php
-        $backupDest = old('backup_destinations', $backupConfig['backup_destinations'] ?? ['google_drive']);
+        $backupDest = old('backup_destinations', $backupConfig['backup_destinations'] ?? []);
         if (! is_array($backupDest)) {
-            $backupDest = ['google_drive'];
+            $backupDest = [];
         }
         $backupFreq = old('backup_frequency', $backupConfig['backup_frequency'] ?? 'daily');
         $gdriveMode = old('backup_gdrive_mode', $backupConfig['backup_gdrive_mode'] ?? 'webhook');
@@ -344,8 +344,8 @@
 
         <!-- Info Kebijakan Penyimpanan -->
         <div class="px-4 py-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex items-start gap-2.5">
-            <span class="font-bold shrink-0">Kebijakan Backup:</span>
-            <span>File backup <strong>tidak disimpan di server</strong>. Backup hanya dikirim ke <strong>Google Drive</strong> (dan/atau Email) atau diunduh langsung ke <strong>penyimpanan lokal perangkat masing-masing</strong>.</span>
+            <span class="font-bold shrink-0">Fleksibel &amp; Opsional:</span>
+            <span>Fitur backup ini <strong>boleh dipakai atau dinonaktifkan</strong> sesuai kebutuhan. File backup <strong>tidak disimpan di server</strong> — hanya dikirim ke <strong>Google Drive</strong> (dan/atau Email) jika diaktifkan, atau diunduh langsung ke <strong>penyimpanan lokal perangkat masing-masing</strong>.</span>
         </div>
 
         <!-- 1. Simpan ke Penyimpanan Lokal Perangkat Masing-Masing -->

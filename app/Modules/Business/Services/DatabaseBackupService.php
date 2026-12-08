@@ -21,15 +21,12 @@ class DatabaseBackupService
      */
     public function getConfig(int $tenantId): array
     {
-        $rawDestinations = PharmacySetting::getValue($tenantId, 'backup_destinations', null, '["google_drive"]');
+        $rawDestinations = PharmacySetting::getValue($tenantId, 'backup_destinations', null, '[]');
         $destinations = json_decode((string) $rawDestinations, true);
         if (! is_array($destinations)) {
-            $destinations = ['google_drive'];
+            $destinations = [];
         }
         $destinations = array_values(array_intersect($destinations, self::DESTINATIONS));
-        if ($destinations === []) {
-            $destinations = ['google_drive'];
-        }
 
         $serviceAccountRaw = PharmacySetting::getDecryptedValue($tenantId, 'backup_gdrive_service_account_json', null, '');
 
@@ -121,6 +118,15 @@ class DatabaseBackupService
         $tempPath = null;
         $results = [];
         $filename = '';
+
+        if ($destinations === []) {
+            return [
+                'status' => 'skipped',
+                'message' => 'Tidak ada tujuan backup cloud yang aktif (Google Drive / Email). Fitur ini opsional; Anda tetap bisa mengunduh backup langsung ke perangkat.',
+                'file' => '',
+                'results' => [],
+            ];
+        }
 
         try {
             [$tempPath, $filename, $mimeType] = $this->generateDumpFile($tenantId);
