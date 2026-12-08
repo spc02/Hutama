@@ -2360,4 +2360,148 @@ class FinancialAuditFixesTest extends TestCase
         $this->assertSame('success', PharmacySetting::getValue($tenantId, 'backup_last_status'));
         $this->assertDirectoryDoesNotExist($backupDir);
     }
+
+    public function test_prescription_dispense_includes_pharmacy_and_extra_fees_and_marks_completed(): void
+    {
+        $env = $this->seedEnvironment();
+
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'RX-BATCH-1',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 20,
+            'current_stock' => 20,
+            'status' => 'active',
+        ]);
+
+        $doctor = \App\Modules\Business\Models\Doctor::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'name' => 'dr. Andi',
+            'sip_number' => 'SIP-001',
+            'is_active' => true,
+        ]);
+
+        $pharmacist = \App\Modules\Business\Models\Pharmacist::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'name' => 'Apt. Sinta',
+            'sipa_number' => 'SIPA-001',
+            'is_active' => true,
+        ]);
+
+        // Kasir (without sales.price_override) dispenses prescription directly with Jasa Farmasi 2000 + Extra Fee 1000
+        $res = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('prescriptions.store'), [
+                'action_mode' => 'dispense',
+                'patient_name' => 'Budi Santoso',
+                'doctor_id' => $doctor->id,
+                'pharmacist_id' => $pharmacist->id,
+                'prescription_date' => now()->format('Y-m-d\TH:i'),
+                'r_groups' => [
+                    ['r_number' => 'R/1', 'pharmacy_fee' => 2000, 'notes' => 'Racik kapsul'],
+                ],
+                'items' => [
+                    [
+                        'r_number' => 'R/1',
+                        'product_id' => $env['productA']->id,
+                        'quantity_prescribed' => 2,
+                        'unit_price' => 6000,
+                        'dosage_instructions' => '3 x 1 kapsul',
+                    ],
+                ],
+                'payment_method' => 'cash',
+                'discount_type' => 'none',
+                'discount_value' => 0,
+                'extra_fee' => 1000,
+                'amount_paid' => 15000,
+            ]);
+
+        $res->assertRedirect(route('prescriptions.index'));
+        $res->assertSessionHas('success');
+
+        $rx = \App\Modules\Prescription\Models\Prescription::withoutGlobalScopes()->latest('id')->first();
+        $this->assertNotNull($rx);
+        $this->assertSame('completed', $rx->status);
+
+        $sale = Sale::withoutGlobalScopes()->where('prescription_id', $rx->id)->first();
+        $this->assertNotNull($sale);
+        // 2 * 6000 (items) + 2000 (jasa farmasi) + 1000 (extra fee) = 15000
+        $this->assertEquals(15000.0, (float) $sale->subtotal);
+        $this->assertEquals(15000.0, (float) $sale->grand_total);
+        $this->assertEquals(0.0, (float) $sale->change_due);
+
+        $indexRes = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('prescriptions.index'));
+        $indexRes->assertOk();
+        $indexRes->assertSee('Sudah Ditebus');
+        $indexRes->assertSee($sale->invoice_number);
+    }
+
+    public function test_pos_checkout_with_validated_prescription_marks_prescription_completed(): void
+    {
+        $env = $this->seedEnvironment();
+
+        ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'RX-BATCH-2',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 20,
+            'current_stock' => 20,
+            'status' => 'active',
+        ]);
+
+        $doctor = \App\Modules\Business\Models\Doctor::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'name' => 'dr. Rina',
+            'sip_number' => 'SIP-002',
+            'is_active' => true,
+        ]);
+
+        $rx = \App\Modules\Prescription\Models\Prescription::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'doctor_id' => $doctor->id,
+            'prescription_number' => 'RXP-TEST-01',
+            'prescription_date' => now()->toDateString(),
+            'patient_name' => 'Siti Aminah',
+            'status' => 'validated',
+            'validated_at' => now(),
+        ]);
+
+        $rxItem = \App\Modules\Prescription\Models\PrescriptionItem::create([
+            'prescription_id' => $rx->id,
+            'product_id' => $env['productA']->id,
+            'quantity_prescribed' => 3,
+            'quantity_dispensed' => 0,
+            'dosage_instructions' => '3 x 1',
+        ]);
+
+        $this->actingAs($env['kasir']);
+        TenantContext::setTenant($env['tenant']);
+        TenantContext::setBranch($env['branch']);
+
+        /** @var \App\Modules\Sales\Services\SalesService $salesService */
+        $salesService = app(\App\Modules\Sales\Services\SalesService::class);
+        $sale = $salesService->checkout([
+            'items' => [
+                ['product_id' => $env['productA']->id, 'quantity' => 3, 'unit_price' => 5000],
+            ],
+            'prescription_id' => $rx->id,
+            'sale_type' => 'prescription',
+            'payment_method' => 'cash',
+            'amount_paid' => 15000,
+        ]);
+
+        $this->assertSame($rx->id, $sale->prescription_id);
+        $this->assertSame('completed', $rx->fresh()->status);
+        $this->assertEquals(3.0, (float) $rxItem->fresh()->quantity_dispensed);
+    }
 }

@@ -7,10 +7,12 @@ use App\Core\Traits\BelongsToBranch;
 use App\Core\Traits\BelongsToTenant;
 use App\Modules\Business\Models\Doctor;
 use App\Modules\Business\Models\Pharmacist;
+use App\Modules\Sales\Models\Sale;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Prescription extends Model
 {
@@ -51,5 +53,10 @@ class Prescription extends Model
     public function items(): HasMany
     {
         return $this->hasMany(PrescriptionItem::class);
+    }
+
+    public function sale(): HasOne
+    {
+        return $this->hasOne(Sale::class);
     }
 }

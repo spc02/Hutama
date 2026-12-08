@@ -31,7 +31,7 @@ class PrescriptionController extends Controller
     public function index(): View
     {
         $branchId = TenantContext::getBranchId();
-        $prescriptions = Prescription::with(['doctor', 'pharmacist', 'items.product.baseUnit'])
+        $prescriptions = Prescription::with(['doctor', 'pharmacist', 'items.product.baseUnit', 'sale:id,prescription_id,invoice_number'])
             ->where('branch_id', $branchId)
             ->latest()
             ->paginate(15);
@@ -95,7 +95,7 @@ class PrescriptionController extends Controller
         $validated = $request->validated();
 
         $tenantId = TenantContext::getTenantId() ?? auth()->user()->tenant_id;
-        $branchId = TenantContext::getBranchId();
+        $branchId = TenantContext::getBranchId() ?? auth()->user()->current_branch_id;
         $actionMode = $validated['action_mode'] ?? 'register';
 
         $patientName = trim((string) ($validated['patient_name'] ?? ''));
@@ -158,10 +158,14 @@ class PrescriptionController extends Controller
                     ]);
 
                     if ($actionMode === 'dispense') {
-                        $prod = Product::find($item['product_id']);
-                        $unitPrice = array_key_exists('unit_price', $item) && $item['unit_price'] !== null
+                        $prod = Product::with('marginCategory')->find($item['product_id']);
+                        $defaultRxPrice = (float) ($prod?->sell_price ?? 0);
+                        if ($prod?->marginCategory && (float) $prod->buy_price > 0 && (float) $prod->marginCategory->markup_prescription > 0) {
+                            $defaultRxPrice = round((float) $prod->buy_price * (1 + ((float) $prod->marginCategory->markup_prescription / 100)));
+                        }
+                        $unitPrice = array_key_exists('unit_price', $item) && $item['unit_price'] !== null && $item['unit_price'] !== ''
                             ? (float) $item['unit_price']
-                            : (float) ($prod?->sell_price ?? 0);
+                            : $defaultRxPrice;
                         $itemsSubtotal += ($qty * $unitPrice);
 
                         $checkoutItems[] = [
@@ -194,7 +198,7 @@ class PrescriptionController extends Controller
                         ! empty($validated['notes']) ? $validated['notes'] : null,
                     ]);
 
-                    $sale = $this->salesService->checkout([
+                    $checkoutPayload = [
                         'items' => $checkoutItems,
                         'customer_id' => $validated['customer_id'] ?? null,
                         'prescription_id' => $prescription->id,
@@ -203,10 +207,15 @@ class PrescriptionController extends Controller
                         'payment_method' => $validated['payment_method'] ?? 'cash',
                         'payment_details' => $validated['payment_details'] ?? [],
                         'discount_amount' => $discountAmount,
-                        'amount_paid' => $validated['amount_paid'] ?? $itemsSubtotal,
+                        'extra_fee' => $jasaFarmasiTotal + $extraFee,
                         'due_date' => $validated['due_date'] ?? null,
                         'notes' => implode(' | ', $noteParts),
-                    ]);
+                    ];
+                    if (array_key_exists('amount_paid', $validated) && $validated['amount_paid'] !== null && $validated['amount_paid'] !== '') {
+                        $checkoutPayload['amount_paid'] = (float) $validated['amount_paid'];
+                    }
+
+                    $sale = $this->salesService->checkout($checkoutPayload);
                 }
 
                 return ['prescription' => $prescription, 'sale' => $sale];

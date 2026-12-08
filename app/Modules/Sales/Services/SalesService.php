@@ -14,6 +14,8 @@ use App\Modules\HR\Models\HrAttendance;
 use App\Modules\Inventory\Models\ProductBatch;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Services\InventoryService;
+use App\Modules\Prescription\Models\Prescription;
+use App\Modules\Prescription\Models\PrescriptionItem;
 use App\Modules\Product\Models\Product;
 use App\Modules\Sales\Models\CashierShift;
 use App\Modules\Sales\Models\Sale;
@@ -87,8 +89,9 @@ class SalesService
                 $qty = (float) $item['quantity'];
                 $defaultUnitPrice = (float) $product->sell_price;
                 $unitPrice = $defaultUnitPrice;
+                $allowItemPrice = $canOverridePrice || (($data['sale_type'] ?? 'regular') === 'prescription');
 
-                if ($canOverridePrice && array_key_exists('unit_price', $item) && $item['unit_price'] !== null && $item['unit_price'] !== '') {
+                if ($allowItemPrice && array_key_exists('unit_price', $item) && $item['unit_price'] !== null && $item['unit_price'] !== '') {
                     $requestedPrice = (float) $item['unit_price'];
                     if ($requestedPrice < 0) {
                         throw new BusinessRuleException("Harga satuan untuk {$product->name} tidak boleh negatif.");
@@ -144,6 +147,9 @@ class SalesService
                     'subtotal' => $lineSubtotal,
                 ];
             }
+
+            $extraFee = max(0.0, (float) ($data['extra_fee'] ?? 0));
+            $subtotal += $extraFee;
 
             $rawManualDiscount = (float) ($data['discount_amount'] ?? 0);
             if ($rawManualDiscount < 0) {
@@ -281,6 +287,22 @@ class SalesService
             foreach ($preparedSaleItems as $psi) {
                 $psi['sale_id'] = $sale->id;
                 SaleItem::create($psi);
+            }
+
+            if (! empty($data['prescription_id'])) {
+                $rx = Prescription::where('tenant_id', $tenantId)->find($data['prescription_id']);
+                if ($rx) {
+                    $rx->update([
+                        'status' => 'completed',
+                        'validated_at' => $rx->validated_at ?? now(),
+                    ]);
+                    foreach ($preparedSaleItems as $psi) {
+                        PrescriptionItem::where('prescription_id', $rx->id)
+                            ->where('product_id', $psi['product_id'])
+                            ->where('quantity_dispensed', '<=', 0)
+                            ->update(['quantity_dispensed' => $psi['quantity']]);
+                    }
+                }
             }
 
             if (! empty($priceOverrides)) {

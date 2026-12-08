@@ -275,7 +275,8 @@
                     </div>
                     <div id="rxAmountPaidWrap">
                         <label class="block font-semibold text-slate-700 mb-1">Uang Diterima</label>
-                        <input type="number" step="1" min="0" name="amount_paid" id="rxAmountPaid" value="0" oninput="recalcRxTotals()"
+                        <input type="number" step="1" min="0" name="amount_paid" id="rxAmountPaid" value="{{ old('amount_paid', 0) }}"
+                            oninput="rxAmountPaidTouched = true; recalcRxTotals()"
                             class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono font-bold">
                     </div>
                 </div>
@@ -352,9 +353,12 @@
     ])->values());
 
     const rxCustomersMap = @json($customers->pluck('id', 'name'));
+    const oldRGroups = @json(old('r_groups', []));
+    const oldRxItems = @json(old('items', []));
     let rGroupIdx = 0;
     let rxItemIdx = 0;
     let rxSplitIdx = 0;
+    let rxAmountPaidTouched = @json(old('amount_paid') !== null);
 
     function formatRpRx(n) {
         return 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
@@ -376,21 +380,23 @@
             : 'px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer transition';
     }
 
-    function addRGroupRow() {
+    function addRGroupRow(preset = null) {
         const idx = rGroupIdx++;
-        const rLabel = 'R/' + (document.querySelectorAll('#rGroupsBody tr').length + 1);
+        const rLabel = preset?.r_number ?? ('R/' + (document.querySelectorAll('#rGroupsBody tr').length + 1));
+        const feeVal = preset?.pharmacy_fee ?? 0;
+        const notesVal = preset?.notes ?? '';
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td class="p-2">
-                <input type="text" name="r_groups[${idx}][r_number]" value="${rLabel}"
+                <input type="text" name="r_groups[${idx}][r_number]" value="${String(rLabel).replace(/"/g, '&quot;')}"
                     class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono font-bold">
             </td>
             <td class="p-2">
-                <input type="number" step="1" min="0" name="r_groups[${idx}][pharmacy_fee]" value="0" oninput="recalcRxTotals()"
+                <input type="number" step="1" min="0" name="r_groups[${idx}][pharmacy_fee]" value="${feeVal}" oninput="recalcRxTotals()"
                     class="rx-jasa-input w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono">
             </td>
             <td class="p-2">
-                <input type="text" name="r_groups[${idx}][notes]" placeholder="Catatan racikan / R/..."
+                <input type="text" name="r_groups[${idx}][notes]" value="${String(notesVal).replace(/"/g, '&quot;')}" placeholder="Catatan racikan / R/..."
                     class="w-full px-2.5 py-1.5 rounded border border-slate-300">
             </td>
             <td class="p-2 text-center">
@@ -402,16 +408,21 @@
         recalcRxTotals();
     }
 
-    function addRxItemRow() {
+    function addRxItemRow(preset = null) {
         const idx = rxItemIdx++;
+        const selectedPid = preset?.product_id ? String(preset.product_id) : (rxProducts[0]?.id ? String(rxProducts[0].id) : '');
         const optionsHtml = rxProducts.map(p =>
-            `<option value="${p.id}" data-price="${p.price}">${p.name} (Stok: ${p.stock} ${p.unit} - Rp ${Math.round(p.price).toLocaleString('id-ID')})</option>`
+            `<option value="${p.id}" data-price="${p.price}" ${String(p.id) === selectedPid ? 'selected' : ''}>${p.name} (Stok: ${p.stock} ${p.unit} - Rp ${Math.round(p.price).toLocaleString('id-ID')})</option>`
         ).join('');
-        const firstPrice = rxProducts[0]?.price || 0;
+        const matchedProd = rxProducts.find(p => String(p.id) === selectedPid);
+        const unitPrice = preset?.unit_price !== undefined && preset?.unit_price !== null ? preset.unit_price : (matchedProd?.price || 0);
+        const qtyVal = preset?.quantity_prescribed ?? 1;
+        const rNumVal = preset?.r_number ?? 'R/1';
+        const dosageVal = preset?.dosage_instructions ?? '3 x sehari 1 tablet sesudah makan';
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td class="p-2">
-                <input type="text" name="items[${idx}][r_number]" value="R/1" class="w-full px-2 py-1.5 rounded border border-slate-300 font-mono">
+                <input type="text" name="items[${idx}][r_number]" value="${String(rNumVal).replace(/"/g, '&quot;')}" class="w-full px-2 py-1.5 rounded border border-slate-300 font-mono">
             </td>
             <td class="p-2">
                 <select name="items[${idx}][product_id]" required onchange="onRxProdChange(this)"
@@ -420,15 +431,15 @@
                 </select>
             </td>
             <td class="p-2">
-                <input type="number" step="1" min="1" name="items[${idx}][quantity_prescribed]" value="1" required oninput="recalcRxTotals()"
+                <input type="number" step="1" min="1" name="items[${idx}][quantity_prescribed]" value="${qtyVal}" required oninput="recalcRxTotals()"
                     class="rx-qty-input w-full px-2 py-1.5 rounded border border-slate-300 text-center font-mono">
             </td>
             <td class="p-2">
-                <input type="number" step="1" min="0" name="items[${idx}][unit_price]" value="${firstPrice}" oninput="recalcRxTotals()"
+                <input type="number" step="1" min="0" name="items[${idx}][unit_price]" value="${unitPrice}" oninput="recalcRxTotals()"
                     class="rx-price-input w-full px-2 py-1.5 rounded border border-slate-300 text-right font-mono">
             </td>
             <td class="p-2">
-                <input type="text" name="items[${idx}][dosage_instructions]" value="3 x sehari 1 tablet sesudah makan" required
+                <input type="text" name="items[${idx}][dosage_instructions]" value="${String(dosageVal).replace(/"/g, '&quot;')}" required
                     class="w-full px-2 py-1.5 rounded border border-slate-300">
             </td>
             <td class="p-2 text-right font-mono font-bold text-slate-800 rx-line-sub">Rp 0</td>
@@ -457,6 +468,7 @@
             addRxSplitRow();
             addRxSplitRow('qris');
         }
+        rxAmountPaidTouched = false;
         recalcRxTotals();
     }
 
@@ -526,8 +538,13 @@
         if (method === 'split') {
             document.querySelectorAll('.rx-split-amt').forEach(inp => { paid += parseFloat(inp.value) || 0; });
             if (paidInp) paidInp.value = paid;
+        } else if (method === 'credit') {
+            if (paidInp && !rxAmountPaidTouched) {
+                paidInp.value = 0;
+            }
+            paid = parseFloat(paidInp?.value) || 0;
         } else {
-            if (paidInp && (parseFloat(paidInp.value) === 0 || paidInp.value === '') && method !== 'credit') {
+            if (paidInp && !rxAmountPaidTouched) {
                 paidInp.value = grandTotal;
             }
             paid = parseFloat(paidInp?.value) || 0;
@@ -542,8 +559,19 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
-        addRGroupRow();
-        addRxItemRow();
+        const groups = Array.isArray(oldRGroups) ? oldRGroups : Object.values(oldRGroups || {});
+        if (groups.length > 0) {
+            groups.forEach(g => addRGroupRow(g));
+        } else {
+            addRGroupRow();
+        }
+
+        const items = Array.isArray(oldRxItems) ? oldRxItems : Object.values(oldRxItems || {});
+        if (items.length > 0) {
+            items.forEach(it => addRxItemRow(it));
+        } else {
+            addRxItemRow();
+        }
     });
 </script>
 @endsection
