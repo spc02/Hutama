@@ -78,7 +78,7 @@ class SalesService
             $totalCost = 0;
             $preparedSaleItems = [];
             $canOverridePrice = AccessControlService::can($user, 'sales.price_override');
-            $canApplyDiscount = AccessControlService::can($user, 'sales.discount');
+            $canApplyDiscount = AccessControlService::can($user, 'sales.discount') || (($data['sale_type'] ?? 'regular') === 'prescription');
             $priceOverrides = [];
 
             // Generate invoice number

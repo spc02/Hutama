@@ -482,7 +482,7 @@ class SalesController extends Controller
     // --- CETAK ETIKET ATURAN PAKAI OBAT DARI TRANSAKSI ---
     public function etiket(Sale $sale): View
     {
-        $sale->load(['items.product.baseUnit', 'customer', 'prescription.doctor']);
+        $sale->load(['items.product.baseUnit', 'customer', 'prescription.doctor', 'prescription.items']);
         $tenant = TenantContext::getTenant();
         $branch = TenantContext::getBranch();
         $pharmacist = Pharmacist::where('branch_id', $sale->branch_id)->where('is_active', true)->first();

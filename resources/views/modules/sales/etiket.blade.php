@@ -43,11 +43,20 @@
     <div class="etiket-container">
         @foreach($sale->items as $item)
             @php
+                $rxItem = $sale->prescription?->items?->firstWhere('product_id', $item->product_id);
+                $notesStr = (string) ($rxItem->notes ?? '');
                 $isExternal = false;
-                $dosageLower = strtolower($item->product->dosage_form ?? '');
-                if (str_contains($dosageLower, 'salep') || str_contains($dosageLower, 'krim') || str_contains($dosageLower, 'tetes') || str_contains($dosageLower, 'gel')) {
+                if (str_contains($notesStr, 'Etiket: Biru')) {
                     $isExternal = true;
+                } elseif (str_contains($notesStr, 'Etiket: Putih')) {
+                    $isExternal = false;
+                } else {
+                    $dosageLower = strtolower($item->product->dosage_form ?? '');
+                    if (str_contains($dosageLower, 'salep') || str_contains($dosageLower, 'krim') || str_contains($dosageLower, 'tetes') || str_contains($dosageLower, 'gel')) {
+                        $isExternal = true;
+                    }
                 }
+                $needShake = str_contains($notesStr, 'Kocok dahulu');
             @endphp
 
             <div class="etiket-card {{ $isExternal ? 'etiket-biru' : 'etiket-putih' }}">
@@ -66,15 +75,18 @@
                 </div>
 
                 <div class="patient-name">
-                    Pasien: {{ $sale->customer?->name ?? 'Pasien Umum' }}
+                    Pasien: {{ $sale->customer?->name ?? ($sale->prescription?->patient_name ?: 'Pasien Umum') }}
                 </div>
 
                 <div style="font-size: 11px; font-weight: 600; color: #0f172a;">
-                    {{ $item->product->name }} ({{ $item->quantity }} {{ $item->product->baseUnit->code }})
+                    {{ $item->product?->name ?? '-' }} ({{ $item->quantity }} {{ $item->product?->baseUnit?->code ?? 'PCS' }})
                 </div>
 
                 <div class="instruction-box">
-                    Aturan Pakai: Sesuai Petunjuk
+                    {{ $rxItem?->dosage_instructions ?? 'Aturan Pakai: Sesuai Petunjuk' }}
+                    @if($needShake)
+                        <div style="margin-top: 3px; font-size: 9px; color: #b45309; text-transform: uppercase;">&#9888; KOCOK DAHULU SEBELUM DIPAKAI</div>
+                    @endif
                 </div>
 
                 <div class="timing-grid">

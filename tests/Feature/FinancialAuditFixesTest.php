@@ -3018,4 +3018,105 @@ class FinancialAuditFixesTest extends TestCase
         $filteredRes->assertSee('Paracetamol 500mg');
         $filteredRes->assertDontSee('Amoxicillin 500mg');
     }
+
+    public function test_prescription_create_14_columns_conversion_discount_and_etiket_work_end_to_end(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $boxUnit = ProductUnit::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'code' => 'BOX-RX',
+            'name' => 'Box',
+        ]);
+
+        \App\Modules\Product\Models\ProductUnitConversion::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'product_id' => $env['productA']->id,
+            'from_unit_id' => $boxUnit->id,
+            'to_unit_id' => $env['unit']->id,
+            'conversion_factor' => 10,
+            'sell_price' => 50000,
+        ]);
+
+        $batch = ProductBatch::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'product_id' => $env['productA']->id,
+            'batch_number' => 'RX14-B1',
+            'expired_date' => now()->addYear()->toDateString(),
+            'buy_price' => 3000,
+            'initial_stock' => 50,
+            'current_stock' => 50,
+            'status' => 'active',
+        ]);
+
+        $doctor = \App\Modules\Business\Models\Doctor::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'name' => 'dr. Farmalite',
+            'sip_number' => 'SIP-14',
+            'is_active' => true,
+        ]);
+
+        $createRes = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('prescriptions.create'));
+
+        $createRes->assertOk();
+        $createRes->assertSee('Cari (tabel)');
+        $createRes->assertSee('Opsi Harga');
+        $createRes->assertSee('Putih (dalam)');
+        $createRes->assertSee('Kocok');
+        $createRes->assertSee('Tambahkan');
+
+        // 1 Box (factor 10) @ 50000 with 10% item discount = 45000, stock decreases by 10 -> 40
+        $storeRes = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->post(route('prescriptions.store'), [
+                'action_mode' => 'dispense',
+                'patient_name' => 'Pasien 14 Kolom',
+                'doctor_id' => $doctor->id,
+                'prescription_date' => now()->format('Y-m-d\TH:i'),
+                'r_groups' => [
+                    ['r_number' => 'R/1', 'pharmacy_fee' => 5000, 'notes' => 'Sirup racik'],
+                ],
+                'items' => [
+                    [
+                        'r_number' => 'R/1',
+                        'product_id' => $env['productA']->id,
+                        'quantity_prescribed' => 1,
+                        'unit_id' => $boxUnit->id,
+                        'price_option' => 'resep',
+                        'unit_price' => 50000,
+                        'discount_type' => 'percent',
+                        'discount_value' => 10,
+                        'item_notes' => 'Habiskan',
+                        'dosage_instructions' => '3x sehari 1 sendok takar',
+                        'etiket_type' => 'biru',
+                        'etiket_shake' => '1',
+                    ],
+                ],
+                'payment_method' => 'cash',
+                'discount_type' => 'none',
+                'discount_value' => 0,
+                'amount_paid' => 50000,
+            ]);
+
+        $storeRes->assertRedirect(route('sales.index'));
+        $this->assertEquals(40.0, (float) $batch->fresh()->current_stock);
+
+        $rx = \App\Modules\Prescription\Models\Prescription::withoutGlobalScopes()->where('patient_name', 'Pasien 14 Kolom')->first();
+        $this->assertNotNull($rx);
+        $sale = Sale::withoutGlobalScopes()->where('prescription_id', $rx->id)->first();
+        $this->assertNotNull($sale);
+        // 45000 (after 10% item discount) + 5000 (jasa farmasi) = 50000
+        $this->assertEquals(50000.0, (float) $sale->grand_total);
+
+        $etiketRes = $this->actingAs($env['kasir'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('sales.etiket', $sale->id));
+        $etiketRes->assertOk();
+        $etiketRes->assertSee('OBAT LUAR');
+        $etiketRes->assertSee('KOCOK DAHULU');
+        $etiketRes->assertSee('3x sehari 1 sendok takar');
+    }
 }

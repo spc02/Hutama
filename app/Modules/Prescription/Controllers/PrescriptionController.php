@@ -16,7 +16,9 @@ use App\Modules\Prescription\Models\Prescription;
 use App\Modules\Prescription\Models\PrescriptionItem;
 use App\Modules\Prescription\Requests\StorePrescriptionRequest;
 use App\Modules\Product\Models\Product;
+use App\Modules\Product\Models\ProductUnitConversion;
 use App\Modules\Sales\Services\SalesService;
+use App\Modules\User\Services\AccessControlService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,23 +60,85 @@ class PrescriptionController extends Controller
             ->groupBy('product_id')
             ->pluck('total_stock', 'product_id');
 
-        $products = Product::with(['baseUnit:id,code,name', 'marginCategory:id,name,markup_prescription'])
+        $isCostLocked = AccessControlService::isCostLocked(auth()->user());
+
+        $products = Product::with([
+            'baseUnit:id,code,name',
+            'marginCategory:id,name,markup_main,markup_prescription,markup_wholesale',
+            'unitConversions.fromUnit:id,code,name',
+        ])
             ->where('is_active', true)
             ->orderBy('name')
             ->get()
             ->map(function (Product $p) use ($stockByProduct) {
+                $sellPrice = (float) $p->sell_price;
+                $buyPrice = (float) $p->buy_price;
                 $rxPrice = (float) ($p->prescription_price ?? 0);
                 if ($rxPrice <= 0) {
-                    $rxPrice = (float) $p->sell_price;
-                    if ($p->marginCategory && (float) $p->buy_price > 0 && (float) $p->marginCategory->markup_prescription > 0) {
-                        $rxPrice = round((float) $p->buy_price * (1 + ((float) $p->marginCategory->markup_prescription / 100)));
+                    $rxPrice = $sellPrice;
+                    if ($p->marginCategory && $buyPrice > 0 && (float) $p->marginCategory->markup_prescription > 0) {
+                        $rxPrice = round($buyPrice * (1 + ((float) $p->marginCategory->markup_prescription / 100)));
                     }
                 }
+                $wholesalePrice = (float) ($p->wholesale_price ?? 0);
+                if ($wholesalePrice <= 0) {
+                    $wholesalePrice = $sellPrice;
+                    if ($p->marginCategory && $buyPrice > 0 && (float) $p->marginCategory->markup_wholesale > 0) {
+                        $wholesalePrice = round($buyPrice * (1 + ((float) $p->marginCategory->markup_wholesale / 100)));
+                    }
+                }
+
                 $p->rx_sell_price = $rxPrice;
+                $p->wholesale_sell_price = $wholesalePrice;
                 $p->available_stock = (float) ($stockByProduct[$p->id] ?? 0);
 
                 return $p;
             });
+
+        $rxProductsPayload = $products->map(function (Product $p) use ($isCostLocked): array {
+            $baseUnitCode = $p->baseUnit->code ?? 'PCS';
+            $baseUnitName = $p->baseUnit->name ?? $baseUnitCode;
+            $units = [[
+                'id' => (int) $p->base_unit_id,
+                'name' => $baseUnitName,
+                'code' => $baseUnitCode,
+                'factor' => 1.0,
+                'sell_price' => (float) $p->sell_price,
+            ]];
+
+            foreach ($p->unitConversions as $uc) {
+                $factor = max(1.0, (float) $uc->conversion_factor);
+                $units[] = [
+                    'id' => (int) $uc->from_unit_id,
+                    'name' => $uc->fromUnit?->name ?? ($uc->fromUnit?->code ?? 'Kemasan'),
+                    'code' => $uc->fromUnit?->code ?? 'PKG',
+                    'factor' => $factor,
+                    'sell_price' => (float) ($uc->sell_price ?? 0),
+                ];
+            }
+
+            $dosageLower = strtolower((string) ($p->dosage_form ?? ''));
+            $defaultEtiket = (str_contains($dosageLower, 'salep') || str_contains($dosageLower, 'krim') || str_contains($dosageLower, 'tetes') || str_contains($dosageLower, 'gel') || str_contains($dosageLower, 'injeksi'))
+                ? 'biru'
+                : 'putih';
+
+            return [
+                'id' => $p->id,
+                'name' => $p->name,
+                'code' => $p->code ?? '',
+                'barcode' => $p->barcode ?? '',
+                'unit_id' => (int) $p->base_unit_id,
+                'unit' => $baseUnitName,
+                'unit_code' => $baseUnitCode,
+                'stock' => (float) $p->available_stock,
+                'buy_price' => $isCostLocked ? 0.0 : (float) $p->buy_price,
+                'sell_price' => (float) $p->sell_price,
+                'rx_price' => (float) $p->rx_sell_price,
+                'wholesale_price' => (float) $p->wholesale_sell_price,
+                'units' => $units,
+                'default_etiket' => $defaultEtiket,
+            ];
+        })->values();
 
         return view('modules.prescription.create', compact(
             'branches',
@@ -83,7 +147,9 @@ class PrescriptionController extends Controller
             'pharmacists',
             'customers',
             'employees',
-            'products'
+            'products',
+            'rxProductsPayload',
+            'isCostLocked'
         ));
     }
 
@@ -142,20 +208,42 @@ class PrescriptionController extends Controller
                 $itemsSubtotal = 0.0;
 
                 foreach ($validated['items'] as $item) {
+                    $prod = Product::with(['marginCategory', 'baseUnit', 'unitConversions.fromUnit'])->find($item['product_id']);
                     $qty = (float) $item['quantity_prescribed'];
-                    $rPrefix = ! empty($item['r_number']) ? "[{$item['r_number']}] " : '';
+                    $unitId = ! empty($item['unit_id']) ? (int) $item['unit_id'] : (int) ($prod?->base_unit_id ?? 0);
+
+                    $factor = 1.0;
+                    $unitLabel = $prod?->baseUnit?->name ?? ($prod?->baseUnit?->code ?? '');
+                    $conv = null;
+                    if ($prod && $unitId > 0 && $unitId !== (int) $prod->base_unit_id) {
+                        $conv = $prod->unitConversions->firstWhere('from_unit_id', $unitId);
+                        if ($conv && (float) $conv->conversion_factor > 0) {
+                            $factor = (float) $conv->conversion_factor;
+                            $unitLabel = $conv->fromUnit?->name ?? $unitLabel;
+                        }
+                    }
+
+                    $baseQty = $qty * $factor;
+
+                    $rPrefix = ! empty($item['r_number']) ? "[{$item['r_number']}]" : null;
+                    $etiketType = ($item['etiket_type'] ?? 'putih') === 'biru' ? 'Etiket: Biru (Luar)' : 'Etiket: Putih (Dalam)';
+                    $shakeLabel = ! empty($item['etiket_shake']) ? 'Kocok dahulu' : null;
+                    $itemNoteText = trim((string) ($item['item_notes'] ?? ''));
+                    $unitNote = $unitLabel !== '' && $factor > 1.0 ? "Satuan: {$qty} {$unitLabel}" : null;
+
+                    $itemNoteParts = array_filter([$rPrefix, $unitNote, $etiketType, $shakeLabel, $itemNoteText !== '' ? $itemNoteText : null]);
 
                     PrescriptionItem::create([
                         'prescription_id' => $prescription->id,
                         'product_id' => $item['product_id'],
-                        'quantity_prescribed' => $qty,
-                        'quantity_dispensed' => $actionMode === 'dispense' ? $qty : 0,
+                        'quantity_prescribed' => $baseQty,
+                        'quantity_dispensed' => $actionMode === 'dispense' ? $baseQty : 0,
                         'dosage_instructions' => $item['dosage_instructions'],
-                        'notes' => $rPrefix !== '' ? trim($rPrefix) : null,
+                        'notes' => $itemNoteParts !== [] ? implode(' | ', $itemNoteParts) : null,
                     ]);
 
                     if ($actionMode === 'dispense') {
-                        $prod = Product::with('marginCategory')->find($item['product_id']);
+                        $priceOption = $item['price_option'] ?? 'resep';
                         $defaultRxPrice = (float) ($prod?->prescription_price ?? 0);
                         if ($defaultRxPrice <= 0) {
                             $defaultRxPrice = (float) ($prod?->sell_price ?? 0);
@@ -163,15 +251,42 @@ class PrescriptionController extends Controller
                                 $defaultRxPrice = round((float) $prod->buy_price * (1 + ((float) $prod->marginCategory->markup_prescription / 100)));
                             }
                         }
+                        $defaultWholesalePrice = (float) ($prod?->wholesale_price ?? 0);
+                        if ($defaultWholesalePrice <= 0) {
+                            $defaultWholesalePrice = (float) ($prod?->sell_price ?? 0);
+                            if ($prod?->marginCategory && (float) $prod->buy_price > 0 && (float) $prod->marginCategory->markup_wholesale > 0) {
+                                $defaultWholesalePrice = round((float) $prod->buy_price * (1 + ((float) $prod->marginCategory->markup_wholesale / 100)));
+                            }
+                        }
+
+                        $optionPrice = match ($priceOption) {
+                            'reguler' => (float) ($prod?->sell_price ?? 0) * $factor,
+                            'grosir' => $defaultWholesalePrice * $factor,
+                            default => ($conv && (float) $conv->sell_price > 0 && $priceOption !== 'resep')
+                                ? (float) $conv->sell_price
+                                : ($defaultRxPrice * $factor),
+                        };
+
                         $unitPrice = array_key_exists('unit_price', $item) && $item['unit_price'] !== null && $item['unit_price'] !== ''
                             ? (float) $item['unit_price']
-                            : $defaultRxPrice;
-                        $itemsSubtotal += ($qty * $unitPrice);
+                            : $optionPrice;
+
+                        $lineGross = $qty * $unitPrice;
+                        $itemDiscType = $item['discount_type'] ?? 'nominal';
+                        $itemDiscVal = max(0.0, (float) ($item['discount_value'] ?? 0));
+                        $itemDiscAmt = $itemDiscType === 'percent'
+                            ? round($lineGross * (min(100.0, $itemDiscVal) / 100), 2)
+                            : min($lineGross, $itemDiscVal);
+
+                        $itemsSubtotal += ($lineGross - $itemDiscAmt);
+
+                        $baseUnitPrice = $factor > 0 ? ($unitPrice / $factor) : $unitPrice;
 
                         $checkoutItems[] = [
                             'product_id' => $item['product_id'],
-                            'quantity' => $qty,
-                            'unit_price' => $unitPrice,
+                            'quantity' => $baseQty,
+                            'unit_price' => $baseUnitPrice,
+                            'discount_amount' => $itemDiscAmt,
                         ];
                     }
                 }

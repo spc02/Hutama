@@ -76,11 +76,19 @@
     <div class="etiket-container">
         @foreach($prescription->items as $item)
             @php
+                $notesStr = (string) ($item->notes ?? '');
                 $isExternal = false;
-                $dosageLower = strtolower($item->product->dosage_form ?? '');
-                if (str_contains($dosageLower, 'salep') || str_contains($dosageLower, 'krim') || str_contains($dosageLower, 'tetes') || str_contains($dosageLower, 'gel') || str_contains($dosageLower, 'injeksi')) {
+                if (str_contains($notesStr, 'Etiket: Biru')) {
                     $isExternal = true;
+                } elseif (str_contains($notesStr, 'Etiket: Putih')) {
+                    $isExternal = false;
+                } else {
+                    $dosageLower = strtolower($item->product->dosage_form ?? '');
+                    if (str_contains($dosageLower, 'salep') || str_contains($dosageLower, 'krim') || str_contains($dosageLower, 'tetes') || str_contains($dosageLower, 'gel') || str_contains($dosageLower, 'injeksi')) {
+                        $isExternal = true;
+                    }
                 }
+                $needShake = str_contains($notesStr, 'Kocok dahulu');
             @endphp
 
             <div class="etiket-card {{ $isExternal ? 'etiket-biru' : 'etiket-putih' }}" id="etiket-{{ $item->id }}">
@@ -109,6 +117,9 @@
 
                 <div class="instruction-box">
                     {{ $item->dosage_instructions }}
+                    @if($needShake)
+                        <div style="margin-top: 3px; font-size: 9px; color: #b45309; text-transform: uppercase;">&#9888; KOCOK DAHULU SEBELUM DIPAKAI</div>
+                    @endif
                 </div>
 
                 <div class="timing-grid">
