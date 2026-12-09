@@ -854,28 +854,102 @@ class ReportingController extends Controller
 
         $startDate = (string) $request->input('start_date', now()->startOfMonth()->toDateString());
         $endDate = (string) $request->input('end_date', now()->toDateString());
+        $startTime = trim((string) $request->input('start_time', ''));
+        $endTime = trim((string) $request->input('end_time', ''));
+        $selectedStaff = trim((string) $request->input('staff', 'all'));
+        if ($selectedStaff === '') {
+            $selectedStaff = 'all';
+        }
         $search = trim((string) $request->input('q', ''));
         $perPage = (int) $request->input('per_page', 25);
         if (! in_array($perPage, [25, 50, 100], true)) {
             $perPage = 25;
         }
 
-        $saleRows = SaleItem::query()
-            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-            ->where('sales.branch_id', $branchId)
-            ->where('sales.status', 'completed')
-            ->whereBetween('sales.sale_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
-            ->groupBy('sale_items.product_id')
-            ->selectRaw('sale_items.product_id, COUNT(DISTINCT sale_items.sale_id) as freq_sales, SUM(sale_items.quantity) as qty_sold, SUM(sale_items.subtotal) as gross_sales, SUM(sale_items.quantity * sale_items.cost_price) as gross_cost')
-            ->get()
-            ->keyBy('product_id');
+        $resolveStaffName = static function (Sale $sale): string {
+            $directStaff = trim((string) ($sale->staff_name ?? ''));
+            $shiftStaff = trim((string) ($sale->cashierShift?->staff_name ?? ''));
+            $cashierName = trim((string) ($sale->cashier?->name ?? ''));
+            $name = $directStaff !== '' ? $directStaff : ($shiftStaff !== '' ? $shiftStaff : $cashierName);
 
-        $returnRows = SaleReturnItem::query()
+            return $name !== '' ? $name : 'Tanpa Nama';
+        };
+
+        $periodSales = Sale::where('branch_id', $branchId)
+            ->where('status', 'completed')
+            ->whereBetween('sale_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
+            ->with(['cashier:id,name', 'cashierShift:id,staff_name'])
+            ->get(['id', 'user_id', 'cashier_shift_id', 'staff_name', 'sale_date']);
+
+        $staffOptions = $periodSales
+            ->map($resolveStaffName)
+            ->filter(fn (string $n): bool => $n !== '' && $n !== 'Tanpa Nama')
+            ->unique()
+            ->sort()
+            ->values();
+
+        $filteredSales = $periodSales->filter(function (Sale $s) use ($startTime, $endTime, $selectedStaff, $resolveStaffName): bool {
+            if ($selectedStaff !== 'all' && $resolveStaffName($s) !== $selectedStaff) {
+                return false;
+            }
+            $saleHi = $s->sale_date?->format('H:i') ?? '00:00';
+            if ($startTime !== '' && $endTime !== '') {
+                return $startTime <= $endTime
+                    ? ($saleHi >= $startTime && $saleHi <= $endTime)
+                    : ($saleHi >= $startTime || $saleHi <= $endTime);
+            }
+            if ($startTime !== '' && $saleHi < $startTime) {
+                return false;
+            }
+            if ($endTime !== '' && $saleHi > $endTime) {
+                return false;
+            }
+
+            return true;
+        })->values();
+
+        $filteredSaleIds = $filteredSales->pluck('id')->all();
+        $staffBySaleId = $filteredSales->mapWithKeys(fn (Sale $s): array => [$s->id => $resolveStaffName($s)]);
+
+        $saleItemsList = $filteredSaleIds !== []
+            ? SaleItem::query()
+                ->whereIn('sale_id', $filteredSaleIds)
+                ->get(['sale_id', 'product_id', 'quantity', 'subtotal', 'cost_price'])
+            : collect();
+
+        $saleRows = $saleItemsList
+            ->groupBy('product_id')
+            ->map(function ($group) use ($staffBySaleId): object {
+                $staffList = $group
+                    ->pluck('sale_id')
+                    ->map(fn ($sid) => (string) ($staffBySaleId->get($sid) ?? ''))
+                    ->filter(fn (string $n): bool => $n !== '' && $n !== 'Tanpa Nama')
+                    ->unique()
+                    ->values()
+                    ->implode(', ');
+
+                return (object) [
+                    'freq_sales' => $group->pluck('sale_id')->unique()->count(),
+                    'qty_sold' => (float) $group->sum('quantity'),
+                    'gross_sales' => (float) $group->sum('subtotal'),
+                    'gross_cost' => (float) $group->sum(fn ($it): float => (float) $it->quantity * (float) $it->cost_price),
+                    'staff_names' => $staffList !== '' ? $staffList : '—',
+                ];
+            });
+
+        $hasSubFilter = $selectedStaff !== 'all' || $startTime !== '' || $endTime !== '';
+        $returnQuery = SaleReturnItem::query()
             ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_items.sale_return_id')
             ->leftJoin('sale_items', 'sale_items.id', '=', 'sale_return_items.sale_item_id')
             ->where('sale_returns.branch_id', $branchId)
             ->whereIn('sale_returns.status', ['approved', 'completed'])
-            ->whereBetween('sale_returns.return_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
+            ->whereBetween('sale_returns.return_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
+
+        if ($hasSubFilter) {
+            $returnQuery->whereIn('sale_returns.sale_id', $filteredSaleIds !== [] ? $filteredSaleIds : [-1]);
+        }
+
+        $returnRows = $returnQuery
             ->groupBy('sale_return_items.product_id')
             ->selectRaw('sale_return_items.product_id, SUM(sale_return_items.quantity) as qty_return, SUM(sale_return_items.subtotal) as return_amount, SUM(sale_return_items.quantity * COALESCE(sale_items.cost_price, 0)) as return_cost')
             ->get()
@@ -883,16 +957,18 @@ class ReportingController extends Controller
 
         $productIds = $saleRows->keys()->merge($returnRows->keys())->unique()->values();
 
-        $stockByProduct = ProductBatch::where('branch_id', $branchId)
-            ->where('status', 'active')
-            ->where('current_stock', '>', 0)
-            ->whereIn('product_id', $productIds->all())
-            ->selectRaw('product_id, SUM(current_stock) as total_stock')
-            ->groupBy('product_id')
-            ->pluck('total_stock', 'product_id');
+        $stockByProduct = $productIds->isNotEmpty()
+            ? ProductBatch::where('branch_id', $branchId)
+                ->where('status', 'active')
+                ->where('current_stock', '>', 0)
+                ->whereIn('product_id', $productIds->all())
+                ->selectRaw('product_id, SUM(current_stock) as total_stock')
+                ->groupBy('product_id')
+                ->pluck('total_stock', 'product_id')
+            : collect();
 
         $productsQuery = Product::with('baseUnit:id,code,name')
-            ->whereIn('id', $productIds->all());
+            ->whereIn('id', $productIds->isNotEmpty() ? $productIds->all() : [-1]);
 
         if ($search !== '') {
             $like = '%' . $search . '%';
@@ -913,6 +989,7 @@ class ReportingController extends Controller
             $qtySold = (float) ($s->qty_sold ?? 0);
             $grossSales = (float) ($s->gross_sales ?? 0);
             $grossCost = (float) ($s->gross_cost ?? 0);
+            $staffNames = (string) ($s->staff_names ?? '—');
 
             $qtyReturn = (float) ($r->qty_return ?? 0);
             $returnAmount = (float) ($r->return_amount ?? 0);
@@ -928,6 +1005,7 @@ class ReportingController extends Controller
                 'name' => $prod->name,
                 'code' => $prod->code,
                 'unit_name' => $prod->baseUnit->name ?? ($prod->baseUnit->code ?? 'PCS'),
+                'staff_names' => $staffNames,
                 'freq_sales' => $freqSales,
                 'qty_sold' => $qtySold,
                 'gross_sales' => $grossSales,
@@ -968,6 +1046,10 @@ class ReportingController extends Controller
             'branch',
             'startDate',
             'endDate',
+            'startTime',
+            'endTime',
+            'selectedStaff',
+            'staffOptions',
             'search',
             'perPage',
             'rows',

@@ -9,6 +9,9 @@
     $excelUrl = route('reports.product_sales.export', [
         'start_date' => $startDate,
         'end_date' => $endDate,
+        'start_time' => $startTime ?? '',
+        'end_time' => $endTime ?? '',
+        'staff' => $selectedStaff ?? 'all',
         'q' => $search,
     ]);
 @endphp
@@ -18,7 +21,15 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
             <h1 class="text-lg font-bold text-slate-900">Laporan Penjualan per Produk</h1>
-            <p class="text-xs text-slate-500">Analisis penjualan produk, frekuensi transaksi, dan keuntungan &bull; Cabang: <span class="font-semibold text-slate-700">{{ $branchName }}</span></p>
+            <p class="text-xs text-slate-500">
+                Analisis penjualan produk, frekuensi transaksi, dan keuntungan &bull; Cabang: <span class="font-semibold text-slate-700">{{ $branchName }}</span>
+                @if(($selectedStaff ?? 'all') !== 'all')
+                    &bull; Sales/Karyawan: <span class="font-semibold text-emerald-700">{{ $selectedStaff }}</span>
+                @endif
+                @if(($startTime ?? '') !== '' || ($endTime ?? '') !== '')
+                    &bull; Jam: <span class="font-mono font-semibold text-emerald-700">{{ ($startTime ?? '') !== '' ? $startTime : '00:00' }} - {{ ($endTime ?? '') !== '' ? $endTime : '23:59' }}</span>
+                @endif
+            </p>
         </div>
         <div class="flex items-center gap-2 print:hidden">
             <a href="{{ $excelUrl }}" class="px-3.5 py-2 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold">
@@ -57,23 +68,46 @@
                 <label class="block text-[11px] font-semibold text-slate-500 mb-1">Sampai Tanggal</label>
                 <input type="date" name="end_date" value="{{ $endDate }}" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white font-mono">
             </div>
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Dari Jam</label>
+                <input type="time" name="start_time" value="{{ $startTime ?? '' }}" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white font-mono">
+            </div>
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Sampai Jam</label>
+                <input type="time" name="end_time" value="{{ $endTime ?? '' }}" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white font-mono">
+            </div>
+            <div class="min-w-[160px]">
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Sales / Karyawan</label>
+                <select name="staff" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700">
+                    <option value="all" @selected(($selectedStaff ?? 'all') === 'all')>Semua Sales / Karyawan</option>
+                    @foreach($staffOptions ?? [] as $staffOpt)
+                        <option value="{{ $staffOpt }}" @selected(($selectedStaff ?? 'all') === $staffOpt)>{{ $staffOpt }}</option>
+                    @endforeach
+                </select>
+            </div>
             <div class="flex-1 min-w-[200px]">
                 <label class="block text-[11px] font-semibold text-slate-500 mb-1">Cari Produk / SKU</label>
                 <input type="text" name="q" value="{{ $search }}" placeholder="Ketik nama obat, kode, atau barcode..."
                     class="w-full px-3 py-1.5 rounded-md border border-slate-300 bg-white">
             </div>
             <div class="flex items-center gap-1.5">
-                <a href="{{ route('reports.product_sales', ['start_date' => date('Y-m-d'), 'end_date' => date('Y-m-d'), 'per_page' => $perPage]) }}"
+                <a href="{{ route('reports.product_sales', ['start_date' => date('Y-m-d'), 'end_date' => date('Y-m-d'), 'start_time' => $startTime ?? '', 'end_time' => $endTime ?? '', 'staff' => $selectedStaff ?? 'all', 'per_page' => $perPage]) }}"
                     class="px-3 py-1.5 rounded-md border font-semibold {{ $startDate === date('Y-m-d') && $endDate === date('Y-m-d') ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50' }}">
                     Hari Ini
                 </a>
-                <a href="{{ route('reports.product_sales', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => date('Y-m-d'), 'per_page' => $perPage]) }}"
+                <a href="{{ route('reports.product_sales', ['start_date' => now()->startOfMonth()->toDateString(), 'end_date' => date('Y-m-d'), 'start_time' => $startTime ?? '', 'end_time' => $endTime ?? '', 'staff' => $selectedStaff ?? 'all', 'per_page' => $perPage]) }}"
                     class="px-3 py-1.5 rounded-md border font-semibold {{ $startDate === now()->startOfMonth()->toDateString() && $endDate === date('Y-m-d') && $startDate !== $endDate ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-50' }}">
                     Bulan Ini
                 </a>
                 <button type="submit" class="px-4 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
                     Terapkan
                 </button>
+                @if(($startTime ?? '') !== '' || ($endTime ?? '') !== '' || ($selectedStaff ?? 'all') !== 'all' || $search !== '')
+                    <a href="{{ route('reports.product_sales', ['start_date' => $startDate, 'end_date' => $endDate, 'per_page' => $perPage]) }}"
+                        class="px-2.5 py-1.5 text-slate-500 hover:text-slate-800 underline font-medium">
+                        Reset
+                    </a>
+                @endif
             </div>
         </form>
     </div>
@@ -118,6 +152,9 @@
                 <form method="GET" action="{{ route('reports.product_sales') }}" class="inline-flex items-center gap-1.5">
                     <input type="hidden" name="start_date" value="{{ $startDate }}">
                     <input type="hidden" name="end_date" value="{{ $endDate }}">
+                    <input type="hidden" name="start_time" value="{{ $startTime ?? '' }}">
+                    <input type="hidden" name="end_time" value="{{ $endTime ?? '' }}">
+                    <input type="hidden" name="staff" value="{{ $selectedStaff ?? 'all' }}">
                     <input type="hidden" name="q" value="{{ $search }}">
                     <input type="hidden" name="per_page" value="{{ $perPage }}">
                     <span class="text-slate-500">Ke halaman</span>
@@ -129,6 +166,9 @@
                 <form method="GET" action="{{ route('reports.product_sales') }}" class="inline-flex items-center gap-1.5">
                     <input type="hidden" name="start_date" value="{{ $startDate }}">
                     <input type="hidden" name="end_date" value="{{ $endDate }}">
+                    <input type="hidden" name="start_time" value="{{ $startTime ?? '' }}">
+                    <input type="hidden" name="end_time" value="{{ $endTime ?? '' }}">
+                    <input type="hidden" name="staff" value="{{ $selectedStaff ?? 'all' }}">
                     <input type="hidden" name="q" value="{{ $search }}">
                     <span class="text-slate-500">Tampilkan</span>
                     <select name="per_page" onchange="this.form.submit()" class="px-2 py-1 rounded border border-slate-300 bg-white font-mono">
@@ -147,6 +187,7 @@
                     <tr>
                         <th class="py-2.5 px-3 w-12">NO.</th>
                         <th class="py-2.5 px-3 min-w-[240px]">PRODUK</th>
+                        <th class="py-2.5 px-3 min-w-[140px]">SALES / KARYAWAN</th>
                         <th class="py-2.5 px-3 text-center whitespace-nowrap">FREK. PENJUALAN</th>
                         <th class="py-2.5 px-3 text-left whitespace-nowrap">QTY TERJUAL</th>
                         <th class="py-2.5 px-3 text-right whitespace-nowrap">TOTAL PENJUALAN</th>
@@ -168,6 +209,9 @@
                             <td class="py-2.5 px-3">
                                 <span class="font-bold text-slate-900">{{ $row->name }}</span>
                                 <span class="text-[10px] font-mono text-slate-400 ml-1">SKU: {{ $row->code }}</span>
+                            </td>
+                            <td class="py-2.5 px-3 text-xs font-medium text-slate-700">
+                                {{ $row->staff_names ?? '—' }}
                             </td>
                             <td class="py-2.5 px-3 text-center font-mono font-semibold text-slate-800">{{ $row->freq_sales }}x</td>
                             <td class="py-2.5 px-3 font-mono whitespace-nowrap">
@@ -207,7 +251,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $hideCost ? 9 : 11 }}" class="py-8 text-center text-slate-400">
+                            <td colspan="{{ $hideCost ? 10 : 12 }}" class="py-8 text-center text-slate-400">
                                 Tidak ada data penjualan produk pada periode ini.
                             </td>
                         </tr>
@@ -216,7 +260,7 @@
                 @if($rows->count() > 0)
                     <tfoot class="bg-slate-50 border-t-2 border-slate-200 font-bold text-slate-900">
                         <tr>
-                            <td colspan="4" class="py-2.5 px-3 text-right">TOTAL PERIODE INI ({{ $summary['total_products'] }} Produk):</td>
+                            <td colspan="5" class="py-2.5 px-3 text-right">TOTAL PERIODE INI ({{ $summary['total_products'] }} Produk):</td>
                             <td class="py-2.5 px-3 text-right font-mono">Rp {{ number_format($summary['total_gross_sales'], 0, ',', '.') }}</td>
                             <td class="py-2.5 px-3"></td>
                             <td class="py-2.5 px-3 text-right font-mono text-rose-600">

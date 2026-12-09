@@ -2926,4 +2926,96 @@ class FinancialAuditFixesTest extends TestCase
             ->assertSee('Ada Retur')
             ->assertDontSee('INV-RX-FLT');
     }
+
+    public function test_product_sales_report_filters_by_staff_and_time_range_and_shows_staff_names(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $morningSale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['kasir']->id,
+            'staff_name' => 'Budi Santoso',
+            'invoice_number' => 'INV-TIME-1',
+            'sale_date' => now()->format('Y-m-d') . ' 09:30:00',
+            'sale_type' => 'regular',
+            'subtotal' => 10000,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'grand_total' => 10000,
+            'amount_paid' => 10000,
+            'change_due' => 0,
+            'payment_method' => 'cash',
+            'payment_status' => 'paid',
+            'status' => 'completed',
+        ]);
+
+        SaleItem::create([
+            'sale_id' => $morningSale->id,
+            'product_id' => $env['productA']->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 2,
+            'unit_price' => 5000,
+            'cost_price' => 3000,
+            'discount_amount' => 0,
+            'subtotal' => 10000,
+        ]);
+
+        $afternoonSale = Sale::withoutGlobalScopes()->create([
+            'tenant_id' => $env['tenant']->id,
+            'branch_id' => $env['branch']->id,
+            'user_id' => $env['owner']->id,
+            'staff_name' => 'Maya Putri',
+            'invoice_number' => 'INV-TIME-2',
+            'sale_date' => now()->format('Y-m-d') . ' 16:45:00',
+            'sale_type' => 'regular',
+            'subtotal' => 20000,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'grand_total' => 20000,
+            'amount_paid' => 20000,
+            'change_due' => 0,
+            'payment_method' => 'cash',
+            'payment_status' => 'paid',
+            'status' => 'completed',
+        ]);
+
+        SaleItem::create([
+            'sale_id' => $afternoonSale->id,
+            'product_id' => $env['productB']->id,
+            'unit_id' => $env['unit']->id,
+            'quantity' => 2,
+            'unit_price' => 10000,
+            'cost_price' => 6000,
+            'discount_amount' => 0,
+            'subtotal' => 20000,
+        ]);
+
+        // Unfiltered shows both products & both staff names
+        $allRes = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.product_sales', [
+                'start_date' => now()->toDateString(),
+                'end_date' => now()->toDateString(),
+            ]));
+        $allRes->assertOk();
+        $allRes->assertSee('Budi Santoso');
+        $allRes->assertSee('Maya Putri');
+        $allRes->assertSee('Paracetamol 500mg');
+        $allRes->assertSee('Amoxicillin 500mg');
+
+        // Filtered by staff & morning hours shows only Budi Santoso + Paracetamol 500mg
+        $filteredRes = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('reports.product_sales', [
+                'start_date' => now()->toDateString(),
+                'end_date' => now()->toDateString(),
+                'start_time' => '08:00',
+                'end_time' => '12:00',
+                'staff' => 'Budi Santoso',
+            ]));
+        $filteredRes->assertOk();
+        $filteredRes->assertSee('Paracetamol 500mg');
+        $filteredRes->assertDontSee('Amoxicillin 500mg');
+    }
 }

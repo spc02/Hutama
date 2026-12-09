@@ -4,12 +4,13 @@
 <table border="1">
     <thead>
         <tr>
-            <th colspan="{{ $hideCost ? 9 : 11 }}">Laporan Penjualan per Produk - {{ $branch?->name ?? 'Apotek Hutama' }} ({{ $startDate }} s/d {{ $endDate }})</th>
+            <th colspan="{{ $hideCost ? 11 : 13 }}">Laporan Penjualan per Produk - {{ $branch?->name ?? 'Apotek Hutama' }} ({{ $startDate }} s/d {{ $endDate }})</th>
         </tr>
         <tr>
             <th>NO.</th>
             <th>PRODUK</th>
             <th>SKU</th>
+            <th>SALES / KARYAWAN</th>
             <th>FREK. PENJUALAN</th>
             <th>QTY TERJUAL</th>
             <th>TOTAL PENJUALAN</th>
@@ -29,6 +30,7 @@
                 <td>{{ $idx + 1 }}</td>
                 <td>{{ $row->name }}</td>
                 <td>{{ $row->code }}</td>
+                <td>{{ $row->staff_names ?? '-' }}</td>
                 <td>{{ $row->freq_sales }}x</td>
                 <td>{{ $row->qty_sold }} {{ $row->unit_name }}</td>
                 <td>{{ $row->gross_sales }}</td>
