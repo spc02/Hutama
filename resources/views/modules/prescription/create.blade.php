@@ -214,30 +214,30 @@
                         + Tambah Baris Obat
                     </button>
                 </div>
-                <div class="border border-slate-200 rounded-lg overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-xs">
+                <div class="border border-slate-200 rounded-lg overflow-x-auto pb-2">
+                    <table class="w-max min-w-full text-left border-collapse text-xs">
                         <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 whitespace-nowrap">
                             <tr>
-                                <th class="py-2 px-2 text-center w-12">
+                                <th class="py-2 px-2 text-center min-w-[56px]">
                                     <div class="flex items-center justify-center gap-1">
                                         <span>No.</span>
                                         <button type="button" onclick="addRxItemRow()" title="Tambah baris"
                                             class="w-4 h-4 rounded bg-emerald-600 text-white font-bold leading-none flex items-center justify-center cursor-pointer">+</button>
                                     </div>
                                 </th>
-                                <th class="py-2 px-2 w-24">No. R</th>
-                                <th class="py-2 px-2 min-w-[230px]">Produk</th>
-                                <th class="py-2 px-2 text-center w-20">Stok</th>
-                                <th class="py-2 px-2 text-center w-20">Kuantitas</th>
-                                <th class="py-2 px-2 w-28">Satuan</th>
-                                <th class="py-2 px-2 w-28">Opsi Harga</th>
-                                <th class="py-2 px-2 text-right w-28">Harga Jual</th>
-                                <th class="py-2 px-2 w-32">Diskon</th>
-                                <th class="py-2 px-2 text-center w-12">Info</th>
-                                <th class="py-2 px-2 text-right w-28">Sub Total</th>
-                                <th class="py-2 px-2 min-w-[140px]">Catatan</th>
-                                <th class="py-2 px-2 min-w-[220px]">Etiket (aturan pakai)</th>
-                                <th class="py-2 px-2 text-center w-28">Aksi</th>
+                                <th class="py-2 px-2 min-w-[88px]">No. R</th>
+                                <th class="py-2 px-2 min-w-[235px]">Produk</th>
+                                <th class="py-2 px-2 text-center min-w-[85px]">Stok</th>
+                                <th class="py-2 px-2 text-center min-w-[88px]">Kuantitas</th>
+                                <th class="py-2 px-2 min-w-[130px]">Satuan</th>
+                                <th class="py-2 px-2 min-w-[135px]">Opsi Harga</th>
+                                <th class="py-2 px-2 text-right min-w-[125px]">Harga Jual</th>
+                                <th class="py-2 px-2 min-w-[150px]">Diskon</th>
+                                <th class="py-2 px-2 text-center min-w-[50px]">Info</th>
+                                <th class="py-2 px-2 text-right min-w-[115px]">Sub Total</th>
+                                <th class="py-2 px-2 min-w-[145px]">Catatan</th>
+                                <th class="py-2 px-2 min-w-[245px]">Etiket (aturan pakai)</th>
+                                <th class="py-2 px-2 text-center min-w-[112px]">Aksi</th>
                             </tr>
                         </thead>
                         <tbody id="rxItemsBody" class="divide-y divide-slate-100 align-top"></tbody>
@@ -521,7 +521,7 @@
         tr.innerHTML = `
             <td class="py-2 px-2 text-center font-mono font-bold text-slate-500 pt-3 rx-row-num">1</td>
             <td class="py-2 px-2 pt-2">
-                <select name="items[${idx}][r_number]" class="rx-rnum-select w-full px-2 py-1.5 rounded border border-slate-300 bg-white font-mono font-semibold">
+                <select name="items[${idx}][r_number]" class="rx-rnum-select w-full min-w-[74px] px-2 py-1.5 rounded border border-slate-300 bg-white font-mono font-semibold">
                     ${rOpts}
                 </select>
             </td>
@@ -533,7 +533,7 @@
                             placeholder="Cari nama, SKU, barcode"
                             oninput="onRxSearchInput(this)" onfocus="onRxSearchInput(this)"
                             autocomplete="off"
-                            class="rx-prod-search w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white text-xs">
+                            class="rx-prod-search w-full min-w-[215px] px-2.5 py-1.5 rounded border border-slate-300 bg-white text-xs">
                         <div class="rx-search-dropdown hidden absolute left-0 right-0 top-full mt-0.5 z-30 bg-white border border-slate-300 rounded-lg shadow-lg max-h-56 overflow-y-auto divide-y divide-slate-100"></div>
                     </div>
                     <button type="button" onclick="openRxPickerModal(this.closest('tr'))"
@@ -545,17 +545,17 @@
             <td class="py-2 px-2 pt-3 text-center font-mono text-slate-600 whitespace-nowrap rx-stock-cell">-</td>
             <td class="py-2 px-2 pt-2">
                 <input type="number" step="1" min="1" name="items[${idx}][quantity_prescribed]" value="${qtyVal}" required oninput="recalcRxTotals()"
-                    class="rx-qty-input w-full px-2 py-1.5 rounded border border-slate-300 text-center font-mono bg-white">
+                    class="rx-qty-input w-full min-w-[72px] px-2 py-1.5 rounded border border-slate-300 text-center font-mono bg-white">
             </td>
             <td class="py-2 px-2 pt-2">
                 <select name="items[${idx}][unit_id]" onchange="onRxUnitOrOptionChange(this.closest('tr'))"
-                    class="rx-unit-select w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+                    class="rx-unit-select w-full min-w-[115px] px-2 py-1.5 rounded border border-slate-300 bg-white text-xs">
                     <option value="">-</option>
                 </select>
             </td>
             <td class="py-2 px-2 pt-2">
                 <select name="items[${idx}][price_option]" onchange="onRxUnitOrOptionChange(this.closest('tr'))"
-                    class="rx-price-opt w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+                    class="rx-price-opt w-full min-w-[120px] px-2 py-1.5 rounded border border-slate-300 bg-white text-xs">
                     <option value="resep" ${priceOpt === 'resep' ? 'selected' : ''}>Harga Resep</option>
                     <option value="reguler" ${priceOpt === 'reguler' ? 'selected' : ''}>Reguler</option>
                     <option value="grosir" ${priceOpt === 'grosir' ? 'selected' : ''}>Grosir</option>
@@ -565,17 +565,17 @@
             <td class="py-2 px-2 pt-2">
                 <input type="number" step="1" min="0" name="items[${idx}][unit_price]" value="${preset?.unit_price ?? 0}"
                     oninput="onRxManualPriceInput(this.closest('tr'))"
-                    class="rx-price-input w-full px-2 py-1.5 rounded border border-slate-300 text-right font-mono bg-white">
+                    class="rx-price-input w-full min-w-[105px] px-2 py-1.5 rounded border border-slate-300 text-right font-mono bg-white">
             </td>
             <td class="py-2 px-2 pt-2">
-                <div class="flex items-center gap-1">
+                <div class="flex items-center gap-1 min-w-[136px]">
                     <select name="items[${idx}][discount_type]" onchange="recalcRxTotals()"
-                        class="rx-disc-type w-12 px-1 py-1.5 rounded border border-slate-300 bg-white text-[11px] font-semibold">
+                        class="rx-disc-type w-14 shrink-0 px-1.5 py-1.5 rounded border border-slate-300 bg-white text-[11px] font-semibold">
                         <option value="nominal" ${discType === 'nominal' ? 'selected' : ''}>Rp</option>
                         <option value="percent" ${discType === 'percent' ? 'selected' : ''}>%</option>
                     </select>
                     <input type="number" step="1" min="0" name="items[${idx}][discount_value]" value="${discVal}" oninput="recalcRxTotals()"
-                        class="rx-disc-val w-16 px-1.5 py-1.5 rounded border border-slate-300 text-right font-mono bg-white">
+                        class="rx-disc-val w-20 px-1.5 py-1.5 rounded border border-slate-300 text-right font-mono bg-white">
                 </div>
             </td>
             <td class="py-2 px-2 pt-2.5 text-center">
@@ -587,18 +587,18 @@
             <td class="py-2 px-2 pt-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap rx-line-sub">Rp 0</td>
             <td class="py-2 px-2 pt-2">
                 <input type="text" name="items[${idx}][item_notes]" value="${escapeHtmlAttr(itemNotes)}" placeholder="Catatan..."
-                    class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+                    class="w-full min-w-[130px] px-2 py-1.5 rounded border border-slate-300 bg-white">
             </td>
             <td class="py-2 px-2 pt-2 space-y-1">
                 <input type="text" name="items[${idx}][dosage_instructions]" value="${escapeHtmlAttr(dosageVal)}"
                     placeholder="mis. 3x sehari 1 tablet sesudah makan" required
-                    class="rx-dosage-input w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+                    class="rx-dosage-input w-full min-w-[225px] px-2 py-1.5 rounded border border-slate-300 bg-white">
                 <div class="flex items-center gap-2">
-                    <select name="items[${idx}][etiket_type]" class="rx-etiket-type px-2 py-1 rounded border border-slate-300 bg-white text-[11px]">
+                    <select name="items[${idx}][etiket_type]" class="rx-etiket-type min-w-[125px] px-2 py-1 rounded border border-slate-300 bg-white text-[11px]">
                         <option value="putih" ${etiketType === 'putih' ? 'selected' : ''}>Putih (dalam)</option>
                         <option value="biru" ${etiketType === 'biru' ? 'selected' : ''}>Biru (luar)</option>
                     </select>
-                    <label class="inline-flex items-center gap-1 text-[11px] text-slate-700 cursor-pointer">
+                    <label class="inline-flex items-center gap-1 text-[11px] text-slate-700 cursor-pointer whitespace-nowrap">
                         <input type="checkbox" name="items[${idx}][etiket_shake]" value="1" ${etiketShake ? 'checked' : ''}
                             class="rounded border-slate-300 text-emerald-600">
                         <span>Kocok</span>
