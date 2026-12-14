@@ -205,52 +205,118 @@ class DatabaseBackupService
         $connConfig = config("database.connections.{$connectionName}", []);
         $driver = $connConfig['driver'] ?? 'mysql';
         $timestamp = now()->format('Ymd-His');
-        $useGzip = function_exists('gzencode');
+        $useGzip = function_exists('gzopen');
 
         if ($driver === 'sqlite') {
             $dbPath = (string) ($connConfig['database'] ?? '');
-            if ($dbPath !== '' && $dbPath !== ':memory:' && is_file($dbPath)) {
-                $rawContent = (string) file_get_contents($dbPath);
-                $baseName = "backup-apotek-hutama-{$timestamp}.sqlite";
-                $mimeType = 'application/x-sqlite3';
-            } else {
-                $rawContent = $this->buildSqliteSqlDump($connectionName);
-                $baseName = "backup-apotek-hutama-{$timestamp}.sql";
-                $mimeType = 'application/sql';
-            }
+            $isFileDb = $dbPath !== '' && $dbPath !== ':memory:' && is_file($dbPath);
+            $baseName = $isFileDb ? "backup-apotek-hutama-{$timestamp}.sqlite" : "backup-apotek-hutama-{$timestamp}.sql";
+            $mimeType = $isFileDb ? 'application/x-sqlite3' : 'application/sql';
         } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
-            $sqlDump = $this->tryMysqldumpCli($connConfig) ?? $this->buildMysqlPdoDump($connectionName, (string) ($connConfig['database'] ?? 'database'));
-            $rawContent = $sqlDump;
+            $isFileDb = false;
             $baseName = "backup-apotek-hutama-{$timestamp}.sql";
             $mimeType = 'application/sql';
         } else {
             throw new RuntimeException("Driver database '{$driver}' belum didukung untuk backup otomatis.");
         }
 
+        $filename = $useGzip ? $baseName . '.gz' : $baseName;
         if ($useGzip) {
-            $content = (string) gzencode($rawContent, 6);
-            $filename = $baseName . '.gz';
             $mimeType = 'application/gzip';
-        } else {
-            $content = $rawContent;
-            $filename = $baseName;
         }
-
         $tempPath = $tempDir . DIRECTORY_SEPARATOR . uniqid("apotek_t{$tenantId}_", true) . '_' . $filename;
-        if (file_put_contents($tempPath, $content) === false) {
-            throw new RuntimeException('Gagal menulis file backup sementara.');
+
+        // The dump is streamed straight into the (gzip) file chunk by chunk, so memory use stays
+        // flat no matter how large the database grows (previously the whole dump was built as one
+        // string in memory and then compressed again in memory, ~2-3x the database size).
+        try {
+            if ($driver === 'sqlite') {
+                $out = $this->openDumpWriter($tempPath, $useGzip);
+                if ($isFileDb) {
+                    $in = fopen($dbPath, 'rb');
+                    if ($in === false) {
+                        throw new RuntimeException('Gagal membaca file database SQLite.');
+                    }
+                    while (! feof($in)) {
+                        $this->writeDump($out, $useGzip, (string) fread($in, 1048576));
+                    }
+                    fclose($in);
+                } else {
+                    $this->writeDump($out, $useGzip, $this->buildSqliteSqlDump($connectionName));
+                }
+                $this->closeDumpWriter($out, $useGzip);
+            } else {
+                $out = $this->openDumpWriter($tempPath, $useGzip);
+                $cliOk = $this->tryMysqldumpCli($connConfig, $out, $useGzip);
+                $this->closeDumpWriter($out, $useGzip);
+
+                if (! $cliOk) {
+                    // Re-open (truncate) and fall back to the pure-PHP dump.
+                    $out = $this->openDumpWriter($tempPath, $useGzip);
+                    $this->writeMysqlPdoDump($connectionName, (string) ($connConfig['database'] ?? 'database'), $out, $useGzip);
+                    $this->closeDumpWriter($out, $useGzip);
+                }
+            }
+        } catch (Throwable $e) {
+            if (is_file($tempPath)) {
+                @unlink($tempPath);
+            }
+
+            throw $e;
         }
 
         return [$tempPath, $filename, $mimeType];
     }
 
     /**
-     * @param  array<string, mixed>  $connConfig
+     * @return resource
      */
-    protected function tryMysqldumpCli(array $connConfig): ?string
+    protected function openDumpWriter(string $path, bool $useGzip)
+    {
+        $handle = $useGzip ? gzopen($path, 'wb6') : fopen($path, 'wb');
+        if ($handle === false) {
+            throw new RuntimeException('Gagal menulis file backup sementara.');
+        }
+
+        return $handle;
+    }
+
+    /**
+     * @param  resource  $handle
+     */
+    protected function writeDump($handle, bool $useGzip, string $data): void
+    {
+        if ($data === '') {
+            return;
+        }
+
+        $written = $useGzip ? gzwrite($handle, $data) : fwrite($handle, $data);
+        if ($written === false) {
+            throw new RuntimeException('Gagal menulis file backup sementara (disk penuh?).');
+        }
+    }
+
+    /**
+     * @param  resource  $handle
+     */
+    protected function closeDumpWriter($handle, bool $useGzip): void
+    {
+        if (is_resource($handle)) {
+            $useGzip ? gzclose($handle) : fclose($handle);
+        }
+    }
+
+    /**
+     * Streams mysqldump output into the open writer. Returns false when mysqldump is
+     * unavailable or fails (the caller then discards the partial file and uses PDO).
+     *
+     * @param  array<string, mixed>  $connConfig
+     * @param  resource  $out
+     */
+    protected function tryMysqldumpCli(array $connConfig, $out, bool $useGzip): bool
     {
         if (! function_exists('proc_open')) {
-            return null;
+            return false;
         }
 
         $host = (string) ($connConfig['host'] ?? '127.0.0.1');
@@ -260,7 +326,7 @@ class DatabaseBackupService
         $password = (string) ($connConfig['password'] ?? '');
 
         if ($database === '' || $username === '') {
-            return null;
+            return false;
         }
 
         $cmd = sprintf(
@@ -276,37 +342,60 @@ class DatabaseBackupService
             $env['MYSQL_PWD'] = $password;
         }
 
+        $stderrFile = tempnam(sys_get_temp_dir(), 'apotek_dump_err_');
         $descriptors = [
             0 => ['pipe', 'r'],
             1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
+            // stderr goes to a file so a chatty mysqldump can never block on a full pipe
+            2 => $stderrFile !== false ? ['file', $stderrFile, 'w'] : ['pipe', 'w'],
         ];
 
         $process = @proc_open($cmd, $descriptors, $pipes, null, $env);
         if (! is_resource($process)) {
-            return null;
+            if ($stderrFile !== false) {
+                @unlink($stderrFile);
+            }
+
+            return false;
         }
 
         fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
+        $bytes = 0;
+        while (! feof($pipes[1])) {
+            $chunk = (string) fread($pipes[1], 1048576);
+            $bytes += strlen($chunk);
+            $this->writeDump($out, $useGzip, $chunk);
+        }
         fclose($pipes[1]);
-        fclose($pipes[2]);
+        if (isset($pipes[2]) && is_resource($pipes[2])) {
+            fclose($pipes[2]);
+        }
         $exitCode = proc_close($process);
 
-        if ($exitCode !== 0 || ! is_string($stdout) || trim($stdout) === '') {
-            Log::info('mysqldump CLI unavailable or failed, using pure-PHP PDO fallback', ['stderr' => $stderr]);
-
-            return null;
+        $stderr = $stderrFile !== false ? (string) @file_get_contents($stderrFile, false, null, 0, 4096) : '';
+        if ($stderrFile !== false) {
+            @unlink($stderrFile);
         }
 
-        return $stdout;
+        if ($exitCode !== 0 || $bytes === 0) {
+            Log::info('mysqldump CLI unavailable or failed, using pure-PHP PDO fallback', ['stderr' => $stderr]);
+
+            return false;
+        }
+
+        return true;
     }
 
-    protected function buildMysqlPdoDump(string $connectionName, string $databaseName): string
+    /**
+     * Pure-PHP MySQL dump, written row batch by row batch with an unbuffered query so
+     * large tables are never held in memory at once.
+     *
+     * @param  resource  $out
+     */
+    protected function writeMysqlPdoDump(string $connectionName, string $databaseName, $out, bool $useGzip): void
     {
         $pdo = DB::connection($connectionName)->getPdo();
-        $lines = [
+        $this->writeDump($out, $useGzip, implode("\n", [
             '-- Apotek Hutama Database Backup (Pure PHP PDO)',
             '-- Database: ' . $databaseName,
             '-- Generated at: ' . now()->toDateTimeString(),
@@ -314,61 +403,79 @@ class DatabaseBackupService
             'SET FOREIGN_KEY_CHECKS=0;',
             'SET SQL_MODE="NO_AUTO_VALUE_ON_ZERO";',
             '',
-        ];
+        ]) . "\n");
 
         $tables = $pdo->query('SHOW FULL TABLES WHERE Table_type = "BASE TABLE"')->fetchAll(\PDO::FETCH_NUM);
 
-        foreach ($tables as $tableRow) {
-            $table = (string) $tableRow[0];
-            $escapedTable = '`' . str_replace('`', '``', $table) . '`';
+        $canUnbuffer = defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY');
+        $previousBuffered = $canUnbuffer ? $pdo->getAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY) : null;
 
-            $createRow = $pdo->query("SHOW CREATE TABLE {$escapedTable}")->fetch(\PDO::FETCH_NUM);
-            if (! empty($createRow[1])) {
-                $lines[] = '-- --------------------------------------------------------';
-                $lines[] = "-- Structure for table {$escapedTable}";
-                $lines[] = "DROP TABLE IF EXISTS {$escapedTable};";
-                $lines[] = $createRow[1] . ';';
-                $lines[] = '';
-            }
+        try {
+            foreach ($tables as $tableRow) {
+                $table = (string) $tableRow[0];
+                $escapedTable = '`' . str_replace('`', '``', $table) . '`';
 
-            $stmt = $pdo->query("SELECT * FROM {$escapedTable}");
-            $batch = [];
-            $columnsSql = null;
-
-            while ($row = $stmt->fetch(\PDO::FETCH_ASSOC)) {
-                if ($columnsSql === null) {
-                    $cols = array_map(static fn (string $c) => '`' . str_replace('`', '``', $c) . '`', array_keys($row));
-                    $columnsSql = implode(', ', $cols);
+                $createRow = $pdo->query("SHOW CREATE TABLE {$escapedTable}")->fetch(\PDO::FETCH_NUM);
+                if (! empty($createRow[1])) {
+                    $this->writeDump($out, $useGzip, implode("\n", [
+                        '-- --------------------------------------------------------',
+                        "-- Structure for table {$escapedTable}",
+                        "DROP TABLE IF EXISTS {$escapedTable};",
+                        $createRow[1] . ';',
+                        '',
+                    ]) . "\n");
                 }
 
-                $values = [];
-                foreach ($row as $val) {
-                    if ($val === null) {
-                        $values[] = 'NULL';
-                    } elseif (is_int($val) || is_float($val)) {
-                        $values[] = (string) $val;
-                    } else {
-                        $values[] = $pdo->quote((string) $val);
+                if ($canUnbuffer) {
+                    $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+                }
+
+                $stmt = $pdo->query("SELECT * FROM {$escapedTable}");
+                $batch = [];
+                $columnsSql = null;
+
+                while ($row = $stmt->fetch(\PDO::FETCH_ASSOC)) {
+                    if ($columnsSql === null) {
+                        $cols = array_map(static fn (string $c) => '`' . str_replace('`', '``', $c) . '`', array_keys($row));
+                        $columnsSql = implode(', ', $cols);
+                    }
+
+                    $values = [];
+                    foreach ($row as $val) {
+                        if ($val === null) {
+                            $values[] = 'NULL';
+                        } elseif (is_int($val) || is_float($val)) {
+                            $values[] = (string) $val;
+                        } else {
+                            $values[] = $pdo->quote((string) $val);
+                        }
+                    }
+                    $batch[] = '(' . implode(', ', $values) . ')';
+
+                    if (count($batch) >= 100) {
+                        $this->writeDump($out, $useGzip, "INSERT INTO {$escapedTable} ({$columnsSql}) VALUES " . implode(",\n", $batch) . ";\n");
+                        $batch = [];
                     }
                 }
-                $batch[] = '(' . implode(', ', $values) . ')';
+                $stmt->closeCursor();
 
-                if (count($batch) >= 100) {
-                    $lines[] = "INSERT INTO {$escapedTable} ({$columnsSql}) VALUES " . implode(",\n", $batch) . ';';
-                    $batch = [];
+                if ($canUnbuffer) {
+                    $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $previousBuffered);
                 }
-            }
 
-            if ($batch !== []) {
-                $lines[] = "INSERT INTO {$escapedTable} ({$columnsSql}) VALUES " . implode(",\n", $batch) . ';';
-            }
+                if ($batch !== []) {
+                    $this->writeDump($out, $useGzip, "INSERT INTO {$escapedTable} ({$columnsSql}) VALUES " . implode(",\n", $batch) . ";\n");
+                }
 
-            $lines[] = '';
+                $this->writeDump($out, $useGzip, "\n");
+            }
+        } finally {
+            if ($canUnbuffer) {
+                $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $previousBuffered);
+            }
         }
 
-        $lines[] = 'SET FOREIGN_KEY_CHECKS=1;';
-
-        return implode("\n", $lines);
+        $this->writeDump($out, $useGzip, "SET FOREIGN_KEY_CHECKS=1;\n");
     }
 
     protected function buildSqliteSqlDump(string $connectionName): string

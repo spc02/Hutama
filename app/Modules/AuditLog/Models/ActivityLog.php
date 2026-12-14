@@ -5,11 +5,18 @@ namespace App\Modules\AuditLog\Models;
 use App\Models\User;
 use App\Modules\Business\Models\Branch;
 use App\Modules\Tenant\Models\Tenant;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ActivityLog extends Model
 {
+    use MassPrunable;
+
+    /** Activity log entries older than this are deleted by the scheduled `model:prune` run. */
+    public const RETENTION_DAYS = 90;
+
     public $timestamps = false;
 
     protected $fillable = [
@@ -38,6 +45,14 @@ class ActivityLog extends Model
                 $log->created_at = now();
             }
         });
+    }
+
+    /**
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('created_at', '<', now()->subDays(self::RETENTION_DAYS));
     }
 
     public function tenant(): BelongsTo

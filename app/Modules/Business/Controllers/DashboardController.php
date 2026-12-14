@@ -49,8 +49,10 @@ class DashboardController extends Controller
 
         // Today's operational data
         $today = now()->toDateString();
-        $todaySalesCount = Sale::whereDate('sale_date', $today)->where('status', 'completed')->count();
-        $todaySalesAmount = Sale::whereDate('sale_date', $today)->where('status', 'completed')->sum('grand_total');
+        // whereBetween (not whereDate) so the (tenant_id, branch_id, sale_date) index can be used
+        $todayRange = [now()->startOfDay()->toDateTimeString(), now()->endOfDay()->toDateTimeString()];
+        $todaySalesCount = Sale::whereBetween('sale_date', $todayRange)->where('status', 'completed')->count();
+        $todaySalesAmount = Sale::whereBetween('sale_date', $todayRange)->where('status', 'completed')->sum('grand_total');
         $todayPrescriptionsCount = Prescription::whereDate('prescription_date', $today)->count();
 
         // Recent 5 sales

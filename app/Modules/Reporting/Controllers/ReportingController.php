@@ -37,6 +37,49 @@ use Illuminate\View\View;
 
 class ReportingController extends Controller
 {
+    /**
+     * Maximum number of days a single report request may cover.
+     * Reports load every transaction in the range into memory, so an unbounded range
+     * (e.g. a full year) can exhaust the shared-hosting memory/CPU limit and take the site down.
+     */
+    private const MAX_REPORT_RANGE_DAYS = 92;
+
+    /**
+     * Caps a report date range to MAX_REPORT_RANGE_DAYS, counting from the start date.
+     * Unparseable or reversed ranges are returned unchanged so existing behaviour is kept.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function clampReportRange(mixed $startDate, mixed $endDate): array
+    {
+        $startDate = (string) $startDate;
+        $endDate = (string) $endDate;
+
+        try {
+            $start = Carbon::parse($startDate)->startOfDay();
+            $end = Carbon::parse($endDate)->startOfDay();
+        } catch (\Throwable) {
+            return [$startDate, $endDate];
+        }
+
+        if ($end->lt($start)) {
+            return [$startDate, $endDate];
+        }
+
+        $maxEnd = $start->copy()->addDays(self::MAX_REPORT_RANGE_DAYS - 1);
+        if ($end->gt($maxEnd)) {
+            session()->now('error', sprintf(
+                'Rentang laporan dibatasi maksimal %d hari agar server tetap ringan. Data ditampilkan %s s/d %s — pilih periode berikutnya untuk melihat sisanya.',
+                self::MAX_REPORT_RANGE_DAYS,
+                $start->format('d/m/Y'),
+                $maxEnd->format('d/m/Y')
+            ));
+
+            return [$start->toDateString(), $maxEnd->toDateString()];
+        }
+
+        return [$start->toDateString(), $end->toDateString()];
+    }
     /** @return array<string, mixed> */
     private function buildDailyReportData(Request $request): array
     {
@@ -52,6 +95,7 @@ class ReportingController extends Controller
             $startDate = $request->input('start_date', now()->toDateString());
             $endDate = $request->input('end_date', now()->toDateString());
         }
+        [$startDate, $endDate] = $this->clampReportRange($startDate, $endDate);
 
         $channel = trim((string) $request->input('channel', 'all'));
         $keyword = trim((string) $request->input('q', ''));
@@ -266,6 +310,7 @@ class ReportingController extends Controller
         $tenantId = $branch->tenant_id ?? TenantContext::getTenantId();
         $startDate = $request->input('start_date', now()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
+        [$startDate, $endDate] = $this->clampReportRange($startDate, $endDate);
         $selectedStaff = trim((string) $request->input('staff', 'all'));
         if ($selectedStaff === '') {
             $selectedStaff = 'all';
@@ -854,6 +899,7 @@ class ReportingController extends Controller
 
         $startDate = (string) $request->input('start_date', now()->startOfMonth()->toDateString());
         $endDate = (string) $request->input('end_date', now()->toDateString());
+        [$startDate, $endDate] = $this->clampReportRange($startDate, $endDate);
         $startTime = trim((string) $request->input('start_time', ''));
         $endTime = trim((string) $request->input('end_time', ''));
         $selectedStaff = trim((string) $request->input('staff', 'all'));
@@ -1089,6 +1135,7 @@ class ReportingController extends Controller
         $selectedShiftId = $request->input('shift_id', 'all');
         $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
+        [$startDate, $endDate] = $this->clampReportRange($startDate, $endDate);
         $startTime = trim((string) $request->input('start_time', ''));
         $endTime = trim((string) $request->input('end_time', ''));
 
@@ -1658,6 +1705,7 @@ class ReportingController extends Controller
             }
             $filterMode = $filterMode ?: 'range';
         }
+        [$startDate, $endDate] = $this->clampReportRange($startDate, $endDate);
 
         $selectedUserId = $request->input('user_id', '');
         $searchEmployee = trim((string) $request->input('search', ''));
@@ -1757,6 +1805,7 @@ class ReportingController extends Controller
         $drugClass = $request->input('drug_class', 'all');
         $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
+        [$startDate, $endDate] = $this->clampReportRange($startDate, $endDate);
         $activeBranch = TenantContext::getBranch();
         $branchId = $request->input('branch_id', $activeBranch->id ?? TenantContext::getBranchId());
 
@@ -1945,6 +1994,7 @@ class ReportingController extends Controller
         if ($endDate < $startDate) {
             $endDate = $startDate;
         }
+        [$startDate, $endDate] = $this->clampReportRange($startDate, $endDate);
 
         $startAt = "{$startDate} 00:00:00";
         $endAt = "{$endDate} 23:59:59";

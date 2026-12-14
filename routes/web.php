@@ -71,7 +71,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/import', [ProductController::class, 'importForm'])->middleware('perm:products.manage')->name('products.import');
     Route::get('/products/import/template', [ProductController::class, 'downloadImportTemplate'])->middleware('perm:products.manage')->name('products.import.template');
     Route::post('/products/import', [ProductController::class, 'importProcess'])->middleware('perm:products.manage')->name('products.import.process');
-    Route::get('/products/export', [ProductController::class, 'exportCsv'])->middleware('perm:products.view')->name('products.export');
+    Route::get('/products/export', [ProductController::class, 'exportCsv'])->middleware('perm:products.view')->middleware('throttle:10,1')->name('products.export');
     Route::post('/products', [ProductController::class, 'store'])->middleware('perm:products.manage')->name('products.store');
     Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->middleware('perm:products.manage')->name('products.edit');
     Route::put('/products/{product}', [ProductController::class, 'update'])->middleware('perm:products.manage')->name('products.update');
@@ -248,8 +248,8 @@ Route::middleware('auth')->group(function () {
     Route::middleware('perm:settings.customization')->group(function () {
         Route::get('/settings/customization', [MasterBusinessController::class, 'customization'])->name('settings.customization');
         Route::post('/settings/customization', [MasterBusinessController::class, 'saveCustomization'])->name('settings.customization.save');
-        Route::post('/settings/backup/run', [MasterBusinessController::class, 'runBackupNow'])->name('settings.backup.run');
-        Route::post('/settings/backup/download-now', [MasterBusinessController::class, 'downloadBackupNow'])->name('settings.backup.download_now');
+        Route::post('/settings/backup/run', [MasterBusinessController::class, 'runBackupNow'])->middleware('throttle:3,1')->name('settings.backup.run');
+        Route::post('/settings/backup/download-now', [MasterBusinessController::class, 'downloadBackupNow'])->middleware('throttle:3,1')->name('settings.backup.download_now');
     });
     Route::middleware('perm:settings.access_control')->group(function () {
         Route::get('/settings/access-control', [UserController::class, 'accessControl'])->name('settings.access_control');
@@ -287,21 +287,21 @@ Route::middleware('auth')->group(function () {
 
     // 8. Reports & Audit
     Route::get('/reports/daily', [ReportingController::class, 'daily'])->middleware('perm:reports.sales')->name('reports.daily');
-    Route::get('/reports/daily/export', [ReportingController::class, 'exportDailyExcel'])->middleware('perm:reports.sales')->name('reports.daily.export');
+    Route::get('/reports/daily/export', [ReportingController::class, 'exportDailyExcel'])->middleware('perm:reports.sales')->middleware('throttle:10,1')->name('reports.daily.export');
     Route::get('/reports/cash-flow', [ReportingController::class, 'cashFlow'])->middleware('perm:reports.sales')->name('reports.cash_flow');
-    Route::get('/reports/cash-flow/export', [ReportingController::class, 'exportCashFlowExcel'])->middleware('perm:reports.sales')->name('reports.cash_flow.export');
+    Route::get('/reports/cash-flow/export', [ReportingController::class, 'exportCashFlowExcel'])->middleware('perm:reports.sales')->middleware('throttle:10,1')->name('reports.cash_flow.export');
     Route::get('/reports/sales', [ReportingController::class, 'sales'])->middleware('perm:reports.sales')->name('reports.sales');
-    Route::get('/reports/sales/export', [ReportingController::class, 'exportSalesExcel'])->middleware('perm:reports.sales')->name('reports.sales.export');
+    Route::get('/reports/sales/export', [ReportingController::class, 'exportSalesExcel'])->middleware('perm:reports.sales')->middleware('throttle:10,1')->name('reports.sales.export');
     Route::get('/reports/product-sales', [ReportingController::class, 'productSales'])->middleware('perm:reports.sales')->name('reports.product_sales');
-    Route::get('/reports/product-sales/export', [ReportingController::class, 'exportProductSalesExcel'])->middleware('perm:reports.sales')->name('reports.product_sales.export');
+    Route::get('/reports/product-sales/export', [ReportingController::class, 'exportProductSalesExcel'])->middleware('perm:reports.sales')->middleware('throttle:10,1')->name('reports.product_sales.export');
     Route::get('/reports/kpi', [ReportingController::class, 'kpi'])->middleware('perm:reports.kpi')->name('reports.kpi');
-    Route::get('/reports/kpi/export', [ReportingController::class, 'exportKpiExcel'])->middleware('perm:reports.kpi')->name('reports.kpi.export');
+    Route::get('/reports/kpi/export', [ReportingController::class, 'exportKpiExcel'])->middleware('perm:reports.kpi')->middleware('throttle:10,1')->name('reports.kpi.export');
     Route::post('/reports/kpi/bonus-tiers', [ReportingController::class, 'updateKpiBonusTiers'])->middleware('perm:reports.kpi')->name('reports.kpi.bonus_tiers');
     Route::get('/reports/inventory', [ReportingController::class, 'inventory'])->middleware('perm:reports.inventory')->name('reports.inventory');
     Route::get('/reports/financial', [ReportingController::class, 'financial'])->middleware('perm:reports.financial')->name('reports.financial');
     Route::get('/reports/revenue', [ReportingController::class, 'revenue'])->middleware('perm:reports.financial')->name('reports.revenue');
     Route::get('/reports/regulatory', [ReportingController::class, 'regulatory'])->middleware('perm:reports.regulatory')->name('reports.regulatory');
-    Route::get('/reports/regulatory/export', [ReportingController::class, 'exportRegulatoryExcel'])->middleware('perm:reports.regulatory')->name('reports.regulatory.export');
+    Route::get('/reports/regulatory/export', [ReportingController::class, 'exportRegulatoryExcel'])->middleware('perm:reports.regulatory')->middleware('throttle:10,1')->name('reports.regulatory.export');
     Route::get('/reports/ageing', [ReportingController::class, 'ageing'])->middleware('perm:reports.regulatory')->name('reports.ageing');
     Route::get('/audit', [AuditController::class, 'index'])->middleware('perm:audit.view')->name('audit.index');
 
