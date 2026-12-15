@@ -98,7 +98,7 @@ class RealisticToday230SalesSeeder extends Seeder
             $startOfOpen = now()->copy()->setTime(7, 5, 0);
             $endMoment = now()->copy();
             if ($endMoment->lte($startOfOpen)) {
-                $startOfOpen = $endMoment->copy()->subHours(4);
+                $startOfOpen = $endMoment->copy()->startOfDay()->addMinutes(5);
             }
             $spanSeconds = max(60, (int) $startOfOpen->diffInSeconds($endMoment));
 

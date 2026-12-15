@@ -20,11 +20,23 @@ class InvoiceScanController extends Controller
     {
         $validated = $request->validated();
         $rawText = (string) ($validated['faktur_text'] ?? '');
-        $imageFile = $request->file('faktur_image');
-        $useAi = $request->boolean('use_ai', (bool) $imageFile);
+
+        $imageFiles = [];
+        if ($request->hasFile('faktur_images')) {
+            foreach ((array) $request->file('faktur_images') as $img) {
+                if ($img) {
+                    $imageFiles[] = $img;
+                }
+            }
+        }
+        if ($request->hasFile('faktur_image') && $request->file('faktur_image')) {
+            $imageFiles[] = $request->file('faktur_image');
+        }
+
+        $useAi = $request->boolean('use_ai', $imageFiles !== []);
         $defaultPpn = (float) ($validated['default_ppn_percent'] ?? 0);
 
-        if (! $imageFile && trim($rawText) === '') {
+        if ($imageFiles === [] && trim($rawText) === '') {
             return response()->json([
                 'error' => 'Unggah foto faktur atau tempelkan teks faktur terlebih dahulu.',
                 'items' => [],
@@ -35,15 +47,63 @@ class InvoiceScanController extends Controller
         // PERF-02: load only required columns
         $products = Product::orderBy('name')->get(['id', 'base_unit_id', 'code', 'barcode', 'name', 'generic_name', 'buy_price']);
 
-        if ($imageFile || $useAi) {
+        if ($imageFiles !== [] || $useAi) {
             $suppliers = Supplier::where('is_active', true)->orderBy('name')->get(['id', 'name']);
-            $result = $parser->parseWithGroq($rawText, $imageFile, $products, $suppliers, $defaultPpn);
 
-            if (! empty($result['error'])) {
-                return response()->json($result, 422);
+            if (count($imageFiles) <= 1) {
+                $result = $parser->parseWithGroq($rawText, $imageFiles[0] ?? null, $products, $suppliers, $defaultPpn);
+
+                if (! empty($result['error'])) {
+                    return response()->json($result, 422);
+                }
+
+                return response()->json($result);
             }
 
-            return response()->json($result);
+            $mergedHeader = [];
+            $mergedItems = [];
+            $mergedUnmatched = [];
+            $parserModes = [];
+            $errors = [];
+
+            foreach ($imageFiles as $idx => $imgFile) {
+                $pageResult = $parser->parseWithGroq($idx === 0 ? $rawText : '', $imgFile, $products, $suppliers, $defaultPpn);
+                if (! empty($pageResult['error'])) {
+                    $errors[] = 'Lembar ' . ($idx + 1) . ': ' . $pageResult['error'];
+                    continue;
+                }
+                foreach ((array) ($pageResult['header'] ?? []) as $hKey => $hVal) {
+                    if ($hVal !== null && $hVal !== '' && $hVal !== 0 && ! array_key_exists($hKey, $mergedHeader)) {
+                        $mergedHeader[$hKey] = $hVal;
+                    }
+                }
+                foreach ((array) ($pageResult['items'] ?? []) as $it) {
+                    $mergedItems[] = $it;
+                }
+                foreach ((array) ($pageResult['unmatched_lines'] ?? []) as $um) {
+                    $mergedUnmatched[] = $um;
+                }
+                if (! empty($pageResult['parser_mode'])) {
+                    $parserModes[] = $pageResult['parser_mode'];
+                }
+            }
+
+            if ($mergedItems === [] && $errors !== []) {
+                return response()->json([
+                    'error' => implode(' | ', $errors),
+                    'items' => [],
+                    'unmatched_lines' => $mergedUnmatched,
+                ], 422);
+            }
+
+            return response()->json([
+                'header' => $mergedHeader,
+                'items' => $mergedItems,
+                'unmatched_lines' => $mergedUnmatched,
+                'parser_mode' => implode(', ', array_unique($parserModes)) ?: 'AI Multi-Lembar',
+                'pages_processed' => count($imageFiles),
+                'page_errors' => $errors,
+            ]);
         }
 
         $result = $parser->parseText($rawText, $products, $defaultPpn);

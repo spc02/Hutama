@@ -718,10 +718,11 @@ function invoiceForm(config) {
         showPriceInfo: false,
         showPasteModal: false,
         pasteText: '',
-        fakturImageFile: null,
-        imagePreviewUrl: '',
+        fakturImageFiles: [],
+        imagePreviews: [],
         useAi: {{ $aiStatus['configured'] ? 'true' : 'false' }},
         isParsing: false,
+        parseProgressText: '',
         parseFeedback: '',
         parseError: false,
         parseSuccess: false,
@@ -1027,19 +1028,28 @@ function invoiceForm(config) {
             return digits === '' ? 0 : parseInt(digits, 10);
         },
         onImageSelected(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            this.fakturImageFile = file;
-            this.imagePreviewUrl = URL.createObjectURL(file);
+            const files = Array.from(event.target.files || []).slice(0, 10);
+            if (files.length === 0) return;
+            this.imagePreviews.forEach(p => URL.revokeObjectURL(p.url));
+            this.fakturImageFiles = files;
+            this.imagePreviews = files.map(f => ({ name: f.name, url: URL.createObjectURL(f) }));
             this.useAi = true;
             this.parseFeedback = '';
             this.parseError = false;
             this.parseSuccess = false;
             this.runTextParser();
         },
+        removeImageAt(index) {
+            if (this.imagePreviews[index]?.url) {
+                URL.revokeObjectURL(this.imagePreviews[index].url);
+            }
+            this.fakturImageFiles.splice(index, 1);
+            this.imagePreviews.splice(index, 1);
+        },
         clearImage() {
-            this.fakturImageFile = null;
-            this.imagePreviewUrl = '';
+            this.imagePreviews.forEach(p => URL.revokeObjectURL(p.url));
+            this.fakturImageFiles = [];
+            this.imagePreviews = [];
             if (this.$refs.fakturImageInput) {
                 this.$refs.fakturImageInput.value = '';
             }
@@ -1050,75 +1060,108 @@ function invoiceForm(config) {
                 this.pasteText = '';
                 this.clearImage();
                 this.parseFeedback = '';
+                this.parseProgressText = '';
                 this.parseSuccess = false;
             }
         },
+        applyParsedHeader(header) {
+            if (!header) return;
+            if (header.supplier_id && !this.supplierId) this.supplierId = String(header.supplier_id);
+            if (header.sales_name && !this.salesName) this.salesName = header.sales_name;
+            if (header.supplier_invoice_number && !this.supplierInvoiceNumber) this.supplierInvoiceNumber = header.supplier_invoice_number;
+            if (header.invoice_date) this.invoiceDate = header.invoice_date;
+            if (header.payment_type) this.paymentType = header.payment_type;
+            if (header.payment_term_days !== undefined) this.paymentTermDays = Number(header.payment_term_days);
+            this.recalcDueDate();
+            if (header.discount_percent && !this.discountPercent) this.discountPercent = Number(header.discount_percent);
+            if (header.default_ppn_percent && !this.defaultPpnPercent) this.defaultPpnPercent = Number(header.default_ppn_percent);
+            if (header.cashback_amount && !this.cashbackAmount) this.cashbackAmount = Number(header.cashback_amount);
+            if (header.other_cost_amount && !this.otherCostAmount) this.otherCostAmount = Number(header.other_cost_amount);
+        },
         async runTextParser() {
-            if (!this.fakturImageFile && !this.pasteText.trim()) {
+            if (this.fakturImageFiles.length === 0 && !this.pasteText.trim()) {
                 this.parseError = true;
                 this.parseSuccess = false;
-                this.parseFeedback = 'Unggah foto faktur atau tempelkan teks faktur terlebih dahulu.';
+                this.parseFeedback = 'Unggah minimal 1 foto faktur atau tempelkan teks faktur terlebih dahulu.';
                 return;
             }
             this.isParsing = true;
             this.parseFeedback = '';
+            this.parseProgressText = '';
             this.parseError = false;
             this.parseSuccess = false;
+
             try {
-                const formData = new FormData();
-                formData.append('faktur_text', this.pasteText);
-                formData.append('use_ai', this.useAi ? '1' : '0');
-                formData.append('default_ppn_percent', this.defaultPpnPercent || 0);
-                if (this.fakturImageFile) {
-                    formData.append('faktur_image', this.fakturImageFile);
+                const jobs = this.fakturImageFiles.length > 0
+                    ? this.fakturImageFiles.map((file, i) => ({ file, text: i === 0 ? this.pasteText : '' }))
+                    : [{ file: null, text: this.pasteText }];
+
+                let totalParsed = 0;
+                const allUnmatched = [];
+                const pageErrors = [];
+                const modes = [];
+
+                for (let i = 0; i < jobs.length; i++) {
+                    if (jobs.length > 1) {
+                        this.parseProgressText = `Sedang membaca lembar ${i + 1} dari ${jobs.length} dengan AI, mohon tunggu...`;
+                    } else {
+                        this.parseProgressText = 'Sedang memproses & membaca faktur dengan AI, mohon tunggu...';
+                    }
+
+                    const formData = new FormData();
+                    formData.append('faktur_text', jobs[i].text);
+                    formData.append('use_ai', this.useAi ? '1' : '0');
+                    formData.append('default_ppn_percent', this.defaultPpnPercent || 0);
+                    if (jobs[i].file) {
+                        formData.append('faktur_image', jobs[i].file);
+                    }
+
+                    const res = await fetch(config.parseUrl, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': config.csrfToken,
+                            'Accept': 'application/json'
+                        },
+                        body: formData
+                    });
+                    const data = await res.json();
+                    if (!res.ok || data.error) {
+                        pageErrors.push(jobs.length > 1 ? `Lembar ${i + 1}: ${data.error || 'Gagal membaca'}` : (data.error || 'Gagal memproses faktur.'));
+                        continue;
+                    }
+
+                    if (data.header) {
+                        this.applyParsedHeader(data.header);
+                    }
+                    if (data.parser_mode) {
+                        modes.push(data.parser_mode);
+                    }
+                    if (data.items && data.items.length > 0) {
+                        await this.hydrateProductsByIds(data.items.map(it => it.product_id));
+                        const parsedRows = data.items.map(it => makeRow(it));
+                        const isSingleEmpty = this.items.length === 1 && !this.items[0].product_id && !this.items[0].batch_number;
+                        this.items = isSingleEmpty ? parsedRows : [...this.items, ...parsedRows];
+                        totalParsed += parsedRows.length;
+                    }
+                    if (Array.isArray(data.unmatched_lines) && data.unmatched_lines.length > 0) {
+                        allUnmatched.push(...data.unmatched_lines);
+                    }
                 }
 
-                const res = await fetch(config.parseUrl, {
-                    method: 'POST',
-                    headers: {
-                        'X-CSRF-TOKEN': config.csrfToken,
-                        'Accept': 'application/json'
-                    },
-                    body: formData
-                });
-                const data = await res.json();
-                if (!res.ok || data.error) {
-                    this.parseError = true;
-                    this.parseSuccess = false;
-                    this.parseFeedback = data.error || 'Gagal memproses faktur.';
-                    return;
-                }
-
-                if (data.header) {
-                    if (data.header.supplier_id) this.supplierId = String(data.header.supplier_id);
-                    if (data.header.sales_name) this.salesName = data.header.sales_name;
-                    if (data.header.supplier_invoice_number) this.supplierInvoiceNumber = data.header.supplier_invoice_number;
-                    if (data.header.invoice_date) this.invoiceDate = data.header.invoice_date;
-                    if (data.header.payment_type) this.paymentType = data.header.payment_type;
-                    if (data.header.payment_term_days !== undefined) this.paymentTermDays = Number(data.header.payment_term_days);
-                    this.recalcDueDate();
-                    if (data.header.discount_percent) this.discountPercent = Number(data.header.discount_percent);
-                    if (data.header.default_ppn_percent) this.defaultPpnPercent = Number(data.header.default_ppn_percent);
-                    if (data.header.cashback_amount) this.cashbackAmount = Number(data.header.cashback_amount);
-                    if (data.header.other_cost_amount) this.otherCostAmount = Number(data.header.other_cost_amount);
-                }
-
-                if (data.items && data.items.length > 0) {
-                    await this.hydrateProductsByIds(data.items.map(i => i.product_id));
-                    const parsedRows = data.items.map(i => makeRow(i));
-                    const isSingleEmpty = this.items.length === 1 && !this.items[0].batch_number;
-                    this.items = isSingleEmpty ? parsedRows : [...this.items, ...parsedRows];
-                    const unmatched = data.unmatched_lines || [];
+                if (totalParsed > 0) {
+                    const modeLabel = [...new Set(modes)].join(', ') || 'AI';
                     this.parseSuccess = true;
                     this.parseError = false;
-                    this.parseFeedback = `${parsedRows.length} item obat berhasil diekstrak (${data.parser_mode}) dan dimasukkan ke tabel.`
-                        + (unmatched.length > 0 ? ` ${unmatched.length} item tidak cocok dengan master produk: ${unmatched.join(', ')}.` : ' Klik Oke untuk melanjutkan.');
+                    this.parseFeedback = `${totalParsed} item obat dari ${jobs.length} lembar berhasil diekstrak (${modeLabel}) dan dimasukkan ke tabel.`
+                        + (allUnmatched.length > 0 ? ` ${allUnmatched.length} item tidak cocok dengan master produk: ${allUnmatched.join(', ')}.` : '')
+                        + (pageErrors.length > 0 ? ` Catatan: ${pageErrors.join(' | ')}.` : ' Klik Oke untuk melanjutkan.');
                 } else {
                     this.parseError = true;
                     this.parseSuccess = false;
-                    const unmatched = data.unmatched_lines || [];
-                    this.parseFeedback = 'Tidak ada baris produk yang cocok dengan master produk.'
-                        + (unmatched.length > 0 ? ` Terbaca oleh AI: ${unmatched.join(', ')}` : '');
+                    this.parseFeedback = pageErrors.length > 0
+                        ? pageErrors.join(' | ')
+                        : ('Tidak ada baris produk yang cocok dengan master produk.'
+                            + (allUnmatched.length > 0 ? ` Terbaca oleh AI: ${allUnmatched.join(', ')}` : ''));
                 }
             } catch (e) {
                 this.parseError = true;
@@ -1126,6 +1169,7 @@ function invoiceForm(config) {
                 this.parseFeedback = 'Gagal terhubung ke server saat memproses faktur.';
             } finally {
                 this.isParsing = false;
+                this.parseProgressText = '';
             }
         },
         async openHistory(productId) {

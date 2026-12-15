@@ -3119,4 +3119,52 @@ class FinancialAuditFixesTest extends TestCase
         $etiketRes->assertSee('KOCOK DAHULU');
         $etiketRes->assertSee('3x sehari 1 sendok takar');
     }
+
+    public function test_invoice_ai_parse_text_supports_multiple_images_and_merges_items(): void
+    {
+        $env = $this->seedEnvironment();
+
+        $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->get(route('purchasing.invoices.create'))
+            ->assertOk()
+            ->assertSee('multiple', false)
+            ->assertSee('removeImageAt', false);
+
+        $mockParser = \Mockery::mock(\App\Modules\Purchasing\Services\InvoiceTextParserService::class);
+        $mockParser->shouldReceive('parseWithGroq')
+            ->twice()
+            ->andReturn(
+                [
+                    'header' => ['supplier_invoice_number' => 'PBF-MULTI-01'],
+                    'items' => [['product_id' => $env['productA']->id, 'quantity' => 5, 'buy_price' => 3000]],
+                    'unmatched_lines' => [],
+                    'parser_mode' => 'Groq Vision',
+                ],
+                [
+                    'header' => ['other_cost_amount' => 2500],
+                    'items' => [['product_id' => $env['productB']->id, 'quantity' => 10, 'buy_price' => 6000]],
+                    'unmatched_lines' => ['OBAT X'],
+                    'parser_mode' => 'Groq Vision',
+                ]
+            );
+        $this->app->instance(\App\Modules\Purchasing\Services\InvoiceTextParserService::class, $mockParser);
+
+        $img1 = UploadedFile::fake()->image('lembar1.jpg', 800, 600);
+        $img2 = UploadedFile::fake()->image('lembar2.jpg', 800, 600);
+
+        $res = $this->actingAs($env['owner'])
+            ->withSession(['active_branch_id' => $env['branch']->id])
+            ->postJson(route('purchasing.invoices.parse_text'), [
+                'use_ai' => '1',
+                'faktur_images' => [$img1, $img2],
+            ]);
+
+        $res->assertOk();
+        $res->assertJsonPath('header.supplier_invoice_number', 'PBF-MULTI-01');
+        $res->assertJsonPath('header.other_cost_amount', 2500);
+        $res->assertJsonCount(2, 'items');
+        $res->assertJsonPath('pages_processed', 2);
+        $res->assertJsonPath('unmatched_lines.0', 'OBAT X');
+    }
 }

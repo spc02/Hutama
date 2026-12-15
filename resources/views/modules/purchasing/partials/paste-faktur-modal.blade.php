@@ -13,14 +13,29 @@
                 </a>
             </div>
 
-            <div class="space-y-1.5">
-                <label class="block font-semibold text-slate-700">Opsi 1: Upload Foto Faktur PBF (JPG / PNG / WEBP — Otomatis Diproses Groq Vision AI)</label>
-                <input type="file" x-ref="fakturImageInput" accept="image/jpeg,image/png,image/webp" @change="onImageSelected($event)" :disabled="isParsing"
+            <div class="space-y-2">
+                <label class="block font-semibold text-slate-700">
+                    Opsi 1: Upload Foto Faktur PBF (Bisa Banyak Lembar / Foto Sekaligus — JPG / PNG / WEBP)
+                </label>
+                <input type="file" x-ref="fakturImageInput" multiple accept="image/jpeg,image/png,image/webp" @change="onImageSelected($event)" :disabled="isParsing"
                     class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 text-xs disabled:opacity-50">
-                <template x-if="imagePreviewUrl">
-                    <div class="mt-2 flex items-center gap-3">
-                        <img :src="imagePreviewUrl" alt="Preview Faktur" class="max-h-36 rounded border border-slate-200">
-                        <button type="button" @click="clearImage()" :disabled="isParsing" class="text-[11px] text-rose-600 hover:underline font-semibold disabled:opacity-50">Hapus foto</button>
+                <p class="text-[11px] text-slate-500">Bisa pilih 1 atau beberapa foto lembar faktur sekaligus (maks. 10 lembar, 5 MB/foto). Setiap lembar akan diproses berurutan dan digabung otomatis.</p>
+                <template x-if="imagePreviews.length > 0">
+                    <div class="mt-2 space-y-2">
+                        <div class="flex flex-wrap gap-2.5">
+                            <template x-for="(prev, pIdx) in imagePreviews" :key="pIdx">
+                                <div class="relative border border-slate-200 rounded-lg p-1 bg-slate-50">
+                                    <img :src="prev.url" :alt="'Lembar ' + (pIdx + 1)" class="h-28 rounded object-contain">
+                                    <div class="text-[10px] font-bold text-slate-600 text-center mt-1" x-text="'Lembar ' + (pIdx + 1)"></div>
+                                    <button type="button" @click="removeImageAt(pIdx)" :disabled="isParsing"
+                                        title="Hapus lembar ini"
+                                        class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[11px] font-bold leading-none flex items-center justify-center shadow cursor-pointer disabled:opacity-50">&times;</button>
+                                </div>
+                            </template>
+                        </div>
+                        <button type="button" @click="clearImage()" :disabled="isParsing" class="text-[11px] text-rose-600 hover:underline font-semibold disabled:opacity-50 cursor-pointer">
+                            Hapus semua foto (<span x-text="imagePreviews.length"></span>)
+                        </button>
                     </div>
                 </template>
             </div>
@@ -47,7 +62,7 @@
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
                 </svg>
-                <span>Sedang memproses &amp; membaca faktur dengan Groq AI, mohon tunggu...</span>
+                <span x-text="parseProgressText || 'Sedang memproses & membaca faktur dengan AI, mohon tunggu...'"></span>
             </div>
 
             <!-- Feedback Berhasil / Gagal -->
